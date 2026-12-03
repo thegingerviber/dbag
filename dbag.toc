@@ -2,7 +2,7 @@
 ## Title: dbag
 ## Notes: Hunter-themed bags: five themes, three views, colour-coded categories, bank and alt counts.
 ## Author: Dave
-## Version: 0.46.1
+## Version: 0.46.2
 ## Category: Bags & Inventory
 ## SavedVariables: dbagDB, dbagInventory
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10

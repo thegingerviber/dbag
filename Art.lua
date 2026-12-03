@@ -228,7 +228,7 @@ local ART_SETS = {
         inner = { 75, 75, 78, 83 }, -- top measured beside the mask (the mask is drawn on top)
         corners = { tl = { 137, 162 }, tr = { 137, 162 }, bl = { 137, 150 }, br = { 137, 150 } },
         minWidth = 810,
-        grip = { "Plate", "Mask" },
+        grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.55 },
         titleY = 0,
         tiles = { -- stone, gold and wood runs repeat; the mask and diamond stay whole
@@ -237,7 +237,7 @@ local ART_SETS = {
         },
         ornaments = {
             { "Diamond",   119, 156, 256, 512,  45, "BOTTOM",     0,   33, 1 },
-            { "Mask",      235, 191, 512, 256, 180, "TOP",        0,   62, 3 },
+            { "Crest",     237, 256, 256, 256, 160, "TOP",        0,   72, 3 },
             { "Plate",     512, 174, 512, 256, 430, "TOP",        0,  -30, 2 },
             { "Banner",    226, 256, 256, 256, 100, "TOPLEFT",   74,  -78, 4 },
             { "Medallion", 256, 213, 256, 256, 110, "TOPRIGHT", -74,  -70, 4 },
