@@ -28,7 +28,7 @@ local function BuildReport()
     local version, build, _, toc = GetBuildInfo()
     local st = ns.stats
 
-    add("dbag %s (settings schema %d)", ns.VERSION, dbagDB and dbagDB.schema or 0)
+    add("dBag %s (settings schema %d)", ns.VERSION, dbagDB and dbagDB.schema or 0)
     add("Game %s build %s, interface %s, locale %s", version, build, tostring(toc), GetLocale())
     add("Character: level %d %s", UnitLevel("player"), select(2, UnitClass("player")))
     add("")
@@ -92,7 +92,7 @@ local function ShowReport()
         title:SetFont(ns.HEADING_FONT, 20, "")
         title:SetTextColor(unpack(C.text))
         title:SetPoint("TOPLEFT", 18, -16)
-        title:SetText(L["dbag Troubleshooting Report"])
+        title:SetText(L["dBag Troubleshooting Report"])
         local hint = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         hint:SetTextColor(unpack(C.accent))
         hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
@@ -153,7 +153,7 @@ f:SetScript("OnEvent", function(_, event, addon, func)
     if event == "PLAYER_LOGIN" then
         for _, name in ipairs(OTHER_BAG_ADDONS) do
             if IsLoaded(name) then
-                print(TAG .. L["%s is also running and will fight dbag over your bags. Turn one of them off in the AddOns list."]:format(name))
+                print(TAG .. L["%s is also running and will fight dBag over your bags. Turn one of them off in the AddOns list."]:format(name))
                 Log("WARN", "other bag addon loaded: %s", name)
             end
         end

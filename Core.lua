@@ -627,7 +627,7 @@ local function CreateSection(id, opts)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         send:SetText(L["Send"])
         send:SetScript("OnClick", function() if ns.SendMailBatch then ns.SendMailBatch() end end)
-        TooltipOn(send, L["Send to your alt"], L["At a mailbox: sends up to 12 items from this section to the alt set in dbag's settings. Postage applies."])
+        TooltipOn(send, L["Send to your alt"], L["At a mailbox: sends up to 12 items from this section to the alt set in dBag's settings. Postage applies."])
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", send, "LEFT", -8, 0)
         f.send = send
@@ -1186,7 +1186,7 @@ local function CreateMinimapButton()
     btn:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
     btn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine("dbag")
+        GameTooltip:AddLine("dBag")
         GameTooltip:AddLine(L["Left-click: open bags"], 1, 1, 1)
         GameTooltip:AddLine(L["Right-click: settings"], 1, 1, 1)
         GameTooltip:Show()
@@ -1349,7 +1349,7 @@ local function CreateMainFrame()
     main.lock = lock
     UpdateLockIcon()
 
-    TooltipOn(gear, L["dbag settings"])
+    TooltipOn(gear, L["dBag settings"])
 
     -- Bag portrait, top left (the default Backpack's own image)
     local portrait = CreateFrame("Frame", nil, main)
@@ -1915,7 +1915,7 @@ end)
 -- Slash commands
 ----------------------------------------------------------------------
 local function Help()
-    print(TAG .. "dbag " .. ns.VERSION)
+    print(TAG .. "dBag " .. ns.VERSION)
     print("  /dbag config — " .. L["settings window"])
     print("  /dbag view categories | onebag | bags · /dbag theme <name>")
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
@@ -2059,17 +2059,17 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
         local a = ns.Theme().accent
         tooltip:AddLine(" ")
         if ahKey then
-            tooltip:AddLine((assigned == "ah" and L["dbag: %s to put back to automatic sorting"]
-                or L["dbag: %s to move to Auction House"]):format(ahKey), a[1], a[2], a[3])
+            tooltip:AddLine((assigned == "ah" and L["dBag: %s to put back to automatic sorting"]
+                or L["dBag: %s to move to Auction House"]):format(ahKey), a[1], a[2], a[3])
         end
         if vendorKey then
-            tooltip:AddLine((assigned == "vendor" and L["dbag: %s to put back to automatic sorting"]
-                or L["dbag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
+            tooltip:AddLine((assigned == "vendor" and L["dBag: %s to put back to automatic sorting"]
+                or L["dBag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
         end
         if lockKey then
             local locked = dbagDB.lockedSlots[owner:GetParent():GetID() .. ":" .. owner:GetID()]
-            tooltip:AddLine((locked and L["dbag: slot locked from sorting (%s to unlock)"]
-                or L["dbag: %s to lock this slot from sorting"]):format(lockKey), a[1], a[2], a[3])
+            tooltip:AddLine((locked and L["dBag: slot locked from sorting (%s to unlock)"]
+                or L["dBag: %s to lock this slot from sorting"]):format(lockKey), a[1], a[2], a[3])
         end
     end)
 end

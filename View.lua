@@ -210,7 +210,7 @@ local function MenuRow(i)
         self.x:SetFontObject("GameFontHighlightSmall")
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["Forget this character"])
-        GameTooltip:AddLine(L["Removes their saved bags, bank and gold from dbag (for a character you've deleted or no longer play). Logging in on them adds them again."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["Removes their saved bags, bank and gold from dBag (for a character you've deleted or no longer play). Logging in on them adds them again."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
     r.forget:SetScript("OnLeave", function(self) self.x:SetFontObject("GameFontDisableSmall"); GameTooltip_Hide() end)
@@ -250,7 +250,7 @@ local function BuildMenu()
 end
 
 StaticPopupDialogs["DBAG_FORGET_CHARACTER"] = {
-    text = L["Forget %s? Their saved bags, bank and gold are removed from dbag. Logging in on them adds them again."],
+    text = L["Forget %s? Their saved bags, bank and gold are removed from dBag. Logging in on them adds them again."],
     button1 = YES, button2 = NO,
     OnAccept = function(_, key)
         if ns.ForgetCharacter(key) then

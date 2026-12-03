@@ -1,4 +1,4 @@
-# dbag
+# dBag
 
 Hunter-themed bags for World of Warcraft: Forever. One window with every category as its own section, three views (Categories, One Bag, By Bag), a category sort, the bank, item counts across your characters, and six themes including the painted Hunter's Pack.
 

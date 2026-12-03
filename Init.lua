@@ -56,7 +56,7 @@ function ns.SafeCall(label, fn, ...)
             reported[label] = true
             local handler = geterrorhandler and geterrorhandler()
             if handler then
-                local msg = ("dbag %s (%s): %s"):format(ns.VERSION or "?", label, tostring(a))
+                local msg = ("dBag %s (%s): %s"):format(ns.VERSION or "?", label, tostring(a))
                 C_Timer.After(0, function() handler(msg) end) -- outside the caller, so it can't break it
             end
         end

@@ -193,8 +193,8 @@ end
 function Sections.Characters(p, x, y)
     y = Heading(p, L["Characters, bank and mail"], x, y)
     y = Check(p, L["Item counts from your characters in tooltips"], x, y, DB("showCounts"), Set("showCounts"),
-        L["Shows how many of an item each of your characters on this realm has, in bags, bank and equipped. A character is added the first time you log in on them with dbag. Hover your gold in dbag's footer for gold on every character."])
-    y = Check(p, L["Show the bank in dbag"], x, y, DB("useBank"), function(v)
+        L["Shows how many of an item each of your characters on this realm has, in bags, bank and equipped. A character is added the first time you log in on them with dBag. Hover your gold in dBag's footer for gold on every character."])
+    y = Check(p, L["Show the bank in dBag"], x, y, DB("useBank"), function(v)
         dbagDB.useBank = v
         print(ns.TAG .. L["takes effect after /reload."])
     end, L["At a banker, the bank opens in this window. Turn off to use Blizzard's bank window (after /reload)."])
@@ -281,7 +281,7 @@ function Sections.Shortcuts(p, x, y)
     keys:SetWidth(COL_W - 14)
     keys:SetJustifyH("LEFT")
     keys:SetSpacing(3)
-    keys:SetText(L["Click the same way again to undo. Shown in item tooltips, and paused while the Auction House is open. Shift+click is left for linking items; Ctrl+click also opens the dressing room on gear (dbag closes it)."])
+    keys:SetText(L["Click the same way again to undo. Shown in item tooltips, and paused while the Auction House is open. Shift+click is left for linking items; Ctrl+click also opens the dressing room on gear (dBag closes it)."])
     painters[#painters + 1] = function(t) keys:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
     return y - 70
 end
@@ -290,16 +290,16 @@ function Sections.Vendor(p, x, y)
     y = Heading(p, L["Vendor and camping"], x, y)
     y = Check(p, L["Open bags at vendors and the Auction House"], x, y, DB("openAtVendor"), Set("openAtVendor"))
     y = Check(p, L["Auto-sell the Vendor section"], x, y, DB("autoSell"), Set("autoSell"),
-        L["When ticked, sells your Vendor section (up to 12 items) as you open a vendor: grey junk and anything you put there. When unticked, dbag sells nothing until you press Sell. (Other addons may have their own junk selling.)"])
+        L["When ticked, sells your Vendor section (up to 12 items) as you open a vendor: grey junk and anything you put there. When unticked, dBag sells nothing until you press Sell. (Other addons may have their own junk selling.)"])
     y = Check(p, L["Close bags when placing a camp item"], x, y, DB("closeOnPlace"), Set("closeOnPlace"),
-        L["Using a sleeping bag, campfire, tent or crafting station from dbag closes the window, so it isn't in the way while you place it. (While placing, the game sends clicks to the world, even over windows.)"])
+        L["Using a sleeping bag, campfire, tent or crafting station from dBag closes the window, so it isn't in the way while you place it. (While placing, the game sends clicks to the world, even over windows.)"])
     return y
 end
 
 function Sections.Troubleshooting(p, x, y)
     y = Heading(p, L["Troubleshooting"], x, y)
     y = Check(p, L["Debug messages in chat"], x, y, DB("debug"), function(v) dbagDB.debug = v end,
-        L["Prints errors and what dbag is doing. Leave off for normal play."])
+        L["Prints errors and what dBag is doing. Leave off for normal play."])
     Button(p, L["Troubleshooting report"], x, y - 2, 190, function() ns.Diagnostics("report") end)
     return y - 36
 end
@@ -332,7 +332,7 @@ local function Build()
     local title = panel:CreateFontString(nil, "OVERLAY")
     title:SetFont(ns.HEADING_FONT, 22, "")
     title:SetPoint("TOPLEFT", PAD, -18)
-    title:SetText(L["dbag Settings"])
+    title:SetText(L["dBag Settings"])
     local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
     sub:SetText(L["Changes apply straight away"])
@@ -377,7 +377,7 @@ end
 -- sub-pages like other addons (Auctionator and the like)
 ----------------------------------------------------------------------
 local PAGES = {
-    { name = "dbag", left = { "Look" }, right = { "Characters" }, open = true },
+    { name = "dBag", left = { "Look" }, right = { "Characters" }, open = true },
     { name = L["Window and icons"], left = { "Window" }, right = { "Icons" } },
     { name = L["Sorting and shortcuts"], left = { "Sorting", "Vendor" }, right = { "Shortcuts" } },
     { name = L["Troubleshooting"], left = { "Troubleshooting" } },
@@ -392,12 +392,12 @@ local function BuildPage(page)
             built = true
             local title = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
             title:SetPoint("TOPLEFT", 16, -16)
-            title:SetText(page.name == "dbag" and L["dbag: look and characters"] or page.name)
+            title:SetText(page.name == "dBag" and L["dBag: look and characters"] or page.name)
             if page.open then
                 local b = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
                 b:SetSize(210, 24)
                 b:SetPoint("TOPRIGHT", -16, -12)
-                b:SetText(L["Open the dbag settings window"])
+                b:SetText(L["Open the dBag settings window"])
                 b:SetScript("OnClick", function()
                     if SettingsPanel then HideUIPanel(SettingsPanel) end
                     ns.ToggleSettings()
@@ -418,7 +418,7 @@ loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
     if not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
     local ok, err = pcall(function()
-        local main = Settings.RegisterCanvasLayoutCategory(BuildPage(PAGES[1]), "dbag")
+        local main = Settings.RegisterCanvasLayoutCategory(BuildPage(PAGES[1]), "dBag")
         for i = 2, #PAGES do
             if Settings.RegisterCanvasLayoutSubcategory then
                 Settings.RegisterCanvasLayoutSubcategory(main, BuildPage(PAGES[i]), PAGES[i].name)

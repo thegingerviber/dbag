@@ -15,7 +15,7 @@ function ns.SendMailBatch()
     if sending then return end
     local to = dbagDB.mailTo and dbagDB.mailTo:match("^%s*(.-)%s*$") or ""
     if not mailOpen then print(TAG .. L["open a mailbox first."]) return end
-    if to == "" then print(TAG .. L["choose the alt to send to in dbag's settings first."]) return end
+    if to == "" then print(TAG .. L["choose the alt to send to in dBag's settings first."]) return end
     if to:lower() == UnitName("player"):lower() then print(TAG .. L["you can't mail yourself; choose another character."]) return end
     if InCombatLockdown() then return end
     local list = ns.GetMailList()
@@ -35,7 +35,7 @@ function ns.SendMailBatch()
 
     sending, sentCount = true, n
     C_Timer.After(0.3, function()
-        local ok, err = pcall(SendMail, to, L["dbag: %d items"]:format(n), "")
+        local ok, err = pcall(SendMail, to, L["dBag: %d items"]:format(n), "")
         if not ok then
             sending = false
             Log("ERROR", "SendMail failed: %s", tostring(err))
