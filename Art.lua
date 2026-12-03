@@ -328,17 +328,17 @@ local ART_SETS = {
     },
     mage = {
         folder = "Mage",
-        frame = { 512, 512, 512, 482, 151, 151, 145, 145 },
-        scale = 0.8, outset = 40,
-        inner = { 69, 69, 79, 78 },
-        corners = { tl = { 116, 118 }, tr = { 116, 118 }, bl = { 116, 118 }, br = { 116, 118 } },
-        minWidth = 840,
+        frame = { 512, 512, 512, 510, 166, 166, 160, 173 },
+        scale = 0.8, outset = 46,
+        inner = { 76, 76, 80, 91 },
+        corners = { tl = { 164, 157 }, tr = { 163, 157 }, bl = { 148, 171 }, br = { 148, 170 } },
+        minWidth = 820,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.6 },
         titleY = -14,
-        tiles = { -- plain sapphire bars repeat, matched to the corners' shading
-            top = { "EdgeTop", 37.2, 145, 256 }, bottom = { "EdgeBottom", 37.2, 145, 256 },
-            left = { "EdgeLeft", 37.2, 151, 256 }, right = { "EdgeRight", 37.2, 151, 256 },
+        tiles = { -- the glowing rune bars repeat; the corners stay whole
+            top = { "EdgeTop", 62.1, 160, 256 }, bottom = { "EdgeBottom", 62.1, 173, 256 },
+            left = { "EdgeLeft", 62.1, 166, 256 }, right = { "EdgeRight", 62.1, 166, 256 },
         },
         ornaments = {
             { "Crest",  251, 256, 256, 256, 170, "TOP",         0,   62, 3 },
