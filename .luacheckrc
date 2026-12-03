@@ -4,7 +4,8 @@
 
 std = "lua51"
 max_line_length = false        -- long tooltip and help strings are fine
-exclude_files = { "tests/fixtures/**" }
+-- .lua and .luarocks hold the test tools on GitHub, not dbag code
+exclude_files = { "tests/fixtures/**", ".lua/**", ".luarocks/**", ".install/**" }
 
 ignore = {
     "212/self",                -- unused `self` in widget scripts
