@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: dbag
-## Notes: Hunter-themed bags: five themes, three views, colour-coded categories, bank and alt counts.
+## Notes: One bag window with colour-coded categories, smart search and sorting, your bank and alts at a glance, and painted themes for every class and race.
 ## Author: Dave
-## Version: 0.48.0
+## Version: 1.0.0
 ## Category: Bags & Inventory
 ## SavedVariables: dbagDB, dbagInventory
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
