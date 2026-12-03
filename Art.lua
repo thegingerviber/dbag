@@ -328,6 +328,27 @@ local ART_SETS = {
             { "Tome",   256, 255, 256, 256,  76, "TOPRIGHT", -100,  -30, 4 },
         },
     },
+    mage = {
+        folder = "Mage",
+        frame = { 512, 512, 512, 482, 151, 151, 145, 145 },
+        scale = 0.8, outset = 40,
+        inner = { 69, 69, 79, 78 },
+        corners = { tl = { 116, 118 }, tr = { 116, 118 }, bl = { 116, 118 }, br = { 116, 118 } },
+        minWidth = 840,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.88, 0.6 },
+        titleY = 0,
+        tiles = { -- plain sapphire bars repeat, matched to the corners' shading
+            top = { "EdgeTop", 37.2, 145, 256 }, bottom = { "EdgeBottom", 37.2, 145, 256 },
+            left = { "EdgeLeft", 37.2, 151, 256 }, right = { "EdgeRight", 37.2, 151, 256 },
+        },
+        ornaments = {
+            { "Crest",  251, 256, 256, 256, 170, "TOP",         0,   62, 3 },
+            { "Plate",  512, 220, 512, 256, 400, "TOP",         0,  -26, 2 },
+            { "Banner", 256, 255, 256, 256, 110, "TOPLEFT",   130,  -64, 4 },
+            { "Tome",   256, 256, 256, 256,  84, "TOPRIGHT", -110,  -44, 4 },
+        },
+    },
 }
 ns.ART_SETS = ART_SETS
 

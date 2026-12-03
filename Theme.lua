@@ -11,7 +11,7 @@ end
 
 -- panel: window background · trim: light metal (top/left edges, headings)
 -- dark: shaded metal (bottom/right edges) · accent: highlights · text, muted
--- Blizzard's standard look plus painted themes (Hunter's Pack, Rogue's Kit, Stormwind, Ironforge, Gnomeregan, Kaldorei, Horde, Mulgore, Forsaken, Zandalari, Skyborne, Paladin, Warrior, Priest;
+-- Blizzard's standard look plus painted themes (Hunter's Pack, Rogue's Kit, Stormwind, Ironforge, Gnomeregan, Kaldorei, Horde, Mulgore, Forsaken, Zandalari, Skyborne, Paladin, Warrior, Priest, Mage;
 -- more classes and races to come). A painted theme is a palette plus an
 -- artwork set: art = a key in Art.lua's ART_SETS.
 ns.THEMES = {
@@ -43,6 +43,8 @@ ns.THEMES = {
       panel = hex("#1a1414"), trim = hex("#d9a640"), dark = hex("#7a1c18"), accent = hex("#e03a2e"), text = hex("#f2e8dc"), muted = hex("#ada29a") },
     { id = "priest",       name = "Priest (painted)", art = "priest",
       panel = hex("#16111e"), trim = hex("#e2b85a"), dark = hex("#4a2a6a"), accent = hex("#f4d47a"), text = hex("#f4eee4"), muted = hex("#b0a6b8") },
+    { id = "mage",         name = "Mage (painted)", art = "mage",
+      panel = hex("#0e1122"), trim = hex("#e0a83a"), dark = hex("#1e3a8a"), accent = hex("#4fb8ff"), text = hex("#eef2fa"), muted = hex("#a2acc4") },
     { id = "blizzard",     name = "Blizzard (standard UI)", native = true,
       panel = hex("#16130f"), trim = hex("#ffd100"), dark = hex("#6b5428"), accent = hex("#ffd100"), text = hex("#ffffff"), muted = hex("#c8c8c8") },
 }
