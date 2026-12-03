@@ -1,0 +1,106 @@
+-- Painted themes: dbag's own parts must never touch the artwork.
+-- Every theme in Art.lua is checked at many window sizes, so a new theme
+-- (or a moved ornament) that would overlap fails here before it ships.
+local function Load()
+    local ns = {}
+    assert(loadfile("Logic.lua"))("dbag", ns)
+    assert(loadfile("Art.lua"))("dbag", ns)
+    return ns.Logic, ns.ART_SETS
+end
+
+-- the window's real layout sizes (Core.lua) and the room dbag's parts need
+local K = { BORDER = 10, TITLE_H = 34, PADDING = 22, HEADER_H = 104, SIDE_BOTTOM = 44,
+    buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3 }
+
+-- Reads an uncompressed 32-bit TGA strip; says whether every line across
+-- its repeating direction has something drawn in it.
+local function ReadStrip(path, across)
+    local f = io.open(path, "rb"); if not f then return nil end
+    local data = f:read("*a"); f:close()
+    local b = function(i) return data:byte(i + 1) end
+    if b(2) ~= 2 or b(16) ~= 32 then return nil end
+    local w, h = b(12) + b(13) * 256, b(14) + b(15) * 256
+    local start = 18 + b(0)
+    local seen = {}
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            if data:byte(start + (y * w + x) * 4 + 4) > 0 then seen[across and x or y] = true end
+        end
+    end
+    for i = 0, (across and w or h) - 1 do if not seen[i] then return w, h, false end end
+    return w, h, true
+end
+
+describe("painted themes", function()
+    local Logic, SETS = Load()
+
+    it("have at least one theme to check", function()
+        assert.is_not_nil(next(SETS))
+    end)
+
+    for id, set in pairs(SETS) do
+        describe(id, function()
+            it("has the measurements the layout needs", function()
+                assert.is_table(set.inner, "inner (run tools/measure_frame.py)")
+                assert.equal(4, #set.inner)
+                for _, c in ipairs({ "tl", "tr", "bl", "br" }) do
+                    assert.is_table(set.corners and set.corners[c], "corners." .. c .. " (run tools/measure_frame.py)")
+                end
+            end)
+
+            if set.tiles then
+                it("has repeating edges as thick as the frame's slices", function()
+                    local _, _, _, _, SL, SR, ST, SB = unpack(set.frame)
+                    local want = { top = ST, bottom = SB, left = SL, right = SR }
+                    for edge, thick in pairs(want) do
+                        local t = set.tiles[edge]
+                        assert.is_table(t, "tiles." .. edge)
+                        assert.equal(thick, t[3], edge .. " strip thickness")
+                        assert.is_true(t[3] <= t[4] and t[2] > 0, edge .. " strip sizes")
+                        local w, _, filled = ReadStrip("Media/" .. set.folder .. "/" .. t[1] .. ".tga", edge == "top" or edge == "bottom")
+                        assert.is_truthy(w, t[1] .. ".tga is missing or not a plain TGA")
+                        -- the game repeats the whole file, so the strip must fill it along
+                        -- its length or a gap shows between repeats
+                        assert.is_true(filled, t[1] .. ".tga leaves a see-through gap where it repeats")
+                    end
+                end)
+            end
+
+            local minW = Logic.ArtMinWidth(set, 800, K)
+            it("states its narrowest window correctly (minWidth = " .. minW .. ")", function()
+                assert.equal(minW, set.minWidth)
+            end)
+            it("fits a normal-sized bag window (narrowest " .. minW .. ")", function()
+                assert.is_true(minW <= 1000, "needs a window at least " .. minW .. " wide")
+            end)
+            for w = minW, minW + 600, 60 do
+                for h = 480, 1100, 155 do
+                    it(("keeps buttons, footer and items clear of the art at %dx%d"):format(w, h), function()
+                        local lay, why = Logic.ArtLayout(set, w, h, K)
+                        assert.is_not_nil(lay, why)
+                        local H = h + lay.extraBottom
+                        local parts = Logic.ArtParts(set, w, H)
+                        local function clear(rect, what)
+                            local ok, hit = Logic.ClearOfArt(rect, parts, 0)
+                            assert.is_true(ok, what .. " touches the " .. tostring(hit))
+                        end
+                        local by = lay.buttonsY
+                        assert.is_true(by - 11 >= K.BORDER and by <= K.BORDER + K.TITLE_H + 6, "buttons left the title bar")
+                        clear({ w - lay.closeOffset - K.buttonsW, by - 11, w - lay.closeOffset, by + 11 }, "title-bar buttons")
+                        local fb, ft = H - lay.footerY, H - lay.footerY - K.textH
+                        clear({ lay.footerLeft, ft, lay.footerLeft + K.footerLeftW, fb }, "slots used")
+                        clear({ w - lay.footerRight - K.footerRightW, ft, w - lay.footerRight, fb }, "gold")
+                        clear({ K.PADDING, K.HEADER_H, w - K.PADDING, H - K.SIDE_BOTTOM - lay.extraBottom }, "items and sidebar")
+
+                        -- the footer is centred between the bottom bar and the sidebar
+                        local barTop = set.inner[4] * set.scale - set.outset
+                        local sideBottom = K.SIDE_BOTTOM + lay.extraBottom
+                        local centre = lay.footerY + K.textH / 2
+                        assert.is_true(math.abs(centre - (barTop + sideBottom) / 2) <= 1, "footer isn't centred")
+                        assert.is_true(lay.footerY >= barTop and lay.footerY + K.textH <= sideBottom, "footer outside its gap")
+                    end)
+                end
+            end
+        end)
+    end
+end)

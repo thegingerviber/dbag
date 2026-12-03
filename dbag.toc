@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: dbag
+## Notes: Hunter-themed bags: five themes, three views, colour-coded categories, bank and alt counts.
+## Author: Dave
+## Version: 0.38.0
+## Category: Bags & Inventory
+## SavedVariables: dbagDB, dbagInventory
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+## AddonCompartmentFunc: dbag_OnCompartmentClick
+
+Init.lua
+Theme.lua
+Logic.lua
+Art.lua
+Inventory.lua
+Core.lua
+View.lua
+Sort.lua
+Mail.lua
+Settings.lua
+Diagnostics.lua

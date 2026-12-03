@@ -1,0 +1,452 @@
+-- dbag painted themes: a painted frame with ornaments, one set per theme
+-- (Hunter's Pack, Rogue's Kit, and more to come for each class and race).
+--
+-- Each frame is a 9-slice: the four decorated corners keep their size and
+-- the plain edges between them stretch, so it fits the window at any size.
+-- The ornaments are separate pictures pinned to the frame, some reaching
+-- past its edge. A theme's frame is built the first time it's chosen, and
+-- simply shown or hidden after that.
+--
+-- Adding a theme: put its pictures in Media/<Folder>/ as power-of-two TGA
+-- files, add an entry to ART_SETS below, and a palette in Theme.lua with
+-- art = "<the entry's key>".
+
+local ADDON, ns = ...
+local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
+
+-- For each set:
+--   folder:   its folder under Media
+--   frame:    texture size (w, h), the picture's size inside it (w, h),
+--             the slice lines from each edge (left, right, top, bottom)
+--   scale:    texture pixels -> window units
+--   outset:   how far the frame sits outside the window
+--   inner:    how far in the frame's bars reach from each edge of the picture
+--             (left, right, top, bottom), texture pixels
+--   corners:  how far each corner piece reaches in (across, down/up) from
+--             its corner of the picture. Measure both with
+--             tools/measure_frame.py: dbag keeps its buttons, footer and items
+--             clear of everything they mark out (Logic.ArtLayout), and the
+--             tests check every theme at many window sizes.
+--   minWidth: the narrowest window the theme fits (the tests say if it's wrong)
+--   titleY:   where the window title sits on the plate, up from its middle
+--   tiles:    optional repeating edge strips, for bars with a pattern:
+--             { top/bottom/left/right = { file, repeat length, thickness used, file thickness } }
+--             in texture pixels, at the frame picture's scale
+--   grip:     the ornaments you can drag the window by (top piece, title plate)
+--   ornaments: file, picture size in the file (w, h), file size (w, h),
+--             width shown, where its centre goes (point on the frame, x, y),
+--             and its layer (higher is drawn on top)
+local ART_SETS = {
+    hunter = {
+        titleY = -4,
+        folder = "Hunter",
+        frame = { 512, 512, 484, 512, 196, 196, 175, 155 },
+        scale = 0.70, outset = 35,
+        inner = { 71, 75, 71, 70 },
+        corners = { tl = { 147, 175 }, tr = { 139, 153 }, bl = { 149, 125 }, br = { 147, 127 } },
+        minWidth = 780,
+        grip = { "Plate", "Wolf" },
+        title = { 1, 0.86, 0.55 },
+        ornaments = {
+            { "Wolf",    256, 141, 256, 256, 215, "TOP",         0,   38, 3 },
+            { "Plate",   512, 141, 512, 256, 420, "TOP",         0,  -26, 2 },
+            { "Antlers", 256, 182, 256, 256, 220, "TOPLEFT",    60,  -40, 4 },
+            { "Quiver",  226, 256, 256, 256, 143, "TOPRIGHT",  -35,  -20, 4 },
+            { "Paw",     128, 119, 128, 128,  84, "BOTTOM",      0,   34, 4 },
+            { "Bedroll", 256, 111, 256, 256, 176, "BOTTOM",    250,   11, 3 },
+        },
+    },
+    rogue = {
+        titleY = -6,
+        folder = "Rogue",
+        frame = { 512, 512, 512, 507, 132, 132, 132, 157 },
+        scale = 0.83, outset = 38,
+        inner = { 64, 64, 62, 78 },
+        corners = { tl = { 112, 108 }, tr = { 112, 107 }, bl = { 115, 124 }, br = { 115, 124 } },
+        minWidth = 820,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.86, 0.55 },
+        ornaments = {
+            { "Crest",     256, 169, 256, 256, 210, "TOP",        0,   40, 3 },
+            { "Plate",     512, 156, 512, 256, 400, "TOP",        0,  -24, 2 },
+            { "Daggers",   256, 194, 256, 256, 150, "TOPLEFT",   70,  -45, 4 },
+            { "Lockpicks", 256, 186, 256, 256, 150, "TOPRIGHT", -70,  -45, 4 },
+            { "Medallion", 128, 102, 128, 128, 105, "BOTTOM",     0,   48, 4 },
+            { "Vials",     256, 177, 256, 256, 125, "BOTTOM",  -260,   21, 3 },
+            { "Purse",     256, 226, 256, 256, 115, "BOTTOM",   260,   14, 3 },
+        },
+    },
+    stormwind = {
+        folder = "Stormwind",
+        frame = { 512, 512, 512, 501, 151, 151, 151, 161 },
+        scale = 0.714, outset = 32,
+        inner = { 64, 65, 66, 73 },
+        corners = { tl = { 134, 151 }, tr = { 134, 150 }, bl = { 134, 161 }, br = { 134, 153 } },
+        minWidth = 820,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.86, 0.5 },
+        titleY = -17, -- the plate's blue band sits below its middle
+        ornaments = {
+            { "Crest",   244, 256, 256, 256, 150, "TOP",        0,   48, 3 },
+            { "Plate",   512, 225, 512, 256, 420, "TOP",        0,  -28, 2 },
+            { "Pennant", 226, 256, 256, 256, 115, "TOPLEFT",   62,  -62, 4 },
+            { "Book",    256, 233, 256, 256, 130, "TOPRIGHT", -62,  -48, 4 },
+        },
+    },
+    ironforge = {
+        folder = "Ironforge",
+        frame = { 512, 512, 512, 510, 164, 164, 164, 168 },
+        scale = 0.6, outset = 38,
+        inner = { 91, 91, 92, 96 },
+        corners = { tl = { 161, 155 }, tr = { 160, 155 }, bl = { 161, 166 }, br = { 160, 166 } },
+        minWidth = 810,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.88, 0.6 },
+        titleY = 0,
+        tiles = { -- the braided bars repeat rather than stretch
+            top = { "EdgeTop", 64, 164, 256 }, bottom = { "EdgeBottom", 64, 168, 256 },
+            left = { "EdgeLeft", 64, 164, 256 }, right = { "EdgeRight", 64, 164, 256 },
+        },
+        ornaments = {
+            { "Crest",   256, 225, 256, 256, 185, "TOP",        0,   58, 3 },
+            { "Plate",   512, 142, 512, 256, 420, "TOP",        0,  -26, 2 },
+            { "Pennant", 214, 256, 256, 256, 112, "TOPLEFT",   60,  -66, 4 },
+            { "Tome",    256, 246, 256, 256, 128, "TOPRIGHT", -62,  -56, 4 },
+        },
+    },
+    gnomeregan = {
+        folder = "Gnomeregan",
+        frame = { 512, 512, 504, 512, 176, 176, 189, 178 },
+        scale = 0.75, outset = 44,
+        inner = { 77, 74, 72, 68 },
+        corners = { tl = { 171, 189 }, tr = { 171, 189 }, bl = { 171, 178 }, br = { 171, 178 } },
+        minWidth = 820,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.86, 0.55 },
+        titleY = 0,
+        tiles = { -- plain bars repeat; the glowing tubes stay whole on top
+            top = { "EdgeTop", 8, 189, 256 }, bottom = { "EdgeBottom", 8, 178, 256 },
+            left = { "EdgeLeft", 4, 176, 256 }, right = { "EdgeRight", 4, 176, 256 },
+        },
+        ornaments = {
+            { "TubeLeft",  75, 114, 128, 128,  56, "LEFT",      34,    0, 1 },
+            { "TubeRight", 75, 114, 128, 128,  56, "RIGHT",    -34,    0, 1 },
+            { "Crest",   256, 192, 256, 256, 200, "TOP",        0,   64, 3 },
+            { "Plate",   512, 153, 512, 256, 440, "TOP",        0,  -30, 2 },
+            { "Pennant", 241, 256, 256, 256, 110, "TOPLEFT",   66,  -72, 4 },
+            { "Codex",   243, 256, 256, 256, 116, "TOPRIGHT", -68,  -68, 4 },
+        },
+    },
+    kaldorei = {
+        folder = "Kaldorei",
+        frame = { 512, 512, 512, 510, 226, 226, 200, 196 },
+        scale = 0.7, outset = 38,
+        inner = { 74, 72, 82, 86 }, -- top and bottom include the thorns along the bars
+        corners = { tl = { 155, 198 }, tr = { 155, 198 }, bl = { 155, 196 }, br = { 155, 196 } },
+        minWidth = 810,
+        grip = { "Plate", "Crest" },
+        title = { 0.95, 0.88, 1 },
+        titleY = 0,
+        tiles = { -- the lattice bars repeat rather than stretch
+            top = { "EdgeTop", 64, 200, 256 }, bottom = { "EdgeBottom", 64, 196, 256 },
+            left = { "EdgeLeft", 64, 226, 256 }, right = { "EdgeRight", 64, 226, 256 },
+        },
+        ornaments = {
+            { "Crest",    256, 215, 256, 256, 200, "TOP",        0,   64, 3 },
+            { "Plate",    512, 164, 512, 256, 430, "TOP",        0,  -30, 2 },
+            { "Pennant",  254, 256, 256, 256, 110, "TOPLEFT",   70,  -74, 4 },
+            { "Grimoire", 230, 256, 256, 256, 104, "TOPRIGHT", -70,  -70, 4 },
+        },
+    },
+    horde = {
+        folder = "Horde",
+        frame = { 512, 512, 502, 512, 202, 202, 223, 197 },
+        scale = 0.7, outset = 40,
+        inner = { 82, 79, 88, 87 },
+        corners = { tl = { 168, 190 }, tr = { 168, 190 }, bl = { 168, 165 }, br = { 168, 165 } },
+        minWidth = 810,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.85, 0.55 },
+        titleY = 0,
+        tiles = { -- plain beams repeat; the spikes and drapes stay in the corners
+            top = { "EdgeTop", 16, 223, 256 }, bottom = { "EdgeBottom", 16, 197, 256 },
+            left = { "EdgeLeft", 16, 202, 256 }, right = { "EdgeRight", 16, 202, 256 },
+        },
+        ornaments = {
+            { "Crest",  256, 207, 256, 256, 210, "TOP",        0,   66, 3 },
+            { "Plate",  512, 180, 512, 256, 430, "TOP",        0,  -28, 2 },
+            { "Banner", 214, 256, 256, 256, 105, "TOPLEFT",   70,  -74, 4 },
+            { "Tome",   246, 256, 256, 256, 110, "TOPRIGHT", -70,  -70, 4 },
+        },
+    },
+    mulgore = {
+        folder = "Mulgore",
+        frame = { 512, 512, 512, 500, 151, 151, 233, 191 },
+        scale = 0.8, outset = 60,
+        inner = { 91, 95, 83, 97 },
+        corners = { tl = { 149, 130 }, tr = { 149, 130 }, bl = { 149, 112 }, br = { 149, 112 } },
+        minWidth = 830,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.86, 0.6 },
+        titleY = 0,
+        tiles = { -- whole runs of beads, feathers and rope repeat along the logs
+            top = { "EdgeTop", 76.9, 233, 256 }, bottom = { "EdgeBottom", 51.3, 191, 256 },
+            left = { "EdgeLeft", 128.1, 151, 256 }, right = { "EdgeRight", 128.1, 151, 256 },
+        },
+        ornaments = {
+            { "Crest",  256, 215, 256, 256, 210, "TOP",        0,   78, 3 },
+            { "Plate",  512, 183, 512, 256, 450, "TOP",        0,  -34, 2 },
+            { "Banner", 235, 256, 256, 256, 110, "TOPLEFT",   84,  -86, 4 },
+            { "Tome",   249, 256, 256, 256, 116, "TOPRIGHT", -84,  -82, 4 },
+        },
+    },
+    forsaken = {
+        folder = "Forsaken",
+        frame = { 512, 512, 512, 509, 170, 170, 215, 206 },
+        scale = 0.75, outset = 50,
+        inner = { 86, 89, 52, 85 },
+        corners = { tl = { 115, 140 }, tr = { 115, 140 }, bl = { 115, 144 }, br = { 115, 144 } },
+        minWidth = 800,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.88, 0.6 },
+        titleY = 0,
+        tiles = { -- plain rails repeat; the lanterns stay whole on top
+            top = { "EdgeTop", 10, 215, 256 }, bottom = { "EdgeBottom", 4, 206, 256 },
+            left = { "EdgeLeft", 7, 170, 256 }, right = { "EdgeRight", 7, 170, 256 },
+        },
+        ornaments = {
+            { "LanternLeft",  62, 135, 128, 256,  46, "LEFT",      42,    0, 1 },
+            { "LanternRight", 62, 135, 128, 256,  46, "RIGHT",    -42,    0, 1 },
+            { "Crest",     256, 199, 256, 256, 215, "TOP",        0,   72, 3 },
+            { "Plate",     512, 150, 512, 256, 420, "TOP",        0,  -32, 2 },
+            { "Banner",    184, 256, 256, 256,  90, "TOPLEFT",   80,  -84, 4 },
+            { "Medallion", 252, 256, 256, 256, 104, "TOPRIGHT", -80,  -80, 4 },
+        },
+    },
+    zandalari = {
+        folder = "Zandalari",
+        frame = { 512, 512, 511, 512, 141, 141, 166, 153 },
+        scale = 0.75, outset = 44,
+        inner = { 75, 75, 78, 83 }, -- top measured beside the mask (the mask is drawn on top)
+        corners = { tl = { 137, 162 }, tr = { 137, 162 }, bl = { 137, 150 }, br = { 137, 150 } },
+        minWidth = 810,
+        grip = { "Plate", "Mask" },
+        title = { 1, 0.88, 0.55 },
+        titleY = 0,
+        tiles = { -- stone, gold and wood runs repeat; the mask and diamond stay whole
+            top = { "EdgeTop", 40.3, 166, 256 }, bottom = { "EdgeBottom", 75.6, 153, 256 },
+            left = { "EdgeLeft", 20.2, 141, 256 }, right = { "EdgeRight", 20.2, 141, 256 },
+        },
+        ornaments = {
+            { "Diamond",   119, 156, 256, 512,  45, "BOTTOM",     0,   33, 1 },
+            { "Mask",      235, 191, 512, 256, 180, "TOP",        0,   62, 3 },
+            { "Plate",     512, 174, 512, 256, 430, "TOP",        0,  -30, 2 },
+            { "Banner",    226, 256, 256, 256, 100, "TOPLEFT",   74,  -78, 4 },
+            { "Medallion", 256, 213, 256, 256, 110, "TOPRIGHT", -74,  -70, 4 },
+        },
+    },
+    skyborne = {
+        folder = "Skyborne",
+        frame = { 512, 512, 512, 502, 175, 175, 188, 180 },
+        scale = 0.8, outset = 33,
+        inner = { 56, 57, 59, 55 },
+        corners = { tl = { 108, 135 }, tr = { 108, 135 }, bl = { 108, 135 }, br = { 108, 135 } },
+        minWidth = 890,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.9, 0.6 },
+        titleY = -10,
+        tiles = { -- plain marble bars repeat
+            top = { "EdgeTop", 32.5, 188, 256 }, bottom = { "EdgeBottom", 32.5, 180, 256 },
+            left = { "EdgeLeft", 32.5, 175, 256 }, right = { "EdgeRight", 32.5, 175, 256 },
+        },
+        ornaments = {
+            { "Crest",     256, 214, 256, 256, 200, "TOP",         0,   66, 3 },
+            { "Plate",     462, 188, 512, 256, 400, "TOP",         0,  -26, 2 },
+            { "Banner",    222, 256, 256, 256, 100, "TOPLEFT",   120,  -72, 4 },
+            { "Medallion", 256, 246, 256, 256, 104, "TOPRIGHT", -120,  -74, 4 },
+        },
+    },
+    paladin = {
+        folder = "Paladin",
+        frame = { 512, 512, 511, 512, 174, 174, 171, 171 },
+        scale = 0.8, outset = 36,
+        inner = { 56, 64, 66, 66 },
+        corners = { tl = { 110, 120 }, tr = { 110, 120 }, bl = { 110, 120 }, br = { 110, 120 } },
+        minWidth = 860,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.9, 0.6 },
+        titleY = 0,
+        tiles = { -- plain silver bars repeat
+            top = { "EdgeTop", 32.3, 171, 256 }, bottom = { "EdgeBottom", 32.3, 171, 256 },
+            left = { "EdgeLeft", 32.3, 174, 256 }, right = { "EdgeRight", 32.3, 174, 256 },
+        },
+        ornaments = {
+            { "Crest",     256, 213, 256, 256, 200, "TOP",         0,   66, 3 },
+            { "Plate",     512, 203, 512, 256, 420, "TOP",         0,  -28, 2 },
+            { "Banner",    256, 219, 256, 256, 118, "TOPLEFT",   108,  -70, 4 },
+            { "Medallion", 251, 256, 256, 256, 100, "TOPRIGHT", -100,  -70, 4 },
+        },
+    },
+    warrior = {
+        folder = "Warrior",
+        frame = { 512, 512, 512, 511, 171, 171, 171, 171 },
+        scale = 0.8, outset = 40,
+        inner = { 67, 67, 67, 73 },
+        corners = { tl = { 136, 165 }, tr = { 136, 165 }, bl = { 136, 165 }, br = { 136, 165 } },
+        minWidth = 770,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.86, 0.55 },
+        titleY = 0,
+        tiles = { -- plain steel bars repeat
+            top = { "EdgeTop", 32.3, 171, 256 }, bottom = { "EdgeBottom", 32.3, 171, 256 },
+            left = { "EdgeLeft", 32.3, 171, 256 }, right = { "EdgeRight", 32.3, 171, 256 },
+        },
+        ornaments = {
+            { "Crest",     256, 205, 256, 256, 200, "TOP",         0,   66, 3 },
+            { "Plate",     512, 224, 512, 256, 420, "TOP",         0,  -28, 2 },
+            { "Banner",    225, 256, 256, 256,  96, "TOPLEFT",   150,  -58, 4 },
+        },
+    },
+    priest = {
+        folder = "Priest",
+        frame = { 512, 512, 485, 512, 165, 165, 240, 228 },
+        scale = 0.7, outset = 40,
+        inner = { 78, 80, 76, 97 },
+        corners = { tl = { 150, 130 }, tr = { 150, 130 }, bl = { 160, 140 }, br = { 160, 140 } },
+        minWidth = 790,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.9, 0.65 },
+        titleY = 0,
+        tiles = { -- plain ivory bars repeat
+            top = { "EdgeTop", 49.2, 240, 256 }, bottom = { "EdgeBottom", 49.2, 228, 256 },
+            left = { "EdgeLeft", 32.3, 165, 256 }, right = { "EdgeRight", 32.3, 165, 256 },
+        },
+        ornaments = {
+            { "Crest",  256, 251, 256, 256, 180, "TOP",         0,   72, 3 },
+            { "Plate",  477, 256, 512, 256, 380, "TOP",         0,  -20, 2 },
+            { "Banner", 256, 216, 256, 256, 112, "TOPLEFT",   150,  -62, 4 },
+            { "Tome",   256, 255, 256, 256,  76, "TOPRIGHT", -100,  -30, 4 },
+        },
+    },
+}
+ns.ART_SETS = ART_SETS
+
+-- The frame's 9-slice: corners keep their size, edges stretch between them
+local function BuildSlices(art, set)
+    local path = MEDIA .. set.folder .. "\\Frame"
+    local TW, TH, PW, PH, SL, SR, ST, SB = unpack(set.frame)
+    local D = set.scale
+    local L, R, T, B = SL * D, SR * D, ST * D, SB * D
+    local function Piece(x0, x1, y0, y1)
+        local t = art:CreateTexture(nil, "BORDER")
+        t:SetTexture(path)
+        t:SetTexCoord(x0 / TW, x1 / TW, y0 / TH, y1 / TH)
+        return t
+    end
+    local xl, xr, yt, yb = SL, PW - SR, ST, PH - SB
+    local t
+    t = Piece(0, xl, 0, yt);       t:SetSize(L, T); t:SetPoint("TOPLEFT")
+    t = Piece(xr, PW, 0, yt);      t:SetSize(R, T); t:SetPoint("TOPRIGHT")
+    t = Piece(0, xl, yb, PH);      t:SetSize(L, B); t:SetPoint("BOTTOMLEFT")
+    t = Piece(xr, PW, yb, PH);     t:SetSize(R, B); t:SetPoint("BOTTOMRIGHT")
+    -- the edges: stretched from the frame picture, or repeated from their
+    -- own strips when the bars carry a pattern that mustn't smear
+    local tiles = set.tiles
+    local function Edge(name, x0, x1, y0, y1)
+        if not tiles then return Piece(x0, x1, y0, y1) end
+        local spec = tiles[name]
+        local across = name == "top" or name == "bottom"
+        local e = art:CreateTexture(nil, "BORDER")
+        e:SetTexture(MEDIA .. set.folder .. "\\" .. spec[1], across and "REPEAT" or "CLAMP", across and "CLAMP" or "REPEAT")
+        e.tile = { across = across, period = spec[2] * D, used = spec[3] / spec[4] }
+        art.tiles = art.tiles or {}
+        art.tiles[#art.tiles + 1] = e
+        return e
+    end
+    t = Edge("top", xl, xr, 0, yt);       t:SetHeight(T)
+    t:SetPoint("TOPLEFT", L, 0);   t:SetPoint("TOPRIGHT", -R, 0)
+    t = Edge("bottom", xl, xr, yb, PH);   t:SetHeight(B)
+    t:SetPoint("BOTTOMLEFT", L, 0); t:SetPoint("BOTTOMRIGHT", -R, 0)
+    t = Edge("left", 0, xl, yt, yb);      t:SetWidth(L)
+    t:SetPoint("TOPLEFT", 0, -T);  t:SetPoint("BOTTOMLEFT", 0, B)
+    t = Edge("right", xr, PW, yt, yb);    t:SetWidth(R)
+    t:SetPoint("TOPRIGHT", 0, -T); t:SetPoint("BOTTOMRIGHT", 0, B)
+    if tiles then
+        -- as many repeats as the edge is long, kept up as the window resizes
+        local function Fit()
+            local w, h = art:GetSize()
+            for _, e in ipairs(art.tiles) do
+                local i = e.tile
+                local n = math.max(((i.across and (w - L - R)) or (h - T - B)) / i.period, 0.01)
+                if i.across then e:SetTexCoord(0, n, 0, i.used) else e:SetTexCoord(0, i.used, 0, n) end
+            end
+        end
+        art:HookScript("OnSizeChanged", Fit)
+        art:HookScript("OnShow", Fit)
+    end
+end
+
+-- The top piece and title plate also move the window. Blizzard's StartMoving
+-- snaps the window when a drag starts outside it (these sit above it), so
+-- this moves it by hand.
+local function BuildGrip(main, art, set)
+    local plate, top = art[set.grip[1]], art[set.grip[2]]
+    if not (plate and top) then return end
+    local grip = CreateFrame("Frame", nil, art)
+    grip:SetPoint("BOTTOMLEFT", plate, "BOTTOMLEFT", 30, 0)
+    grip:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", -30, 0)
+    grip:SetPoint("TOP", top, "TOP", 0, -10)
+    grip:SetFrameLevel(art:GetFrameLevel() + 1)
+    grip:EnableMouse(true)
+    grip:RegisterForDrag("LeftButton")
+    grip:SetScript("OnDragStart", function(self)
+        if dbagDB.locked then return end
+        local scale = main:GetEffectiveScale()
+        local cx, cy = GetCursorPosition()
+        local sx, sy, l, t = cx / scale, cy / scale, main:GetLeft(), main:GetTop()
+        self:SetScript("OnUpdate", function()
+            local x, y = GetCursorPosition()
+            main:ClearAllPoints()
+            main:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + x / scale - sx, t + y / scale - sy)
+        end)
+    end)
+    grip:SetScript("OnDragStop", function(self)
+        self:SetScript("OnUpdate", nil)
+        local f = main:GetScript("OnDragStop"); if f then f(main) end -- saves the new spot
+    end)
+end
+
+-- Builds one set's frame (hidden). The returned frame carries the set's
+-- settings as art.set, its ornaments by file name and its title as art.title.
+function ns.BuildArtFrame(main, id)
+    local set = ART_SETS[id]
+    if not set then return nil end
+    local art = CreateFrame("Frame", nil, main)
+    art:SetPoint("TOPLEFT", -set.outset, set.outset)
+    art:SetPoint("BOTTOMRIGHT", set.outset, -set.outset)
+    art:SetFrameLevel(main:GetFrameLevel() + 14) -- over the window's edge, under the buttons
+    art:Hide()
+    art.set = set
+
+    BuildSlices(art, set)
+    for _, o in ipairs(set.ornaments) do
+        local file, uw, uh, fw, fh, dw, point, x, y, sub = unpack(o)
+        local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
+        tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
+        tex:SetTexCoord(0, uw / fw, 0, uh / fh)
+        tex:SetSize(dw, dw * uh / uw)
+        tex:SetPoint("CENTER", art, point, x, y)
+        art[file] = tex
+    end
+
+    -- the window title sits on the plate
+    art.title = art:CreateFontString(nil, "OVERLAY")
+    art.title:SetFont(ns.HEADING_FONT or STANDARD_TEXT_FONT, 15, "")
+    art.title:SetShadowColor(0, 0, 0, 1)
+    art.title:SetShadowOffset(1, -1)
+    art.title:SetTextColor(unpack(set.title))
+    art.title:SetPoint("CENTER", art[set.grip[1]], "CENTER", 0, set.titleY or 1)
+
+    BuildGrip(main, art, set)
+    return art
+end

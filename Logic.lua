@@ -1,0 +1,516 @@
+-- dbag's decision-making, kept apart from anything that draws or talks to
+-- the game, so it can be tested outside WoW (see tests/ and README.md).
+--
+--   * which section an item belongs in
+--   * what a search matches
+--   * the moves the category sort makes (stack merges, then placing items)
+--   * settings defaults and upgrades from older versions
+--
+-- Nothing in here calls the WoW API. Whatever game information a function
+-- needs is passed in, so the tests can pass in their own.
+
+local _, ns = ...
+local Logic = {}
+ns.Logic = Logic
+
+----------------------------------------------------------------------
+-- Lookup tables
+----------------------------------------------------------------------
+
+-- WoW Forever's camping items (campfire kits, tents, crafting stations...),
+-- the same list EllesmereUIBags uses, plus the Cozy Sleeping Bag
+Logic.CAMP_IDS = {}
+for _, id in ipairs({ 279956, 279970, 279990, 279944, 279988, 279955, 279976, 279985, 279987, 279950,
+    279949, 279989, 279962, 279964, 279947, 279978, 279941, 279945, 279960, 279948, 279952, 279979,
+    279969, 279938, 279973, 279943, 279959, 279981, 279961, 279957, 279974, 279982, 279968, 279940,
+    279951, 279967, 279965, 279966, 211527 }) do Logic.CAMP_IDS[id] = true end
+
+-- Profession tools (not recipes, which are found by item class)
+Logic.PROF_TOOLS = { [7005] = true, [2901] = true, [5956] = true, [6219] = true, [6256] = true, [6365] = true,
+    [6366] = true, [6367] = true, [12225] = true, [19022] = true, [4471] = true, [6218] = true }
+
+-- Where each kind of gear is worn (inventory slot numbers)
+Logic.EQUIP_SLOTS = {
+    INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 },
+    INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
+    INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
+    INVTYPE_RANGED = { 18, 16 }, INVTYPE_RANGEDRIGHT = { 18, 16 }, INVTYPE_THROWN = { 18 },
+    INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_BODY = { 4 },
+    INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 },
+    INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_CLOAK = { 15 },
+}
+
+----------------------------------------------------------------------
+-- Which section an item goes in
+----------------------------------------------------------------------
+
+-- info: the item in the slot (itemID, quality)
+-- f:    facts about the item (classID, equipLoc)
+-- ctx:  game facts about the slot: quest (it's a quest item), inReagentBag
+function Logic.AutoCategory(info, f, ctx)
+    ctx = ctx or {}
+    if ctx.quest or f.classID == 12 then return "quest" end
+    if f.classID == 6 then return "ammo" end                          -- Projectile
+    if Logic.CAMP_IDS[info.itemID] then return "camp" end             -- WoW Forever camping
+    if info.quality == 0 then return "vendor" end                     -- grey junk only
+    if ctx.inReagentBag or f.classID == 7 or f.classID == 5 then
+        return "reagent"                                              -- in the Reagent Bag, or a crafting material
+    end
+    if f.classID == 9 or f.classID == 19 or Logic.PROF_TOOLS[info.itemID] then return "prof" end
+    if f.equipLoc and Logic.EQUIP_SLOTS[f.equipLoc] then return "equip" end
+    if f.classID == 0 then return "cons" end
+    -- Auction House (and Mail) are never filled automatically: only items
+    -- you put there (drag onto it, its + slot, or Ctrl+click) appear in it
+    return "misc"
+end
+
+-- An item you've put in a section yourself stays there, as long as that
+-- section still exists; otherwise the automatic rules decide
+function Logic.Categorize(info, f, ctx, assign, sectionExists)
+    local cat = assign and assign[info.itemID]
+    if cat and sectionExists(cat) then return cat end
+    return Logic.AutoCategory(info, f, ctx)
+end
+
+----------------------------------------------------------------------
+-- Search
+----------------------------------------------------------------------
+-- Every word must match. Besides item names it understands boe, soulbound
+-- (bound, bop), upgrade, quality names (junk, grey, common, uncommon/green,
+-- rare/blue, epic/purple), section names (gear, ammo, reagents, quest,
+-- vendor...) and item level: ilvl>30, ilvl<20, ilvl=25
+
+Logic.QUALITY_WORDS = { poor = 0, junk = 0, grey = 0, gray = 0, common = 1, white = 1, uncommon = 2,
+    green = 2, rare = 3, blue = 3, epic = 4, purple = 4, legendary = 5, orange = 5 }
+Logic.SECTION_WORDS = { gear = "equip", equipment = "equip", consumables = "cons", consumable = "cons", use = "cons",
+    camp = "camp", camping = "camp", ammo = "ammo", quest = "quest", reagents = "reagent", reagent = "reagent",
+    auction = "ah", ah = "ah", mail = "mail", professions = "prof", profession = "prof", prof = "prof",
+    misc = "misc", miscellaneous = "misc", vendor = "vendor", pinned = "pinned", pin = "pinned" }
+
+-- "Green  BoE" -> { "green", "boe" }
+function Logic.SplitWords(text, into)
+    local words = into or {}
+    for k in pairs(words) do words[k] = nil end
+    for word in (text or ""):lower():gmatch("%S+") do words[#words + 1] = word end
+    return words
+end
+
+-- e: { info = slot info, f = item facts, cat = section }
+-- wornLevel(equipLoc): item level of what you're wearing there, or nil
+function Logic.WordMatches(word, e, wornLevel)
+    local info, f = e.info, e.f
+    local q = Logic.QUALITY_WORDS[word]
+    if q then return (info.quality or 1) == q end
+    if word == "boe" then return f.bindType == 2 and not info.isBound end
+    if word == "soulbound" or word == "bound" or word == "bop" then return info.isBound and true or false end
+    if word == "upgrade" then
+        local worn = f.ilvl and f.equipLoc and Logic.EQUIP_SLOTS[f.equipLoc] and wornLevel and wornLevel(f.equipLoc)
+        return worn and f.ilvl > worn or false
+    end
+    local sec = Logic.SECTION_WORDS[word]
+    if sec then return e.cat == sec end
+    local op, num = word:match("^ilvl([<>=])(%d+)$")
+    if op then
+        local lvl, n = f.ilvl or 0, tonumber(num)
+        return (op == ">" and lvl > n) or (op == "<" and lvl < n) or (op == "=" and lvl == n)
+    end
+    local name = info.hyperlink and info.hyperlink:match("%[(.-)%]") or ""
+    return name:lower():find(word, 1, true) ~= nil
+end
+
+-- filter: a section id chosen in the sidebar, or nil for All items
+function Logic.Matches(e, words, filter, wornLevel)
+    if filter and e.cat ~= filter then return false end
+    for _, word in ipairs(words) do
+        if not Logic.WordMatches(word, e, wornLevel) then return false end
+    end
+    return true
+end
+
+----------------------------------------------------------------------
+-- Sort planning
+----------------------------------------------------------------------
+-- slots are { bag, slot } pairs in bag order. Each plan is a list of moves,
+-- { from, to }, worked out on a model of the bags so every move is known
+-- before any is made.
+
+-- Combines partial stacks of the same item.
+-- getInfo(slot) -> { itemID, stackCount } or nil; maxStack(itemID) -> number
+function Logic.PlanMerges(slots, getInfo, maxStack)
+    local byItem, steps = {}, {}
+    for _, s in ipairs(slots) do
+        local info = getInfo(s)
+        if info and info.itemID then
+            local max = maxStack(info.itemID) or 1
+            if max > 1 and (info.stackCount or 1) < max then
+                byItem[info.itemID] = byItem[info.itemID] or { max = max }
+                table.insert(byItem[info.itemID], { slot = s, count = info.stackCount or 1 })
+            end
+        end
+    end
+    for _, stacks in pairs(byItem) do
+        if #stacks > 1 then
+            table.sort(stacks, function(a, b) return a.count > b.count end)
+            local t = 1
+            for i = 2, #stacks do
+                local src = stacks[i]
+                while src.count > 0 and t < i do
+                    local dst = stacks[t]
+                    local room = stacks.max - dst.count
+                    if room <= 0 then
+                        t = t + 1
+                    else
+                        steps[#steps + 1] = { src.slot, dst.slot }
+                        local moved = math.min(room, src.count)
+                        dst.count, src.count = dst.count + moved, src.count - moved
+                        if src.count > 0 then t = t + 1 end
+                    end
+                end
+            end
+        end
+    end
+    return steps
+end
+
+-- The order items end up in: section, then item type, best quality, name,
+-- and full stacks before partial ones
+function Logic.SortBefore(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.class ~= b.class then return a.class < b.class end
+    if a.sub ~= b.sub then return a.sub < b.sub end
+    if a.q ~= b.q then return a.q > b.q end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.count > b.count
+end
+
+-- Moves items into that order, packed from the first slot (so empty slots
+-- end up at the end). keyOf(slot) -> sort key (see SortBefore) or nil if empty
+function Logic.PlanSort(slots, keyOf)
+    local model, pos, items = {}, {}, {}
+    for i, s in ipairs(slots) do
+        local k = keyOf(s)
+        model[i] = k
+        if k then pos[k] = i; items[#items + 1] = k end
+    end
+    table.sort(items, Logic.SortBefore)
+    local steps = {}
+    for i, k in ipairs(items) do
+        local j = pos[k]
+        if j ~= i then
+            steps[#steps + 1] = { slots[j], slots[i] }
+            local other = model[i]
+            model[i], model[j] = k, other
+            pos[k] = i
+            if other then pos[other] = j end
+        end
+    end
+    return steps
+end
+
+----------------------------------------------------------------------
+-- Item shortcuts: which click does what
+----------------------------------------------------------------------
+-- The clicks on offer. Shift+click and Shift+right-click are left alone:
+-- the game uses them to link items, split stacks and open socketing.
+-- (Shift+Alt+click was dropped in v0.27; a saved choice of it falls back
+-- to the default below.)
+Logic.CLICKS = {
+    { id = "ctrl",      text = "Ctrl+click",        button = "LeftButton",  ctrl = true },
+    { id = "alt",       text = "Alt+click",         button = "LeftButton",  alt = true },
+    { id = "ctrlalt",   text = "Ctrl+Alt+click",    button = "LeftButton",  ctrl = true, alt = true },
+    { id = "ctrlright", text = "Ctrl+right-click",  button = "RightButton", ctrl = true },
+    { id = "altright",  text = "Alt+right-click",   button = "RightButton", alt = true },
+    { id = "off",       text = "Off" },
+}
+Logic.CLICK_BY_ID = {}
+for _, c in ipairs(Logic.CLICKS) do Logic.CLICK_BY_ID[c.id] = c end
+
+-- The shortcut actions, in the order they're shown, and their defaults
+Logic.SHORTCUTS = { "ah", "vendor", "lock" }
+Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", lock = "ctrlalt" }
+
+-- Which action (if any) a click sets off. The modifiers must match exactly,
+-- so Ctrl+Alt+click never also counts as Ctrl+click.
+function Logic.ShortcutFor(keys, mouse, ctrl, alt, shift)
+    for _, action in ipairs(Logic.SHORTCUTS) do
+        local c = Logic.CLICK_BY_ID[keys[action] or "off"]
+        if c and c.button and c.button == mouse and (c.ctrl or false) == (ctrl or false)
+            and (c.alt or false) == (alt or false) and (c.shift or false) == (shift or false) then
+            return action
+        end
+    end
+end
+
+-- Gives an action a click. Another action already on that click is turned
+-- off (two actions can't share one); returns that action, if any.
+function Logic.SetShortcut(keys, action, clickId)
+    local bumped
+    if clickId ~= "off" then
+        for _, other in ipairs(Logic.SHORTCUTS) do
+            if other ~= action and keys[other] == clickId then keys[other] = "off"; bumped = other end
+        end
+    end
+    keys[action] = clickId
+    return bumped
+end
+
+-- "Ctrl+click", or nil when the action is off
+function Logic.ClickText(keys, action)
+    local c = Logic.CLICK_BY_ID[keys[action] or "off"]
+    return c and c.button and c.text or nil
+end
+
+----------------------------------------------------------------------
+-- Viewing your bank and your other characters
+----------------------------------------------------------------------
+
+-- What the window shows for a choice of character and Bags/Bank:
+-- "live" (the real bags, which you can use) or "saved" (a snapshot from the
+-- last time that character had them open: view only)
+function Logic.ViewKind(key, myKey, src, bankOpen)
+    if key ~= myKey then return "saved" end
+    if src == "bank" and not bankOpen then return "saved" end
+    return "live"
+end
+
+-- Saved bags are kept small: an item is stored as its item string
+-- ("item:2589:0:..."), not the whole coloured link, and a count only when
+-- it's more than 1.
+function Logic.ItemString(link)
+    return link and (link:match("|H(item:[^|]+)|h") or link) or nil
+end
+function Logic.ItemIDOf(s)
+    return s and tonumber(s:match("item:(%d+)")) or nil
+end
+
+-- One saved slot, in either the current form (an item string, with the count
+-- in container.counts) or the older form (a table { l = link, c = count, ... })
+function Logic.SavedSlot(container, slot)
+    local it = container.items and container.items[slot]
+    if not it then return nil end
+    if type(it) == "table" then
+        return Logic.ItemString(it.l), it.c or 1, it.b and true or false
+    end
+    return it, (container.counts and container.counts[slot]) or 1,
+        (container.bound and container.bound[slot]) and true or false
+end
+
+-- How many of each item a list of saved bags holds: { [itemID] = count }
+function Logic.CountsIn(containers, into)
+    local t = into or {}
+    for _, c in ipairs(containers or {}) do
+        for slot in pairs(c.items or {}) do
+            local s, n = Logic.SavedSlot(c, slot)
+            local id = Logic.ItemIDOf(s)
+            if id then t[id] = (t[id] or 0) + n end
+        end
+    end
+    return t
+end
+
+-- Rebuilds a saved list of bags, reading again only the bags that changed.
+-- old: the saved list (each bag carries its id); ids: the bags to save, in
+-- order; dirty: { [bagID] = true } for bags that changed; read(bagID): reads
+-- one bag (nil if it has no slots). Returns the new list and how many bags
+-- were read.
+function Logic.RefreshContainers(old, ids, dirty, read)
+    local byID = {}
+    for _, c in ipairs(old or {}) do if c.id then byID[c.id] = c end end
+    local out, reads = {}, 0
+    for _, id in ipairs(ids) do
+        local c = byID[id]
+        if dirty[id] or not c then
+            c = read(id)
+            reads = reads + 1
+        end
+        if c then out[#out + 1] = c end
+    end
+    return out, reads
+end
+
+-- The realm part of a character key ("Name-Realm"). WoW Forever can report
+-- a blank realm, giving keys like "Name-", so a blank realm is "" (not nil).
+function Logic.RealmOf(key)
+    return key and key:match("^[^%-]*%-(.*)$") or ""
+end
+
+-- Slots used and total in a snapshot (a list of bags, each { size, items })
+function Logic.SnapshotCounts(bags)
+    local used, total = 0, 0
+    for _, b in ipairs(bags or {}) do
+        total = total + (b.size or 0)
+        for _ in pairs(b.items or {}) do used = used + 1 end
+    end
+    return used, total
+end
+
+-- "just now", "5 minutes ago", "2 hours ago", "3 days ago"
+function Logic.Ago(seconds)
+    if not seconds or seconds < 60 then return "just now" end
+    local function n(v, one, many) return v == 1 and ("1 " .. one .. " ago") or (v .. " " .. many .. " ago") end
+    if seconds < 3600 then return n(math.floor(seconds / 60), "minute", "minutes") end
+    if seconds < 86400 then return n(math.floor(seconds / 3600), "hour", "hours") end
+    return n(math.floor(seconds / 86400), "day", "days")
+end
+
+----------------------------------------------------------------------
+-- Painted themes: keeping dbag's own parts clear of the artwork
+----------------------------------------------------------------------
+-- Positions here are in the window's units, from its top-left corner, with
+-- y growing downwards. A rect is { left, top, right, bottom }.
+
+local function Overlaps(a, b, gap)
+    gap = gap or 0
+    return a[1] < b[3] + gap and a[3] > b[1] - gap and a[2] < b[4] + gap and a[4] > b[2] - gap
+end
+Logic.Overlaps = Overlaps
+
+-- Where an anchor point of the painted frame is (the frame reaches `o`
+-- past each edge of a w x h window)
+local function Anchor(point, w, h, o)
+    local x = (point:find("LEFT") and -o) or (point:find("RIGHT") and w + o) or w / 2
+    local y = (point:find("TOP") and -o) or (point:find("BOTTOM") and h + o) or h / 2
+    return x, y
+end
+
+-- Every part of a painted frame: its four bars, its corner pieces (as far
+-- as they reach in: Art.lua's `corners`) and each ornament
+function Logic.ArtParts(set, w, h)
+    local D, o = set.scale, set.outset
+    local il, ir, it, ib = set.inner[1] * D, set.inner[2] * D, set.inner[3] * D, set.inner[4] * D
+    local c = set.corners
+    local parts = {
+        { -o, -o, -o + il, h + o, name = "left bar" },
+        { w + o - ir, -o, w + o, h + o, name = "right bar" },
+        { -o, -o, w + o, -o + it, name = "top bar" },
+        { -o, h + o - ib, w + o, h + o, name = "bottom bar" },
+        { -o, -o, -o + c.tl[1] * D, -o + c.tl[2] * D, name = "top-left corner" },
+        { w + o - c.tr[1] * D, -o, w + o, -o + c.tr[2] * D, name = "top-right corner" },
+        { -o, h + o - c.bl[2] * D, -o + c.bl[1] * D, h + o, name = "bottom-left corner" },
+        { w + o - c.br[1] * D, h + o - c.br[2] * D, w + o, h + o, name = "bottom-right corner" },
+    }
+    for _, orn in ipairs(set.ornaments) do
+        local file, uw, uh, _, _, dw, point, x, y = unpack(orn)
+        local ax, ay = Anchor(point, w, h, o)
+        local cx, cy, hw, hh = ax + x, ay - y, dw / 2, dw * uh / uw / 2
+        parts[#parts + 1] = { cx - hw, cy - hh, cx + hw, cy + hh, name = file }
+    end
+    return parts
+end
+
+local function Clear(rect, parts, gap)
+    for _, p in ipairs(parts) do
+        if Overlaps(rect, p, gap) then return false, p.name end
+    end
+    return true
+end
+Logic.ClearOfArt = Clear
+
+-- Where dbag's own parts go in a painted theme, so none of them touches the
+-- artwork. k: the window's layout sizes (BORDER, TITLE_H, PADDING, HEADER_H,
+-- SIDE_BOTTOM: how far up from the bottom the sidebar and items end) and the
+-- room the parts need (buttonsW, footerLeftW, footerRightW, textH, gap). Returns nil and a reason if something can't fit.
+--   closeOffset, buttonsY: the title-bar buttons' right edge (in from the
+--                window's right) and their centre (down from its top)
+--   footerY:     the footer text's bottom, up from the window's bottom
+--   footerLeft, footerRight: the footer text's start, in from each side
+--   extraBottom: extra window height, so the items and sidebar end clear of
+--                the frame with room for the footer below them
+function Logic.ArtLayout(set, w, h, k)
+    local parts, gap = Logic.ArtParts(set, w, h), k.gap
+    local out = {}
+    -- title-bar buttons: in the title bar, nudged down a little if the frame's
+    -- top bar is too close, and as far right as they'll go
+    local base = k.BORDER + k.TITLE_H / 2
+    for by = base, base + 14 do
+        for off = 4, w / 2, 2 do
+            local r = { w - off - k.buttonsW, by - 11, w - off, by + 11 }
+            if Clear(r, parts, gap) then out.closeOffset, out.buttonsY = off, by; break end
+        end
+        if out.closeOffset then break end
+    end
+    if not out.closeOffset then return nil, "no room for the title-bar buttons" end
+    -- items and sidebar clear of the frame; then the footer, vertically
+    -- centred between the top of the frame's bottom bar and the bottom of
+    -- the sidebar, each side as far out as it'll go. If it doesn't fit, the
+    -- window grows a little and it tries again.
+    local barTop = set.inner[4] * set.scale - set.outset -- up from the window's bottom
+    local extra = 0
+    while extra < 300 do
+        -- the extra height opens up below the items, so they stay put while
+        -- the frame's bottom moves down
+        local content = { k.PADDING, k.HEADER_H, w - k.PADDING, h - k.SIDE_BOTTOM }
+        if Clear(content, Logic.ArtParts(set, w, h + extra), gap) then break end
+        extra = extra + 2
+    end
+    while extra < 300 do
+        local H = h + extra
+        local sideBottom = k.SIDE_BOTTOM + extra -- up from the window's bottom
+        local room = sideBottom - barTop
+        if room >= k.textH + 2 * gap then
+            local fy = math.floor((barTop + sideBottom) / 2 - k.textH / 2 + 0.5)
+            local bottom, top = H - fy, H - fy - k.textH
+            local hparts = Logic.ArtParts(set, w, H)
+            local left, right
+            for fx = 8, w / 2 - k.footerLeftW, 2 do
+                if Clear({ fx, top, fx + k.footerLeftW, bottom }, hparts, gap) then left = fx; break end
+            end
+            for fx = 8, w / 2 - k.footerRightW, 2 do
+                if Clear({ w - fx - k.footerRightW, top, w - fx, bottom }, hparts, gap) then right = fx; break end
+            end
+            if left and right then
+                out.footerY, out.footerLeft, out.footerRight = fy, left, right
+                break
+            end
+        end
+        extra = extra + 2
+    end
+    if not out.footerY then return nil, "no room for the footer" end
+    out.extraBottom = extra
+    return out
+end
+
+-- The narrowest window a painted theme fits without its ornaments crowding
+-- dbag's parts (dbag widens the window to this when needed)
+function Logic.ArtMinWidth(set, h, k)
+    for w = 400, 2000, 10 do
+        if Logic.ArtLayout(set, w, h, k) then return w end
+    end
+    return 2000
+end
+
+----------------------------------------------------------------------
+-- Settings
+----------------------------------------------------------------------
+local function Copy(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = Copy(v) end
+    return c
+end
+
+-- Fills in missing settings, removes ones that are no longer used and
+-- upgrades older values. Returns the schema the settings came from.
+function Logic.MigrateSettings(db, defaults, schema, themeExists)
+    for k, v in pairs(defaults) do
+        if db[k] == nil then db[k] = Copy(v) end
+    end
+    local from = db.schema or 1
+    db.model, db.noModel = nil, nil                    -- the rifle (removed in v0.6)
+    db.ahPost, db.ahUndercut, db.ahDuration = nil, nil, nil -- the old Post button
+    db.headingFont = nil                               -- headings always use the clean font now
+    db.hidden, db.shortcutHint = nil, nil              -- every section always shows; hints follow the shortcuts
+    if from < 4 and db.columns == 12 then db.columns = 14 end -- room for the filter row
+    -- item shortcuts: one on/off switch became a choice of click per action
+    if type(db.keys) ~= "table" then db.keys = Copy(Logic.SHORTCUT_DEFAULTS) end
+    for action, click in pairs(Logic.SHORTCUT_DEFAULTS) do
+        if not Logic.CLICK_BY_ID[db.keys[action] or ""] then db.keys[action] = click end
+    end
+    if db.shortcuts == false then
+        for _, action in ipairs(Logic.SHORTCUTS) do db.keys[action] = "off" end
+    end
+    db.shortcuts = nil
+    if not themeExists(db.theme) then db.theme = defaults.theme end
+    db.schema = schema
+    return from
+end

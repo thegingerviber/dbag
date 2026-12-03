@@ -1,0 +1,10 @@
+# Files left out of the release zip (for the BigWigs packager / CurseForge)
+package-as: dbag
+ignore:
+  - tests
+  - tools
+  - run-tests.sh
+  - .busted
+  - .luacheckrc
+  - .github
+  - README.md

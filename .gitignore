@@ -1,0 +1,11 @@
+# editor and OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/
+
+# test output
+luacov.*
+*.zip

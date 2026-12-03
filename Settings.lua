@@ -1,0 +1,416 @@
+-- dbag settings window. Opens from the gear in the title bar, a right-click
+-- on the minimap button, /dbag config, or Options > AddOns > dbag.
+
+local ADDON, ns = ...
+local L = ns.L
+local panel
+
+local PAD, COL_W, COL_GAP, ROW = 22, 290, 18, 30
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+
+local refreshers = {}  -- re-read every control from the saved settings on show
+local painters = {}    -- re-colour the window when the theme changes
+
+----------------------------------------------------------------------
+-- Small widgets, styled to match the bag window
+----------------------------------------------------------------------
+local function Heading(parent, text, x, y)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFont(ns.HEADING_FONT, 16, "")
+    fs:SetPoint("TOPLEFT", x, y)
+    fs:SetText(text)
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", x, y - 22)
+    line:SetWidth(COL_W - 10)
+    painters[#painters + 1] = function(t)
+        fs:SetTextColor(unpack(t.trim))
+        line:SetColorTexture(t.trim[1], t.trim[2], t.trim[3], 0.35)
+    end
+    return y - 32
+end
+
+local function Check(parent, label, x, y, get, set, tip)
+    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    cb:SetSize(24, 24)
+    cb:SetPoint("TOPLEFT", x - 3, y + 2)
+    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("LEFT", cb, "RIGHT", 4, 1)
+    fs:SetWidth(COL_W - 40)
+    fs:SetJustifyH("LEFT")
+    fs:SetText(label)
+    cb:SetHitRectInsets(0, -(COL_W - 40), 0, 0)
+    cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
+    if tip then
+        cb:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(label)
+            GameTooltip:AddLine(tip, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        cb:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    refreshers[#refreshers + 1] = function() cb:SetChecked(get()) end
+    return y - ROW + 4
+end
+
+local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("TOPLEFT", x, y)
+    fs:SetText(label)
+    local val = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    val:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + COL_W - 14, y)
+    val:SetJustifyH("RIGHT")
+
+    local s = CreateFrame("Slider", nil, parent, "BackdropTemplate")
+    s:SetOrientation("HORIZONTAL")
+    s:SetSize(COL_W - 14, 14)
+    s:SetPoint("TOPLEFT", x, y - 20)
+    s:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    s:SetBackdropColor(0, 0, 0, 0.6)
+    s:SetThumbTexture(WHITE)
+    local thumb = s:GetThumbTexture()
+    thumb:SetSize(10, 18)
+    s:SetMinMaxValues(minV, maxV)
+    s:SetValueStep(step)
+    s:SetObeyStepOnDrag(true)
+    s:EnableMouseWheel(true)
+    s:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * step) end)
+    s:SetScript("OnValueChanged", function(self, v)
+        v = math.floor(v / step + 0.5) * step
+        val:SetText(fmt(v))
+        if not self.silent then set(v) end
+    end)
+    refreshers[#refreshers + 1] = function()
+        s.silent = true
+        s:SetValue(get())
+        val:SetText(fmt(get()))
+        s.silent = false
+    end
+    painters[#painters + 1] = function(t)
+        s:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
+        thumb:SetVertexColor(unpack(t.trim))
+    end
+    return y - 50
+end
+
+local function Button(parent, label, x, y, w, onClick)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(w, 22)
+    b:SetPoint("TOPLEFT", x, y)
+    b:SetText(label)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+-- A dropdown list. Uses the game's own dropdown (WowStyle1DropdownTemplate);
+-- if this client doesn't have it, falls back to a button that cycles choices.
+local function Dropdown(parent, label, x, y, options, get, set)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("TOPLEFT", x, y)
+    fs:SetText(label)
+    local function TextFor(v)
+        for _, o in ipairs(options) do if o.value == v then return o.text end end
+        return tostring(v)
+    end
+    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    if ok and dd and dd.SetupMenu then
+        dd:SetPoint("TOPLEFT", x - 2, y - 18)
+        dd:SetWidth(COL_W - 12)
+        dd:SetupMenu(function(_, root)
+            for _, o in ipairs(options) do
+                root:CreateRadio(o.text, function() return get() == o.value end, function()
+                    set(o.value)
+                    for _, r in ipairs(refreshers) do r() end
+                end)
+            end
+        end)
+        refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
+    else
+        local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+        b:SetPoint("TOPLEFT", x, y - 18)
+        b:SetSize(COL_W - 14, 24)
+        b:SetScript("OnClick", function()
+            local cur = get()
+            for i, o in ipairs(options) do
+                if o.value == cur then set(options[i % #options + 1].value) break end
+            end
+            for _, r in ipairs(refreshers) do r() end
+        end)
+        refreshers[#refreshers + 1] = function() b:SetText(TextFor(get()) .. "  >") end
+    end
+    return y - 54
+end
+
+----------------------------------------------------------------------
+-- The window
+----------------------------------------------------------------------
+----------------------------------------------------------------------
+-- The settings, in sections. Each section draws itself at (x, y) in any
+-- frame and returns the y below it, so the same controls are laid out in
+-- dbag's own window and on the pages in Options > AddOns > dbag.
+----------------------------------------------------------------------
+local function DB(key) return function() return dbagDB[key] end end
+local function Set(key, after)
+    return function(v) dbagDB[key] = v; if after then after() end; ns.Refresh() end
+end
+
+local Sections = {}
+
+function Sections.Look(p, x, y)
+    y = Heading(p, L["Look"], x, y)
+    local themeOptions = {}
+    for _, th in ipairs(ns.THEMES) do themeOptions[#themeOptions + 1] = { value = th.id, text = th.name } end
+    y = Dropdown(p, L["Theme"], x, y, themeOptions, DB("theme"), function(v)
+        dbagDB.theme = v
+        ns.ApplyTheme()
+        for _, pt in ipairs(painters) do pt(ns.Theme()) end
+    end)
+    local viewOptions = {}
+    for _, v in ipairs(ns.VIEWS) do viewOptions[#viewOptions + 1] = { value = v.id, text = v.label } end
+    y = Dropdown(p, L["Opens in"], x, y, viewOptions, DB("view"), function(v) ns.SetView(v) end)
+    y = Check(p, L["Show the category sidebar"], x, y, DB("sidebar"), Set("sidebar"),
+        L["Lists every category with its colour dot and item count, down the left of the bag. Click one to show only that category."])
+    y = Check(p, L["Show minimap button"], x, y,
+        function() return not dbagDB.minimap.hide end, function(v) ns.SetMinimapShown(v) end)
+    return y
+end
+
+function Sections.Characters(p, x, y)
+    y = Heading(p, L["Characters, bank and mail"], x, y)
+    y = Check(p, L["Item counts from your characters in tooltips"], x, y, DB("showCounts"), Set("showCounts"),
+        L["Shows how many of an item each of your characters on this realm has, in bags, bank and equipped. A character is added the first time you log in on them with dbag. Hover your gold in dbag's footer for gold on every character."])
+    y = Check(p, L["Show the bank in dbag"], x, y, DB("useBank"), function(v)
+        dbagDB.useBank = v
+        print(ns.TAG .. L["takes effect after /reload."])
+    end, L["At a banker, the bank opens in this window. Turn off to use Blizzard's bank window (after /reload)."])
+    if select(2, UnitClass("player")) == "HUNTER" then
+        y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
+            function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
+    end
+    local mailLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    mailLabel:SetPoint("TOPLEFT", x, y)
+    mailLabel:SetText(L["Mail to Alt sends to"])
+    local mailBox = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
+    mailBox:SetSize(130, 20)
+    mailBox:SetAutoFocus(false)
+    mailBox:SetMaxLetters(48)
+    mailBox:SetPoint("LEFT", mailLabel, "RIGHT", 12, 0)
+    local function SaveMail(self)
+        dbagDB.mailTo = (self:GetText() or ""):match("^%s*(.-)%s*$")
+        self:ClearFocus()
+        ns.Refresh()
+    end
+    mailBox:SetScript("OnEnterPressed", SaveMail)
+    mailBox:SetScript("OnEditFocusLost", SaveMail)
+    mailBox:SetScript("OnEscapePressed", function(self) self:SetText(dbagDB.mailTo or ""); self:ClearFocus() end)
+    refreshers[#refreshers + 1] = function() mailBox:SetText(dbagDB.mailTo or "") end
+    return y - 30
+end
+
+function Sections.Window(p, x, y)
+    y = Heading(p, L["Window"], x, y)
+    y = Slider(p, L["Columns"], x, y, 6, 24, 1, tostring, DB("columns"), Set("columns"))
+    y = Slider(p, L["Slot size"], x, y, 28, 48, 1, function(v) return v .. "px" end, DB("slotSize"), Set("slotSize"))
+    y = Slider(p, L["Section heading size"], x, y, 10, 22, 1, function(v) return v .. "pt" end, DB("headerSize"), Set("headerSize"))
+    y = Slider(p, L["Window scale"], x, y, 0.6, 1.5, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+        DB("scale"), Set("scale", ns.ApplyLook))
+    y = Slider(p, L["Background opacity"], x, y, 0.3, 1, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+        DB("bgAlpha"), Set("bgAlpha", ns.ApplyTheme))
+    y = Check(p, L["Lock window position"], x, y, DB("locked"), Set("locked", ns.UpdateLockIcon))
+    Button(p, L["Reset position"], x, y - 2, 130, function() ns.ResetPosition() end)
+    return y - 36
+end
+
+function Sections.Icons(p, x, y)
+    y = Heading(p, L["Item icons"], x, y)
+    y = Check(p, L["Show item level on gear"], x, y, DB("showIlvl"), Set("showIlvl"))
+    y = Check(p, L["Show upgrade arrows"], x, y, DB("showUpgrade"), Set("showUpgrade"),
+        L["A green arrow on gear with a higher item level than what you're wearing in that slot."])
+    y = Check(p, L["Show BoE label on unbound gear"], x, y, DB("showBoe"), Set("showBoe"))
+    y = Check(p, L["Show empty slots after each section"], x, y, DB("showEmptySlots"), Set("showEmptySlots"))
+    y = Check(p, L["Highlight new items"], x, y, DB("newGlow"), Set("newGlow"),
+        L["Blizzard's glow on items you just picked up. Hovering an item clears it."])
+    return y
+end
+
+function Sections.Sorting(p, x, y)
+    y = Heading(p, L["Sorting"], x, y)
+    y = Check(p, L["Hide empty sections"], x, y, DB("hideEmpty"), Set("hideEmpty"),
+        L["Empty sections still appear while you're dragging an item, so you can drop it in."])
+    Button(p, L["Reset manual sorting"], x, y - 2, 170, function() StaticPopup_Show("DBAG_CLEAR_ASSIGN") end)
+    return y - 40
+end
+
+function Sections.Shortcuts(p, x, y)
+    y = Heading(p, L["Item shortcuts"], x, y)
+    -- a choice of click for each action; picking one that's in use turns
+    -- the other action off, so two never share a click
+    local Logic = ns.Logic
+    local clickOptions = {}
+    for _, c in ipairs(Logic.CLICKS) do clickOptions[#clickOptions + 1] = { value = c.id, text = L[c.text] } end
+    local actionNames = { ah = L["Move to Auction House"], vendor = L["Move to Vendor"], lock = L["Lock slot from sorting"] }
+    for _, action in ipairs(Logic.SHORTCUTS) do
+        y = Dropdown(p, actionNames[action], x, y, clickOptions,
+            function() return dbagDB.keys[action] end,
+            function(v)
+                local bumped = Logic.SetShortcut(dbagDB.keys, action, v)
+                if bumped then
+                    print(ns.TAG .. L["%s now does \"%s\", so \"%s\" is off."]
+                        :format(L[Logic.CLICK_BY_ID[v].text], actionNames[action], actionNames[bumped]))
+                end
+                ns.Refresh()
+            end) + 6
+    end
+    local keys = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    keys:SetPoint("TOPLEFT", x + 2, y + 2)
+    keys:SetWidth(COL_W - 14)
+    keys:SetJustifyH("LEFT")
+    keys:SetSpacing(3)
+    keys:SetText(L["Click the same way again to undo. Shown in item tooltips, and paused while the Auction House is open. Shift+click is left for linking items; Ctrl+click also opens the dressing room on gear (dbag closes it)."])
+    painters[#painters + 1] = function(t) keys:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
+    return y - 70
+end
+
+function Sections.Vendor(p, x, y)
+    y = Heading(p, L["Vendor and camping"], x, y)
+    y = Check(p, L["Open bags at vendors and the Auction House"], x, y, DB("openAtVendor"), Set("openAtVendor"))
+    y = Check(p, L["Auto-sell the Vendor section"], x, y, DB("autoSell"), Set("autoSell"),
+        L["When ticked, sells your Vendor section (up to 12 items) as you open a vendor: grey junk and anything you put there. When unticked, dbag sells nothing until you press Sell. (Other addons may have their own junk selling.)"])
+    y = Check(p, L["Close bags when placing a camp item"], x, y, DB("closeOnPlace"), Set("closeOnPlace"),
+        L["Using a sleeping bag, campfire, tent or crafting station from dbag closes the window, so it isn't in the way while you place it. (While placing, the game sends clicks to the world, even over windows.)"])
+    return y
+end
+
+function Sections.Troubleshooting(p, x, y)
+    y = Heading(p, L["Troubleshooting"], x, y)
+    y = Check(p, L["Debug messages in chat"], x, y, DB("debug"), function(v) dbagDB.debug = v end,
+        L["Prints errors and what dbag is doing. Leave off for normal play."])
+    Button(p, L["Troubleshooting report"], x, y - 2, 190, function() ns.Diagnostics("report") end)
+    return y - 36
+end
+
+local function RefreshAll()
+    for _, r in ipairs(refreshers) do r() end
+    for _, pt in ipairs(painters) do pt(ns.Theme()) end
+end
+
+local function Build()
+    panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent, "BackdropTemplate")
+    panel:SetSize(PAD * 2 + COL_W * 3 + COL_GAP * 2, 700)
+    panel:SetPoint("CENTER")
+    panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:SetMovable(true)
+    panel:EnableMouse(true)
+    panel:RegisterForDrag("LeftButton")
+    panel:SetScript("OnDragStart", panel.StartMoving)
+    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    panel:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 4 })
+    local outer = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    outer:SetPoint("TOPLEFT", -2, 2)
+    outer:SetPoint("BOTTOMRIGHT", 2, -2)
+    outer:SetFrameLevel(panel:GetFrameLevel())
+    outer:SetBackdrop({ edgeFile = WHITE, edgeSize = 2 })
+    outer:SetBackdropBorderColor(0, 0, 0, 1)
+    table.insert(UISpecialFrames, "dbagSettingsFrame")
+
+    local title = panel:CreateFontString(nil, "OVERLAY")
+    title:SetFont(ns.HEADING_FONT, 22, "")
+    title:SetPoint("TOPLEFT", PAD, -18)
+    title:SetText(L["dbag Settings"])
+    local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+    sub:SetText(L["Changes apply straight away"])
+    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -6, -6)
+    close:SetScript("OnClick", function() panel:Hide() end) -- the template's default only closes Blizzard-managed windows
+    painters[#painters + 1] = function(t)
+        panel:SetBackdropColor(t.panel[1], t.panel[2], t.panel[3], 0.98)
+        panel:SetBackdropBorderColor(unpack(t.trim))
+        title:SetTextColor(unpack(t.text))
+        sub:SetTextColor(unpack(t.accent))
+    end
+
+    local X1, X2, X3 = PAD, PAD + COL_W + COL_GAP, PAD + (COL_W + COL_GAP) * 2
+    local y = Sections.Look(panel, X1, -70)
+    Sections.Characters(panel, X1, y - 10)
+    y = Sections.Window(panel, X2, -70)
+    Sections.Icons(panel, X2, y)
+    y = Sections.Sorting(panel, X3, -70)
+    y = Sections.Shortcuts(panel, X3, y)
+    y = Sections.Vendor(panel, X3, y)
+    Sections.Troubleshooting(panel, X3, y - 6)
+
+    panel:SetScript("OnShow", RefreshAll)
+    panel:Hide()
+end
+
+StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
+    text = L["Put every item you've dragged into a section back to automatic sorting?"],
+    button1 = YES, button2 = NO,
+    OnAccept = function() wipe(dbagDB.assign); ns.Refresh() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
+function ns.ToggleSettings()
+    if not panel then Build() end
+    panel:SetShown(not panel:IsShown())
+end
+
+----------------------------------------------------------------------
+-- Options > AddOns > dbag: the same settings on Blizzard's pages, with
+-- sub-pages like other addons (Auctionator and the like)
+----------------------------------------------------------------------
+local PAGES = {
+    { name = "dbag", left = { "Look" }, right = { "Characters" }, open = true },
+    { name = L["Window and icons"], left = { "Window" }, right = { "Icons" } },
+    { name = L["Sorting and shortcuts"], left = { "Sorting", "Vendor" }, right = { "Shortcuts" } },
+    { name = L["Troubleshooting"], left = { "Troubleshooting" } },
+}
+
+local function BuildPage(page)
+    local canvas = CreateFrame("Frame")
+    canvas:Hide()
+    local built = false
+    canvas:SetScript("OnShow", function(self)
+        if not built then -- built the first time it's opened
+            built = true
+            local title = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+            title:SetPoint("TOPLEFT", 16, -16)
+            title:SetText(page.name == "dbag" and L["dbag: look and characters"] or page.name)
+            if page.open then
+                local b = CreateFrame("Button", nil, self, "UIPanelButtonTemplate")
+                b:SetSize(210, 24)
+                b:SetPoint("TOPRIGHT", -16, -12)
+                b:SetText(L["Open the dbag settings window"])
+                b:SetScript("OnClick", function()
+                    if SettingsPanel then HideUIPanel(SettingsPanel) end
+                    ns.ToggleSettings()
+                end)
+            end
+            for col, list in ipairs({ page.left or {}, page.right or {} }) do
+                local x, y = 16 + (col - 1) * (COL_W + COL_GAP), -56
+                for _, section in ipairs(list) do y = Sections[section](self, x, y) - 8 end
+            end
+        end
+        RefreshAll()
+    end)
+    return canvas
+end
+
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("PLAYER_LOGIN")
+loader:SetScript("OnEvent", function()
+    if not (Settings and Settings.RegisterCanvasLayoutCategory) then return end
+    local ok, err = pcall(function()
+        local main = Settings.RegisterCanvasLayoutCategory(BuildPage(PAGES[1]), "dbag")
+        for i = 2, #PAGES do
+            if Settings.RegisterCanvasLayoutSubcategory then
+                Settings.RegisterCanvasLayoutSubcategory(main, BuildPage(PAGES[i]), PAGES[i].name)
+            end
+        end
+        Settings.RegisterAddOnCategory(main)
+    end)
+    if not ok then ns.Log("ERROR", "Options page failed: %s", tostring(err)) end
+end)
