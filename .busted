@@ -2,6 +2,5 @@ return {
     default = {
         ROOT = { "tests" },
         pattern = "_spec",
-        lua = "lua5.1",
     },
 }
