@@ -1905,6 +1905,7 @@ local function Help()
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
     print("  /dbag report — " .. L["copyable troubleshooting report"] .. " · /dbag debug · /dbag perf")
+    print("  /dbag bug · /dbag idea — " .. L["report a bug or suggest an idea"])
 end
 
 SLASH_DBAG1 = "/dbag"
@@ -1946,7 +1947,7 @@ SlashCmdList.DBAG = function(msg)
         RequestRefresh()
     elseif cmd == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
-    elseif cmd == "debug" or cmd == "report" or cmd == "perf" then
+    elseif cmd == "debug" or cmd == "report" or cmd == "perf" or cmd == "bug" or cmd == "idea" then
         ns.Diagnostics(cmd)
     else
         Help()

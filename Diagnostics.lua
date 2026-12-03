@@ -129,6 +129,159 @@ local function ShowReport()
     reportFrame.box:HighlightText()
 end
 
+----------------------------------------------------------------------
+-- Feedback: WoW can't open web pages, so this builds a link to a
+-- ready-filled GitHub issue for the player to copy into their browser
+----------------------------------------------------------------------
+local ISSUES = "https://github.com/thegingerviber/dbag/issues/new"
+local feedbackFrame
+
+-- The short version of the report that goes into every link
+local function Summary()
+    local version, build = GetBuildInfo()
+    local others = {}
+    for _, name in ipairs(OTHER_BAG_ADDONS) do if IsLoaded(name) then others[#others + 1] = name end end
+    local out = {
+        "**Details** (added by dbag)",
+        ("- dbag %s · game %s (%s) · %s"):format(ns.VERSION, version, build, GetLocale()),
+        ("- %s, level %d · theme %s · view %s"):format(select(2, UnitClass("player")), UnitLevel("player"),
+            tostring(dbagDB.theme), tostring(dbagDB.view)),
+        ("- Other bag addons: %s"):format(#others > 0 and table.concat(others, ", ") or "none"),
+    }
+    local lines = ns.GetLog()
+    if ns.errorCount > 0 and #lines > 0 then
+        out[#out + 1] = ""
+        out[#out + 1] = ("**Recent log** (%d errors this session)"):format(ns.errorCount)
+        out[#out + 1] = "```"
+        for i = #lines, math.max(1, #lines - 15), -1 do out[#out + 1] = lines[i] end -- newest first
+        out[#out + 1] = "```"
+    end
+    return table.concat(out, "\n")
+end
+
+local function ShowFeedback(kind)
+    if not feedbackFrame then
+        local C = ns.Theme()
+        local f = CreateFrame("Frame", "dbagFeedbackFrame", UIParent, "BackdropTemplate")
+        f:SetSize(560, 440)
+        f:SetPoint("CENTER")
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:SetToplevel(true)
+        f:SetMovable(true)
+        f:EnableMouse(true)
+        f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving)
+        f:SetScript("OnDragStop", f.StopMovingOrSizing)
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
+        f:SetBackdropColor(C.panel[1], C.panel[2], C.panel[3], 0.98)
+        f:SetBackdropBorderColor(unpack(C.trim))
+        table.insert(UISpecialFrames, "dbagFeedbackFrame")
+
+        local title = f:CreateFontString(nil, "OVERLAY")
+        title:SetFont(ns.HEADING_FONT, 20, "")
+        title:SetTextColor(unpack(C.text))
+        title:SetPoint("TOPLEFT", 18, -16)
+        f.heading = title
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -4, -4)
+        close:SetScript("OnClick", function() f:Hide() end)
+
+        local function Label(text, y)
+            local l = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            l:SetTextColor(unpack(C.accent))
+            l:SetPoint("TOPLEFT", 18, y)
+            l:SetText(text)
+            return l
+        end
+        local function Box(multi)
+            local b = CreateFrame("EditBox", nil, f, "BackdropTemplate")
+            b:SetAutoFocus(false)
+            b:SetFontObject(ChatFontNormal)
+            b:SetTextInsets(6, 6, 4, 4)
+            b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+            b:SetBackdropColor(0, 0, 0, 0.5)
+            b:SetBackdropBorderColor(C.trim[1], C.trim[2], C.trim[3], 0.6)
+            b:SetMultiLine(multi)
+            b:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+            return b
+        end
+
+        -- bug or idea
+        f.kinds = {}
+        for i, k in ipairs({ { "bug", L["Report a bug"] }, { "idea", L["Suggest an idea"] } }) do
+            local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+            b:SetSize(150, 22)
+            b:SetPoint("TOPLEFT", 18 + (i - 1) * 158, -48)
+            b:SetText(k[2])
+            b:SetScript("OnClick", function() f:SetKind(k[1]) end)
+            f.kinds[k[1]] = b
+        end
+
+        Label(L["Title"], -82)
+        f.titleBox = Box(false)
+        f.titleBox:SetPoint("TOPLEFT", 18, -100)
+        f.titleBox:SetSize(524, 26)
+        f.titleBox:SetMaxLetters(120)
+
+        f.textLabel = Label("", -136)
+        f.textBox = Box(true)
+        f.textBox:SetPoint("TOPLEFT", 18, -154)
+        f.textBox:SetSize(524, 130)
+        f.textBox:SetMaxLetters(1500)
+        -- the whole box takes the click, not just the line of text
+        local catcher = CreateFrame("Button", nil, f)
+        catcher:SetAllPoints(f.textBox)
+        catcher:SetFrameLevel(f.textBox:GetFrameLevel() - 1)
+        catcher:SetScript("OnClick", function() f.textBox:SetFocus() end)
+        f.titleBox:SetScript("OnTabPressed", function() f.textBox:SetFocus() end)
+
+        Label(L["Your link"], -296)
+        local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        hint:SetPoint("TOPLEFT", 18, -314)
+        hint:SetWidth(524)
+        hint:SetJustifyH("LEFT")
+        hint:SetText(L["Click the link, press Ctrl+C, then paste it into your web browser. It opens a GitHub page with all this filled in, plus your dbag version and any recent errors. Sign in to GitHub (free) and press Create."])
+        f.linkBox = Box(false)
+        f.linkBox:SetPoint("TOPLEFT", 18, -362)
+        f.linkBox:SetSize(524, 26)
+        f.linkBox:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        f.linkBox:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+        f.linkBox:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.link or "") ; self:HighlightText() end end)
+
+        local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        note:SetPoint("TOPLEFT", 18, -396)
+        note:SetWidth(524)
+        note:SetJustifyH("LEFT")
+        note:SetText(L["Nothing is sent from the game: the link only works when you open it yourself."])
+
+        function f:Update()
+            local t = self.titleBox:GetText()
+            if t == "" then t = self.kind == "bug" and L["Bug report"] or L["Idea"] end
+            local said = self.textBox:GetText()
+            if said == "" then said = self.kind == "bug" and L["(describe what happened)"] or L["(describe your idea)"] end
+            local body = (self.kind == "bug" and "**What happened**\n" or "**The idea**\n") .. said .. "\n\n" .. Summary()
+            self.link = ns.Logic.IssueURL(ISSUES, self.kind == "bug" and "bug" or "enhancement", t, body)
+            self.linkBox:SetText(self.link)
+            self.linkBox:SetCursorPosition(0)
+        end
+        function f:SetKind(k)
+            self.kind = k
+            self.heading:SetText(k == "bug" and L["Report a bug"] or L["Suggest an idea"])
+            self.textLabel:SetText(k == "bug" and L["What happened? What did you expect?"] or L["What would you like dbag to do?"])
+            for id, b in pairs(self.kinds) do b:SetEnabled(id ~= k) end
+            self:Update()
+        end
+        f.titleBox:SetScript("OnTextChanged", function() f:Update() end)
+        f.textBox:SetScript("OnTextChanged", function() f:Update() end)
+        feedbackFrame = f
+    end
+    feedbackFrame:SetKind(kind == "idea" and "idea" or "bug")
+    feedbackFrame:Show()
+    feedbackFrame:Raise()
+    feedbackFrame.titleBox:SetFocus()
+end
+ns.ShowFeedback = ShowFeedback
+
 function ns.Diagnostics(cmd)
     if cmd == "debug" then
         dbagDB.debug = not dbagDB.debug
@@ -137,6 +290,8 @@ function ns.Diagnostics(cmd)
         local st, kb = ns.stats, MemoryKB()
         print(TAG .. L["memory %s · %d redraws from %d requests · last %.2f ms · slowest %.2f ms"]:format(
             kb and ("%.0f KB"):format(kb) or "?", st.refreshes, st.requests, st.lastMs, st.maxMs))
+    elseif cmd == "bug" or cmd == "idea" then
+        ShowFeedback(cmd)
     else
         ShowReport()
     end

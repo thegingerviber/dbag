@@ -301,6 +301,9 @@ function Sections.Troubleshooting(p, x, y)
     y = Check(p, L["Debug messages in chat"], x, y, DB("debug"), function(v) dbagDB.debug = v end,
         L["Prints errors and what dbag is doing. Leave off for normal play."])
     Button(p, L["Troubleshooting report"], x, y - 2, 190, function() ns.Diagnostics("report") end)
+    y = y - 32
+    Button(p, L["Report a bug"], x, y - 2, 140, function() ns.ShowFeedback("bug") end)
+    Button(p, L["Suggest an idea"], x + 146, y - 2, 140, function() ns.ShowFeedback("idea") end)
     return y - 36
 end
 

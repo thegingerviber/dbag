@@ -514,3 +514,33 @@ function Logic.MigrateSettings(db, defaults, schema, themeExists)
     db.schema = schema
     return from
 end
+
+----------------------------------------------------------------------
+-- Feedback links: a GitHub "new issue" page with the report filled in
+----------------------------------------------------------------------
+-- Percent-encodes text for a web address (spaces, new lines, & and so on)
+function Logic.UrlEncode(text)
+    local crlf = tostring(text):gsub("\r?\n", "\r\n")
+    return (crlf:gsub("[^%w%-%._~]", function(c)
+        return ("%%%02X"):format(c:byte())
+    end))
+end
+
+-- A link that opens GitHub's new-issue form with the title, text and label
+-- filled in. Browsers and GitHub turn away very long links, so the body is
+-- cut from the end (where the oldest detail sits) until it fits `maxLen`.
+function Logic.IssueURL(base, label, title, body, maxLen)
+    maxLen = maxLen or 7000
+    local function Make(b)
+        return base .. "?labels=" .. Logic.UrlEncode(label) .. "&title=" .. Logic.UrlEncode(title)
+            .. "&body=" .. Logic.UrlEncode(b)
+    end
+    local url = Make(body)
+    while #url > maxLen and #body > 0 do
+        local kept = body:sub(1, math.floor(#body * 0.9)):gsub("[^\n]*$", "")
+        body = kept .. "\n(cut to fit the link)"
+        if #body <= 22 then body = "" end
+        url = Make(body)
+    end
+    return url
+end
