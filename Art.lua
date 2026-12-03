@@ -370,6 +370,27 @@ local ART_SETS = {
             { "Tome",   256, 245, 256, 256,  84, "TOPRIGHT", -120,  -50, 4 },
         },
     },
+    shaman = {
+        folder = "Shaman",
+        frame = { 512, 512, 511, 512, 157, 157, 183, 183 },
+        scale = 0.75, outset = 50,
+        inner = { 85, 85, 73, 96 },
+        corners = { tl = { 140, 150 }, tr = { 140, 150 }, bl = { 140, 150 }, br = { 140, 150 } },
+        minWidth = 850,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.88, 0.6 },
+        titleY = 0,
+        tiles = { -- plain wooden bars repeat
+            top = { "EdgeTop", 63.7, 183, 256 }, bottom = { "EdgeBottom", 63.7, 183, 256 },
+            left = { "EdgeLeft", 63.7, 157, 256 }, right = { "EdgeRight", 63.7, 157, 256 },
+        },
+        ornaments = {
+            { "Crest",  256, 256, 256, 256, 170, "TOP",         0,   64, 3 },
+            { "Plate",  512, 210, 512, 256, 410, "TOP",         0,  -26, 2 },
+            { "Banner", 192, 256, 256, 256,  84, "TOPLEFT",   145,  -66, 4 },
+            { "Tome",   251, 256, 256, 256,  84, "TOPRIGHT", -125,  -50, 4 },
+        },
+    },
 }
 ns.ART_SETS = ART_SETS
 
