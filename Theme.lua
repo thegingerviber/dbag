@@ -11,7 +11,7 @@ end
 
 -- panel: window background · trim: light metal (top/left edges, headings)
 -- dark: shaded metal (bottom/right edges) · accent: highlights · text, muted
--- Blizzard's standard look plus painted themes (Hunter's Pack, Rogue's Kit, Stormwind, Ironforge, Gnomeregan, Kaldorei, Horde, Mulgore, Forsaken, Zandalari, Skyborne, Paladin, Warrior, Priest, Mage;
+-- Blizzard's standard look plus painted themes (Hunter's Pack, Rogue's Kit, the race themes, Skyborne, Paladin, Warrior, Priest, Mage;
 -- more classes and races to come). A painted theme is a palette plus an
 -- artwork set: art = a key in Art.lua's ART_SETS.
 ns.THEMES = {
@@ -19,21 +19,21 @@ ns.THEMES = {
       panel = hex("#17120e"), trim = hex("#c98f4e"), dark = hex("#5a3a1e"), accent = hex("#e0a25a"), text = hex("#f3e2c4"), muted = hex("#b39a7a") },
     { id = "roguekit",     name = "Rogue's Kit (painted)", art = "rogue",
       panel = hex("#150f17"), trim = hex("#c9a24e"), dark = hex("#4a2a3f"), accent = hex("#b867de"), text = hex("#f1e6f3"), muted = hex("#a894aa") },
-    { id = "stormwind",    name = "Stormwind (painted)", art = "stormwind",
+    { id = "stormwind",    name = "Human (painted)", art = "stormwind",
       panel = hex("#10142a"), trim = hex("#d4a73a"), dark = hex("#1f3a7a"), accent = hex("#e8c14a"), text = hex("#f2ecd8"), muted = hex("#a9b0c8") },
-    { id = "ironforge",    name = "Ironforge (painted)", art = "ironforge",
+    { id = "ironforge",    name = "Dwarf (painted)", art = "ironforge",
       panel = hex("#181a22"), trim = hex("#d9952e"), dark = hex("#2b3a66"), accent = hex("#e8a83a"), text = hex("#f3e7d0"), muted = hex("#aaa49a") },
-    { id = "gnomeregan",   name = "Gnomeregan (painted)", art = "gnomeregan",
+    { id = "gnomeregan",   name = "Gnome (painted)", art = "gnomeregan",
       panel = hex("#181424"), trim = hex("#e0a838"), dark = hex("#4a2a6e"), accent = hex("#3fd0ff"), text = hex("#f2ead8"), muted = hex("#a99fb8") },
-    { id = "kaldorei",     name = "Kaldorei (painted)", art = "kaldorei",
+    { id = "kaldorei",     name = "Night Elf (painted)", art = "kaldorei",
       panel = hex("#13101f"), trim = hex("#c9b8ec"), dark = hex("#3d2468"), accent = hex("#9a6bff"), text = hex("#ece6f6"), muted = hex("#a49cba") },
-    { id = "horde",        name = "Horde (painted)", art = "horde",
+    { id = "horde",        name = "Orc (painted)", art = "horde",
       panel = hex("#1c1210"), trim = hex("#c9a065"), dark = hex("#6b1a14"), accent = hex("#d8352a"), text = hex("#f3e6d6"), muted = hex("#b09a8c") },
-    { id = "mulgore",      name = "Mulgore (painted)", art = "mulgore",
+    { id = "mulgore",      name = "Tauren (painted)", art = "mulgore",
       panel = hex("#1e1610"), trim = hex("#d2a35a"), dark = hex("#6a3a1e"), accent = hex("#2fb5a8"), text = hex("#f3e6d0"), muted = hex("#b3a08a") },
-    { id = "forsaken",     name = "Forsaken (painted)", art = "forsaken",
+    { id = "forsaken",     name = "Undead (painted)", art = "forsaken",
       panel = hex("#16121c"), trim = hex("#b8a98a"), dark = hex("#4a2560"), accent = hex("#8fe03a"), text = hex("#ece6dc"), muted = hex("#a59fae") },
-    { id = "zandalari",    name = "Zandalari (painted)", art = "zandalari",
+    { id = "zandalari",    name = "Troll (painted)", art = "zandalari",
       panel = hex("#101818"), trim = hex("#e0b040"), dark = hex("#1f5f5a"), accent = hex("#3fd4c4"), text = hex("#f0ead8"), muted = hex("#9fb0aa") },
     { id = "skyborne",     name = "Skyborne (painted)", art = "skyborne",
       panel = hex("#10142a"), trim = hex("#e2b54a"), dark = hex("#1e4a8a"), accent = hex("#4fc3ff"), text = hex("#f2f0ea"), muted = hex("#a8b4c8") },
