@@ -391,6 +391,27 @@ local ART_SETS = {
             { "Tome",   251, 256, 256, 256,  84, "TOPRIGHT", -125,  -50, 4 },
         },
     },
+    druid = {
+        folder = "Druid",
+        frame = { 512, 512, 512, 457, 165, 165, 141, 122 },
+        scale = 0.8, outset = 56,
+        inner = { 88, 90, 72, 67 },
+        corners = { tl = { 130, 120 }, tr = { 130, 120 }, bl = { 130, 110 }, br = { 130, 110 } },
+        minWidth = 840,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.9, 0.65 },
+        titleY = 0,
+        tiles = { -- vine-wrapped branches repeat in long runs
+            top = { "EdgeTop", 91.9, 141, 256 }, bottom = { "EdgeBottom", 91.9, 122, 256 },
+            left = { "EdgeLeft", 134.7, 165, 256 }, right = { "EdgeRight", 134.7, 165, 256 },
+        },
+        ornaments = {
+            { "Crest",  256, 253, 256, 256, 170, "TOP",         0,   64, 3 },
+            { "Plate",  512, 215, 512, 256, 410, "TOP",         0,  -26, 2 },
+            { "Banner", 198, 256, 256, 256,  84, "TOPLEFT",   150,  -66, 4 },
+            { "Tome",   248, 256, 256, 256,  84, "TOPRIGHT", -125,  -50, 4 },
+        },
+    },
 }
 ns.ART_SETS = ART_SETS
 

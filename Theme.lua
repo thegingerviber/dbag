@@ -49,6 +49,8 @@ ns.THEMES = {
       panel = hex("#140f18"), trim = hex("#c9a24e"), dark = hex("#4a2266"), accent = hex("#7be03a"), text = hex("#f0eae0"), muted = hex("#a99eb0") },
     { id = "shaman", group = "Classes", name = "Shaman", art = "shaman",
       panel = hex("#10141e"), trim = hex("#c99a55"), dark = hex("#1e3f7a"), accent = hex("#4fb4ff"), text = hex("#eef0f2"), muted = hex("#a3acb8") },
+    { id = "druid", group = "Classes", name = "Druid", art = "druid",
+      panel = hex("#0f150f"), trim = hex("#c9a050"), dark = hex("#2f5a24"), accent = hex("#8ad04a"), text = hex("#eef0e2"), muted = hex("#a6ad98") },
     { id = "blizzard", group = "Standard", name = "Blizzard (standard UI)", native = true,
       panel = hex("#16130f"), trim = hex("#ffd100"), dark = hex("#6b5428"), accent = hex("#ffd100"), text = hex("#ffffff"), muted = hex("#c8c8c8") },
 }
