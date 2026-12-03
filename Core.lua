@@ -818,7 +818,7 @@ end
 
 -- Fills the same lists as ScanBags, from a saved snapshot
 local function ScanSnapshot()
-    local ammo, vendorValue = 0, 0
+    local ammo, vendorValue = { arrows = 0, bullets = 0, rounds = 0 }, 0
     for i, b in ipairs(snap.bags) do
         local bag = SNAP_BAG + i
         perBag[bag] = perBag[bag] or {}
@@ -833,7 +833,10 @@ local function ScanSnapshot()
                 local g = groups[cat]
                 g[#g + 1] = e
                 local count = info.stackCount or 1
-                if f.classID == 6 then ammo = ammo + count end
+                if f.classID == 6 then
+                    local kind = Logic.AmmoKind(f.subclassID)
+                    ammo[kind] = ammo[kind] + count
+                end
                 if cat == "vendor" then vendorValue = vendorValue + (f.sell or 0) * count end
             else
                 e = Entry(bag, slot, nil, nil, nil)
@@ -859,7 +862,7 @@ local function ScanBags()
     if snap then needRetry = false; GetBagList(); ScanSnapshot(); return end
 
     local dragging = CursorItemID() ~= nil
-    local free, total, ammo, vendorValue = 0, 0, 0, 0
+    local free, total, ammo, vendorValue = 0, 0, { arrows = 0, bullets = 0, rounds = 0 }, 0
     needRetry = false
 
     for _, bag in ipairs(GetBagList()) do
@@ -888,7 +891,10 @@ local function ScanBags()
                 local g = groups[cat]
                 g[#g + 1] = e
                 local count = info.stackCount or 1
-                if f.classID == 6 then ammo = ammo + count end
+                if f.classID == 6 then
+                    local kind = Logic.AmmoKind(f.subclassID)
+                    ammo[kind] = ammo[kind] + count
+                end
                 if cat == "mail" then
                     if not info.isBound and not info.isLocked then mailList[#mailList + 1] = { bag, slot } end
                 elseif cat == "vendor" then
@@ -921,7 +927,12 @@ local function DrawCategorySection(def, y)
         sec.count:SetText("(" .. #items .. ")")
         sec.drop:SetShown(dragging and not snap)
         if def.id == "ammo" then
-            sec.extra:SetText(L["%s rounds"]:format(BreakUpLargeNumbers(ammo)))
+            local words = { arrows = L["%s arrows"], bullets = L["%s bullets"], rounds = L["%s rounds"] }
+            local parts = {}
+            for _, part in ipairs(Logic.AmmoParts(ammo)) do
+                parts[#parts + 1] = words[part[2]]:format(BreakUpLargeNumbers(part[1]))
+            end
+            sec.extra:SetText(table.concat(parts, " · "))
         elseif def.id == "mail" then
             local to = dbagDB.mailTo ~= "" and dbagDB.mailTo or nil
             sec.extra:SetText(to and L["to %s"]:format(to) or L["choose an alt in settings"])
@@ -1587,6 +1598,12 @@ local function CreateMainFrame()
         main.art = art
         local useArt = art ~= nil
         for _, region in ipairs(custom) do region:SetShown(not useNative and not useArt) end
+        -- the dark panel reaches under a painted frame's bars on every side,
+        -- so no strip of the world shows between them
+        local fill = useArt and Logic.ArtFill(art.set, BORDER) or { BORDER, BORDER, BORDER, BORDER }
+        bg:ClearAllPoints()
+        bg:SetPoint("TOPLEFT", fill[1], -fill[3])
+        bg:SetPoint("BOTTOMRIGHT", -fill[2], fill[4])
         if useArt then -- the dark panel and close button stay, the close button above the art
             bg:Show(); close:Show()
             close:SetFrameLevel(main:GetFrameLevel() + 16)

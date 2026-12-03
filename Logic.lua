@@ -470,6 +470,35 @@ function Logic.ArtLayout(set, w, h, k)
     return out
 end
 
+-- Ammo by kind, for the Ammo heading and the low-ammo warning. Projectile
+-- items: subclass 2 is arrows, 3 is bullets; anything else counts as rounds.
+function Logic.AmmoKind(subclassID)
+    return (subclassID == 2 and "arrows") or (subclassID == 3 and "bullets") or "rounds"
+end
+
+-- { arrows = n, bullets = n, rounds = n } -> list of { count, kind }, biggest first
+function Logic.AmmoParts(counts)
+    local out = {}
+    for _, kind in ipairs({ "arrows", "bullets", "rounds" }) do
+        local n = counts[kind] or 0
+        if n > 0 then out[#out + 1] = { n, kind } end
+    end
+    table.sort(out, function(x, y) return x[1] > y[1] end)
+    return out
+end
+
+-- How far in from each window edge (left, right, top, bottom) the dark panel
+-- starts under a painted frame: the usual border, or less where a bar's inner
+-- edge sits closer to the edge, so the panel always tucks under the bar
+function Logic.ArtFill(set, border)
+    local out = {}
+    for i = 1, 4 do
+        local barInner = set.inner[i] * set.scale - set.outset -- in from the window edge
+        out[i] = math.min(border, math.floor(barInner) - 3)
+    end
+    return out
+end
+
 -- The narrowest window a painted theme fits without its ornaments crowding
 -- dbag's parts (dbag widens the window to this when needed)
 function Logic.ArtMinWidth(set, h, k)

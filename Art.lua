@@ -72,8 +72,6 @@ local ART_SETS = {
             { "Daggers",   256, 194, 256, 256, 150, "TOPLEFT",   70,  -45, 4 },
             { "Lockpicks", 256, 186, 256, 256, 150, "TOPRIGHT", -70,  -45, 4 },
             { "Medallion", 128, 102, 128, 128, 105, "BOTTOM",     0,   48, 4 },
-            { "Vials",     256, 177, 256, 256, 125, "BOTTOM",  -260,   21, 3 },
-            { "Purse",     256, 226, 256, 256, 115, "BOTTOM",   260,   14, 3 },
         },
     },
     stormwind = {
@@ -209,7 +207,7 @@ local ART_SETS = {
         minWidth = 800,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.6 },
-        titleY = 0,
+        titleY = -20,
         tiles = { -- plain rails repeat; the lanterns stay whole on top
             top = { "EdgeTop", 10, 215, 256 }, bottom = { "EdgeBottom", 4, 206, 256 },
             left = { "EdgeLeft", 7, 170, 256 }, right = { "EdgeRight", 7, 170, 256 },
@@ -217,7 +215,7 @@ local ART_SETS = {
         ornaments = {
             { "LanternLeft",  62, 135, 128, 256,  46, "LEFT",      42,    0, 1 },
             { "LanternRight", 62, 135, 128, 256,  46, "RIGHT",    -42,    0, 1 },
-            { "Crest",     256, 199, 256, 256, 215, "TOP",        0,   72, 3 },
+            { "Crest",     256, 199, 256, 256, 215, "TOP",        0,   62, 3 },
             { "Plate",     512, 150, 512, 256, 420, "TOP",        0,  -32, 2 },
             { "Banner",    184, 256, 256, 256,  90, "TOPLEFT",   80,  -84, 4 },
             { "Medallion", 252, 256, 256, 256, 104, "TOPRIGHT", -80,  -80, 4 },
@@ -251,7 +249,7 @@ local ART_SETS = {
         scale = 0.8, outset = 33,
         inner = { 56, 57, 59, 55 },
         corners = { tl = { 108, 135 }, tr = { 108, 135 }, bl = { 108, 135 }, br = { 108, 135 } },
-        minWidth = 890,
+        minWidth = 810,
         grip = { "Plate", "Crest" },
         title = { 1, 0.9, 0.6 },
         titleY = -10,
@@ -263,7 +261,7 @@ local ART_SETS = {
             { "Crest",     256, 214, 256, 256, 200, "TOP",         0,   66, 3 },
             { "Plate",     462, 188, 512, 256, 400, "TOP",         0,  -26, 2 },
             { "Banner",    222, 256, 256, 256, 100, "TOPLEFT",   120,  -72, 4 },
-            { "Medallion", 256, 246, 256, 256, 104, "TOPRIGHT", -120,  -74, 4 },
+            { "Medallion", 256, 246, 256, 256, 104, "TOPRIGHT", -80,  -40, 4 },
         },
     },
     paladin = {
@@ -316,7 +314,7 @@ local ART_SETS = {
         minWidth = 790,
         grip = { "Plate", "Crest" },
         title = { 1, 0.9, 0.65 },
-        titleY = 0,
+        titleY = -13,
         tiles = { -- plain ivory bars repeat
             top = { "EdgeTop", 49.2, 240, 256 }, bottom = { "EdgeBottom", 49.2, 228, 256 },
             left = { "EdgeLeft", 32.3, 165, 256 }, right = { "EdgeRight", 32.3, 165, 256 },
@@ -337,7 +335,7 @@ local ART_SETS = {
         minWidth = 840,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.6 },
-        titleY = 0,
+        titleY = -14,
         tiles = { -- plain sapphire bars repeat, matched to the corners' shading
             top = { "EdgeTop", 37.2, 145, 256 }, bottom = { "EdgeBottom", 37.2, 145, 256 },
             left = { "EdgeLeft", 37.2, 151, 256 }, right = { "EdgeRight", 37.2, 151, 256 },
@@ -379,7 +377,7 @@ local ART_SETS = {
         minWidth = 850,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.6 },
-        titleY = 0,
+        titleY = -5,
         tiles = { -- plain wooden bars repeat
             top = { "EdgeTop", 63.7, 183, 256 }, bottom = { "EdgeBottom", 63.7, 183, 256 },
             left = { "EdgeLeft", 63.7, 157, 256 }, right = { "EdgeRight", 63.7, 157, 256 },
@@ -393,17 +391,17 @@ local ART_SETS = {
     },
     druid = {
         folder = "Druid",
-        frame = { 512, 512, 512, 457, 165, 165, 141, 122 },
+        frame = { 512, 512, 512, 457, 188, 188, 196, 208 },
         scale = 0.8, outset = 56,
         inner = { 88, 90, 72, 67 },
-        corners = { tl = { 130, 120 }, tr = { 130, 120 }, bl = { 130, 110 }, br = { 130, 110 } },
+        corners = { tl = { 182, 150 }, tr = { 182, 150 }, bl = { 185, 140 }, br = { 185, 140 } },
         minWidth = 840,
         grip = { "Plate", "Crest" },
         title = { 1, 0.9, 0.65 },
-        titleY = 0,
+        titleY = -10,
         tiles = { -- vine-wrapped branches repeat in long runs
-            top = { "EdgeTop", 91.9, 141, 256 }, bottom = { "EdgeBottom", 91.9, 122, 256 },
-            left = { "EdgeLeft", 134.7, 165, 256 }, right = { "EdgeRight", 134.7, 165, 256 },
+            top = { "EdgeTop", 91.9, 196, 256 }, bottom = { "EdgeBottom", 91.9, 208, 256 },
+            left = { "EdgeLeft", 134.7, 188, 256 }, right = { "EdgeRight", 134.7, 188, 256 },
         },
         ornaments = {
             { "Crest",  256, 253, 256, 256, 170, "TOP",         0,   64, 3 },

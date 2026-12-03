@@ -107,18 +107,26 @@ local function CheckAmmo()
     if select(2, UnitClass("player")) ~= "HUNTER" then return end
     local limit = dbagDB and dbagDB.ammoWarn or 0
     if limit <= 0 then return end
-    local ammo = 0
+    local counts = { arrows = 0, bullets = 0, rounds = 0 }
     for _, bag in ipairs(BagIDs()) do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = GetInfo(bag, slot)
-            if info and info.itemID and select(6, C_Item.GetItemInfoInstant(info.itemID)) == 6 then
-                ammo = ammo + (info.stackCount or 1)
+            if info and info.itemID then
+                local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(info.itemID)
+                if classID == 6 then
+                    local kind = Logic.AmmoKind(subclassID)
+                    counts[kind] = counts[kind] + (info.stackCount or 1)
+                end
             end
         end
     end
+    local ammo = counts.arrows + counts.bullets + counts.rounds
     if ammo < limit and not ammoWarned then
         ammoWarned = true
-        local msg = L["Low on ammo: %d rounds left"]:format(ammo)
+        -- named by what's in the bags when it's all one kind
+        local word = (ammo == counts.arrows and ammo > 0 and L["arrows"])
+            or (ammo == counts.bullets and ammo > 0 and L["bullets"]) or L["rounds"]
+        local msg = L["Low on ammo: %d %s left"]:format(ammo, word)
         if RaidNotice_AddMessage and RaidWarningFrame then
             RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.5, b = 0 })
         end

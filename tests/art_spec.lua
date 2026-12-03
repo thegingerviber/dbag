@@ -48,6 +48,14 @@ describe("painted themes", function()
                 end
             end)
 
+            it("tucks the dark panel under every bar", function()
+                local fill = Logic.ArtFill(set, 10)
+                for i = 1, 4 do
+                    local barInner = set.inner[i] * set.scale - set.outset
+                    assert.is_true(fill[i] <= barInner - 2, "side " .. i .. " leaves a gap")
+                end
+            end)
+
             if set.tiles then
                 it("has repeating edges as thick as the frame's slices", function()
                     local _, _, _, _, SL, SR, ST, SB = unpack(set.frame)
