@@ -45,6 +45,8 @@ ns.THEMES = {
       panel = hex("#16111e"), trim = hex("#e2b85a"), dark = hex("#4a2a6a"), accent = hex("#f4d47a"), text = hex("#f4eee4"), muted = hex("#b0a6b8") },
     { id = "mage", group = "Classes", name = "Mage", art = "mage",
       panel = hex("#0e1122"), trim = hex("#e0a83a"), dark = hex("#1e3a8a"), accent = hex("#4fb8ff"), text = hex("#eef2fa"), muted = hex("#a2acc4") },
+    { id = "warlock", group = "Classes", name = "Warlock", art = "warlock",
+      panel = hex("#140f18"), trim = hex("#c9a24e"), dark = hex("#4a2266"), accent = hex("#7be03a"), text = hex("#f0eae0"), muted = hex("#a99eb0") },
     { id = "blizzard", group = "Standard", name = "Blizzard (standard UI)", native = true,
       panel = hex("#16130f"), trim = hex("#ffd100"), dark = hex("#6b5428"), accent = hex("#ffd100"), text = hex("#ffffff"), muted = hex("#c8c8c8") },
 }

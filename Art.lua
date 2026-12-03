@@ -349,6 +349,27 @@ local ART_SETS = {
             { "Tome",   256, 256, 256, 256,  84, "TOPRIGHT", -110,  -44, 4 },
         },
     },
+    warlock = {
+        folder = "Warlock",
+        frame = { 512, 512, 511, 512, 148, 148, 218, 179 },
+        scale = 0.75, outset = 50,
+        inner = { 89, 90, 85, 90 },
+        corners = { tl = { 138, 125 }, tr = { 138, 125 }, bl = { 138, 125 }, br = { 138, 125 } },
+        minWidth = 850,
+        grip = { "Plate", "Crest" },
+        title = { 1, 0.88, 0.6 },
+        titleY = 0,
+        tiles = { -- plain iron bars repeat
+            top = { "EdgeTop", 38.7, 218, 256 }, bottom = { "EdgeBottom", 38.7, 179, 256 },
+            left = { "EdgeLeft", 38.7, 148, 256 }, right = { "EdgeRight", 38.7, 148, 256 },
+        },
+        ornaments = {
+            { "Crest",  251, 256, 256, 256, 170, "TOP",         0,   64, 3 },
+            { "Plate",  512, 215, 512, 256, 410, "TOP",         0,  -26, 2 },
+            { "Banner", 213, 256, 256, 256,  90, "TOPLEFT",   140,  -66, 4 },
+            { "Tome",   256, 245, 256, 256,  84, "TOPRIGHT", -120,  -50, 4 },
+        },
+    },
 }
 ns.ART_SETS = ART_SETS
 
