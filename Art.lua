@@ -1,5 +1,5 @@
 -- dbag painted themes: a painted frame with ornaments, one set per theme
--- (Hunter's Pack, Rogue's Kit, and more to come for each class and race).
+-- (one for each class and race).
 --
 -- Each frame is a 9-slice: the four decorated corners keep their size and
 -- the plain edges between them stretch, so it fits the window at any size.

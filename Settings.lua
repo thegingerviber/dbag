@@ -119,10 +119,15 @@ local function Dropdown(parent, label, x, y, options, get, set)
         dd:SetWidth(COL_W - 12)
         dd:SetupMenu(function(_, root)
             for _, o in ipairs(options) do
-                root:CreateRadio(o.text, function() return get() == o.value end, function()
-                    set(o.value)
-                    for _, r in ipairs(refreshers) do r() end
-                end)
+                if o.header then
+                    if root.CreateDivider then root:CreateDivider() end
+                    if root.CreateTitle then root:CreateTitle(o.header) end
+                else
+                    root:CreateRadio(o.text, function() return get() == o.value end, function()
+                        set(o.value)
+                        for _, r in ipairs(refreshers) do r() end
+                    end)
+                end
             end
         end)
         refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
@@ -132,8 +137,10 @@ local function Dropdown(parent, label, x, y, options, get, set)
         b:SetSize(COL_W - 14, 24)
         b:SetScript("OnClick", function()
             local cur = get()
-            for i, o in ipairs(options) do
-                if o.value == cur then set(options[i % #options + 1].value) break end
+            local choices = {}
+            for _, o in ipairs(options) do if not o.header then choices[#choices + 1] = o end end
+            for i, o in ipairs(choices) do
+                if o.value == cur then set(choices[i % #choices + 1].value) break end
             end
             for _, r in ipairs(refreshers) do r() end
         end)
@@ -160,7 +167,14 @@ local Sections = {}
 function Sections.Look(p, x, y)
     y = Heading(p, L["Look"], x, y)
     local themeOptions = {}
-    for _, th in ipairs(ns.THEMES) do themeOptions[#themeOptions + 1] = { value = th.id, text = th.name } end
+    -- grouped: the standard look, then classes, then races, each A to Z
+    for _, group in ipairs({ "Standard", "Classes", "Races" }) do
+        local members = {}
+        for _, th in ipairs(ns.THEMES) do if th.group == group then members[#members + 1] = th end end
+        table.sort(members, function(a, b) return a.name < b.name end)
+        if #members > 0 and group ~= "Standard" then themeOptions[#themeOptions + 1] = { header = L[group] } end
+        for _, th in ipairs(members) do themeOptions[#themeOptions + 1] = { value = th.id, text = th.name } end
+    end
     y = Dropdown(p, L["Theme"], x, y, themeOptions, DB("theme"), function(v)
         dbagDB.theme = v
         ns.ApplyTheme()
