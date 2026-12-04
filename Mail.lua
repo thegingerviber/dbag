@@ -46,12 +46,22 @@ function ns.SendMailBatch(to)
     if n == 0 then print(TAG .. L["couldn't attach those items."]) return end
 
     sending, sentCount, sentTo = true, n, to
-    C_Timer.After(0.3, function()
-        local ok, err = pcall(SendMail, to, L["dBag: %d items"]:format(n), "")
-        if not ok then
-            sending = false
-            Log("ERROR", "SendMail failed: %s", tostring(err))
-            print(TAG .. L["sending failed. See /dbag report."])
+    -- Fill in Blizzard's own To and Subject boxes, so the letter is ready even
+    -- if the game won't let an addon send it (its Send button then finishes it)
+    local subject = L["dBag: %d items"]:format(n)
+    if SendMailNameEditBox then SendMailNameEditBox:SetText(to) end
+    if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
+    -- Send straight away, inside your click: the game only lets mail be sent
+    -- from a click, and a delay (as before) loses that
+    local ok, err = pcall(SendMail, to, subject, "")
+    if not ok then
+        sending = false
+        Log("ERROR", "SendMail failed: %s", tostring(err))
+    end
+    -- no reply from the game: the letter is filled in, so say how to finish it
+    C_Timer.After(1.5, function()
+        if sending and mailOpen then
+            print(TAG .. L["the letter to %s is ready: press Send on the mail window to finish."]:format(to))
         end
     end)
     C_Timer.After(6, function() sending = false end) -- safety net
