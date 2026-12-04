@@ -1741,6 +1741,8 @@ local function CreateMainFrame()
         main.usedText:SetTextColor(unpack(th.muted))
         main.usedBar:SetStatusBarColor(unpack(th.accent))
         footLine:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.35)
+        -- painted frames draw their own bottom bar; the line would cut through the footer text
+        footLine:SetShown(main.art == nil)
         for _, tab in ipairs(main.tabs) do tab:Paint() end
         if ns.PaintViews then ns.PaintViews() end
         RequestRefresh()
