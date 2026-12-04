@@ -51,6 +51,7 @@ local defaults = {
     ammoWarn = 200,                           -- hunter low-ammo warning (0 = off)
     useBank = true,                           -- show the bank in dbag instead of Blizzard's window
     mailTo = "",                              -- the alt the Mail section sends to
+    slotAssign = {},                          -- "bag:slot" -> { id = itemID, to = "mail"/"vendor" }: one stack, not every stack
     lockedSlots = {},                         -- "bag:slot" -> true: the sort never touches these
     debug = false,
     assign = {},
@@ -188,6 +189,12 @@ end
 -- The rules themselves are in Logic.lua; this gathers the game facts they need
 local function SectionExists(id) return SECTION_BY_ID[id] ~= nil end
 local function Categorize(bag, slot, info, f)
+    local key = bag .. ":" .. slot
+    local sa = dbagDB.slotAssign[key]
+    if sa then
+        if sa.id == info.itemID and SectionExists(sa.to) then return sa.to end
+        dbagDB.slotAssign[key] = nil -- a different item is here now: the mark was for the old one
+    end
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
     local ctx = { quest = q and (q.isQuestItem or q.questID) and true or false,
@@ -265,7 +272,10 @@ function ns.SpecialBagIDs()
     end
     return t
 end
-ns.IsSlotLocked = function(bag, slot) return dbagDB.lockedSlots[bag .. ":" .. slot] and true or false end
+ns.IsSlotLocked = function(bag, slot)
+    local key = bag .. ":" .. slot
+    return (dbagDB.lockedSlots[key] or dbagDB.slotAssign[key]) and true or false
+end
 
 local function BagNameAndIcon(bag)
     if snap and bag > SNAP_BAG then
@@ -310,7 +320,18 @@ function ns.ToggleAssign(bag, slot, target)
     local info = GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return end
     local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
-    if dbagDB.assign[info.itemID] == target then
+    local key = bag .. ":" .. slot
+    local sa = dbagDB.slotAssign[key]
+    if Logic.PER_STACK[target] and dbagDB.assign[info.itemID] ~= target then
+        -- Mail to Alt and Vendor take this one stack, not every stack of the item
+        if sa and sa.id == info.itemID and sa.to == target then
+            dbagDB.slotAssign[key] = nil
+            print(TAG .. L["%s is back to automatic sorting."]:format(name))
+        else
+            dbagDB.slotAssign[key] = { id = info.itemID, to = target }
+            print(TAG .. L["this stack of %s now shows in %s."]:format(name, SECTION_BY_ID[target].title))
+        end
+    elseif dbagDB.assign[info.itemID] == target then
         dbagDB.assign[info.itemID] = nil
         print(TAG .. L["%s is back to automatic sorting."]:format(name))
     else
@@ -561,6 +582,15 @@ local function AssignCursorItem(sectionId)
     -- a stack you just split: put it down in a free slot rather than moving
     -- the item to this category (which would drop it back on its stack)
     if ns.PlaceSplit and ns.PlaceSplit(itemID) then return true end
+    -- Mail to Alt and Vendor: just the stack you picked up, which goes back in its slot
+    if Logic.PER_STACK[sectionId] and ns.lastPickup and C_Container.GetContainerItemID(ns.lastPickup[1], ns.lastPickup[2]) == itemID then
+        local bag, slot = ns.lastPickup[1], ns.lastPickup[2]
+        ClearCursor()
+        dbagDB.slotAssign[bag .. ":" .. slot] = { id = itemID, to = sectionId }
+        print(TAG .. L["this stack of %s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
+        ns.RefreshAfterAssign()
+        return true
+    end
     dbagDB.assign[itemID] = sectionId
     ClearCursor()
     print(TAG .. L["%s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
@@ -887,6 +917,9 @@ end
 -- has no real empty slots to drop it in, so dropping it anywhere on a section
 -- puts it in the first free slot of an ordinary bag.
 local splitItem
+hooksecurefunc(C_Container, "PickupContainerItem", function(bag, slot)
+    if CursorHasItem() then ns.lastPickup = { bag, slot } end
+end)
 if C_Container.SplitContainerItem then
     hooksecurefunc(C_Container, "SplitContainerItem", function(bag, slot)
         splitItem = C_Container.GetContainerItemID(bag, slot)
@@ -980,6 +1013,7 @@ local function ScanBags()
                 end
             else
                 e = Entry(bag, slot, nil, nil, nil)
+                dbagDB.slotAssign[bag .. ":" .. slot] = nil -- the marked stack has gone (sold, mailed, moved)
             end
             list[#list + 1] = e
             allSlots[#allSlots + 1] = e
@@ -2078,6 +2112,7 @@ SlashCmdList.DBAG = function(msg)
         RequestRefresh()
     elseif cmd == "clearall" then
         wipe(dbagDB.assign)
+        wipe(dbagDB.slotAssign)
         RequestRefresh()
     elseif cmd == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
@@ -2174,7 +2209,8 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
         local o = owner and overlay[owner]
         if not (o and o.hasItem) then return end
         local info = GetContainerItemInfo(owner:GetParent():GetID(), owner:GetID())
-        local assigned = info and dbagDB.assign[info.itemID]
+        local sa = dbagDB.slotAssign[owner:GetParent():GetID() .. ":" .. owner:GetID()]
+        local assigned = info and (sa and sa.id == info.itemID and sa.to or dbagDB.assign[info.itemID])
         if ahOpen then return end -- shortcuts pause at the Auction House; nothing to add
         local a = ns.Theme().accent
         tooltip:AddLine(" ")

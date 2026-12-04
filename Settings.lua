@@ -421,7 +421,7 @@ end
 StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
     text = L["Put every item you've dragged into a section back to automatic sorting?"],
     button1 = YES, button2 = NO,
-    OnAccept = function() wipe(dbagDB.assign); ns.Refresh() end,
+    OnAccept = function() wipe(dbagDB.assign); wipe(dbagDB.slotAssign); ns.Refresh() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
