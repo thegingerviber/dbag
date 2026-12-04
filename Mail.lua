@@ -1,6 +1,8 @@
 -- dbag "Mail to Alt": items you put in the Mail section are sent, up to 12
 -- a letter, at a mailbox: to the alt you click in the section's heading, or
--- with one Send button when settings name an alt to always send to. Uses Blizzard's own Send Mail frame, so postage and the usual
+-- with one button when settings name an alt to always send to. dBag fills in
+-- Blizzard's mail window; you press its Send (addons can't send mail here).
+-- Uses Blizzard's own Send Mail frame, so postage and the usual
 -- mail rules apply. Soulbound items can't be mailed and are skipped.
 
 local ADDON, ns = ...
@@ -51,20 +53,10 @@ function ns.SendMailBatch(to)
     local subject = L["dBag: %d items"]:format(n)
     if SendMailNameEditBox then SendMailNameEditBox:SetText(to) end
     if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
-    -- Send straight away, inside your click: the game only lets mail be sent
-    -- from a click, and a delay (as before) loses that
-    local ok, err = pcall(SendMail, to, subject, "")
-    if not ok then
-        sending = false
-        Log("ERROR", "SendMail failed: %s", tostring(err))
-    end
-    -- no reply from the game: the letter is filled in, so say how to finish it
-    C_Timer.After(1.5, function()
-        if sending and mailOpen then
-            print(TAG .. L["the letter to %s is ready: press Send on the mail window to finish."]:format(to))
-        end
-    end)
-    C_Timer.After(6, function() sending = false end) -- safety net
+    -- The game doesn't let addons press Send on WoW Forever, so the letter
+    -- stops here, filled in and ready for your click on Blizzard's Send
+    print(TAG .. L["letter to %s filled in with %d items: press Send to post it."]:format(to, n))
+    C_Timer.After(30, function() sending = false end) -- waits a while for your Send
 end
 
 ----------------------------------------------------------------------
@@ -76,8 +68,8 @@ local function NameTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     local sec = self:GetParent()
     if sec.queued > 0 then
-        GameTooltip:SetText(L["Send %d items to %s"]:format(math.min(sec.queued, ATTACHMENTS_MAX_SEND or 12), self.name), 1, 1, 1)
-        GameTooltip:AddLine(L["Up to 12 items a letter. Postage applies."], nil, nil, nil, true)
+        GameTooltip:SetText(L["Letter to %s with %d items"]:format(self.name, math.min(sec.queued, ATTACHMENTS_MAX_SEND or 12)), 1, 1, 1)
+        GameTooltip:AddLine(L["Fills in the mail window. Then press its Send button (the game doesn't let addons send mail). Up to 12 items a letter; postage applies."], nil, nil, nil, true)
     else
         GameTooltip:SetText(self.name, 1, 1, 1)
         GameTooltip:AddLine(L["Put items in Mail to Alt to send them here."], nil, nil, nil, true)
