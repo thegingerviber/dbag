@@ -706,7 +706,7 @@ end
 -- Redraw. Entries and lists below are reused between redraws.
 ----------------------------------------------------------------------
 local pool, poolUsed = {}, 0
-local groups, perBag, allSlots, oneList = {}, {}, {}, {}
+local groups, perBag, allSlots, oneList, spareList = {}, {}, {}, {}, {}
 for _, def in ipairs(SECTIONS) do groups[def.id] = {} end
 
 local function Entry(bag, slot, info, f, cat)
@@ -852,6 +852,53 @@ local function ScanSnapshot()
     scan.vendorValue, scan.dragging = vendorValue, false
 end
 
+-- Free space per bag after a scan: ordinary bags count as loot space,
+-- special bags (quiver, ammo pouch, reagent bag...) are kept apart
+local spaceBags, generalBag = {}, {}
+local LOW_SPACE = { 0.9, 0.25, 0.2 } -- footer bar when nearly full (the number shows it too)
+local function ComputeSpace()
+    local reagent = Enum.BagIndex and Enum.BagIndex.ReagentBag
+    local keyring = Enum.BagIndex and Enum.BagIndex.Keyring
+    wipe(spaceBags); wipe(generalBag)
+    for _, bag in ipairs(bagList) do
+        local list, used = perBag[bag] or {}, 0
+        for _, e in ipairs(list) do if e.info then used = used + 1 end end
+        -- ordinary space: any bag that takes any item (the backpack and the
+        -- bank's own slots always do), but not the Reagent Bag or keyring
+        local isGeneral
+        if not snap then
+            local _, family = C_Container.GetContainerNumFreeSlots(bag)
+            isGeneral = (bag == 0 or bag == (Enum.BagIndex and Enum.BagIndex.Bank or -1) or family == 0) and bag ~= reagent and bag ~= keyring
+        else
+            local b = snap.bags[bag - SNAP_BAG] or {}
+            isGeneral = not (b.special or b.reagent)
+        end
+        generalBag[bag] = isGeneral and true or nil
+        local name, icon = BagNameAndIcon(bag)
+        spaceBags[#spaceBags + 1] = { id = bag, size = #list, used = used, general = isGeneral, name = name, icon = icon }
+    end
+    scan.space = Logic.SpaceSummary(spaceBags)
+end
+
+-- Footer tooltip: how full each bag is
+function ns.SpaceTooltip(owner)
+    local sp = scan.space
+    if not sp then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetText(L["Bag space"], 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["Room for loot"], L["%d of %d free"]:format(sp.free, sp.total), nil, nil, nil, 1, 1, 1)
+    for _, b in ipairs(sp.specials) do
+        GameTooltip:AddDoubleLine(("|T%s:14:14:0:0|t %s"):format(b.icon or 134400, b.name or ""),
+            L["%d of %d free"]:format(b.free, b.total), nil, nil, nil, 1, 1, 1)
+    end
+    if Logic.SpaceLow(sp.free, sp.total) then
+        GameTooltip:AddLine(L["Nearly full: special bags can't hold loot."], 1, 0.3, 0.3, true)
+    elseif #sp.specials > 0 then
+        GameTooltip:AddLine(L["Special bags only hold their own kind of item, so they aren't counted as room for loot."], nil, nil, nil, true)
+    end
+    GameTooltip:Show()
+end
+
 local function ScanBags()
     for _, bb in pairs(buttons) do for _, b in pairs(bb) do b:Hide() end end
     for _, s in pairs(catSections) do s:Hide() end
@@ -861,7 +908,7 @@ local function ScanBags()
     wipe(allSlots); wipe(wornCache); wipe(vendorList); wipe(ahList); wipe(mailList)
     poolUsed = 0
     if ns.HideGhosts then ns.HideGhosts() end
-    if snap then needRetry = false; GetBagList(); ScanSnapshot(); return end
+    if snap then needRetry = false; GetBagList(); ScanSnapshot(); ComputeSpace(); return end
 
     local dragging = CursorItemID() ~= nil
     local free, total, ammo, vendorValue = 0, 0, { arrows = 0, bullets = 0, rounds = 0 }, 0
@@ -898,10 +945,10 @@ local function ScanBags()
                     ammo[kind] = ammo[kind] + count
                 end
                 if cat == "mail" then
-                    if not info.isBound and not info.isLocked then mailList[#mailList + 1] = { bag, slot } end
+                    if not info.isBound and not info.isLocked then mailList[#mailList + 1] = { bag, slot, info.itemID } end
                 elseif cat == "vendor" then
                     vendorValue = vendorValue + f.sell * count
-                    if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot } end
+                    if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot, info.itemID } end
                 end
             else
                 e = Entry(bag, slot, nil, nil, nil)
@@ -916,6 +963,7 @@ local function ScanBags()
     end
     scan.free, scan.total, scan.ammo = free, total, ammo
     scan.vendorValue, scan.dragging = vendorValue, dragging
+    ComputeSpace()
 end
 
 local function DrawCategorySection(def, y)
@@ -1005,7 +1053,6 @@ local function PlaceForArt(set, w, h)
 end
 
 local function FinishLayout(y)
-    local free, total = scan.free, scan.total
     local sideH = dbagDB.sidebar and (HEADER_H + (#SECTIONS + 1) * SIDE_ROW + 16 + FOOTER_H + BORDER
         + (ns.SideExtraHeight and ns.SideExtraHeight() or 0)) or 0
     -- While a filter is on, keep the height the window had showing everything,
@@ -1033,9 +1080,21 @@ local function FinishLayout(y)
         main.side.rows.all.count:SetText(all)
         for _, row in pairs(main.side.rows) do row:Paint() end
     end
-    main.usedText:SetText(L["%d / %d slots used"]:format(total - free, total))
-    main.usedBar:SetMinMaxValues(0, math.max(total, 1))
-    main.usedBar:SetValue(total - free)
+    -- footer: free loot space, then each special bag's free slots by its icon
+    local sp = scan.space
+    if sp then
+        main.usedText:SetText(L["%d free"]:format(sp.free))
+        main.usedBar:SetMinMaxValues(0, math.max(sp.total, 1))
+        main.usedBar:SetValue(sp.used)
+        local low = Logic.SpaceLow(sp.free, sp.total)
+        local c = low and LOW_SPACE or ns.Theme().accent
+        main.usedBar:SetStatusBarColor(c[1], c[2], c[3])
+        local parts = {}
+        for _, b in ipairs(sp.specials) do
+            parts[#parts + 1] = ("|T%s:12:12:0:0|t %d"):format(b.icon or 134400, b.free)
+        end
+        main.specialText:SetText(table.concat(parts, "  "))
+    end
     main.money:SetText(Money(snap and snap.rec.gold or GetMoney()))
 
     WarmButtons() -- top up the button pool for empty slots and new bags (no-op in combat)
@@ -1077,10 +1136,29 @@ local function Refresh()
         -- Items first (in bag order), then every empty slot: special bags
         -- (quiver, Reagent Bag) keep their own empty slots, which would
         -- otherwise show up as gaps between your items
+        -- Your items, then the free space in your ordinary bags. Each
+        -- special bag's free slots get their own little heading below, so
+        -- they aren't mistaken for room for loot.
         wipe(oneList)
         for _, e in ipairs(allSlots) do if e.info then oneList[#oneList + 1] = e end end
-        for _, e in ipairs(allSlots) do if not e.info then oneList[#oneList + 1] = e end end
+        for _, e in ipairs(allSlots) do if not e.info and generalBag[e.bag] then oneList[#oneList + 1] = e end end
         y = y - DrawItems(oneList, y, true) * rowH - SECTION_GAP + SPACING
+        for _, bag in ipairs(bagList) do
+            if not generalBag[bag] then
+                wipe(spareList)
+                for _, e in ipairs(perBag[bag] or {}) do if not e.info then spareList[#spareList + 1] = e end end
+                local n = #spareList
+                if n > 0 then
+                    local sec = GetBagSection(bag)
+                    local name, icon = BagNameAndIcon(bag)
+                    sec:Paint(t.accent, icon, name)
+                    sec.count:SetText(L["%d free"]:format(n))
+                    sec.extra:SetText("")
+                    local rows = DrawItems(spareList, y - SECTION_H - HEAD_GAP, true)
+                    y = ShowSection(sec, y, rows)
+                end
+            end
+        end
 
     elseif view == "bags" then
         for _, bag in ipairs(bagList) do
@@ -1130,15 +1208,30 @@ local function RefreshAfterAssign()
 end
 ns.RefreshAfterAssign = RefreshAfterAssign
 
+-- Is this slot still holding the item it held at the last redraw, and free
+-- to move? Things can shift between a redraw and a click (a sort, a drag),
+-- and selling or mailing must never touch whatever has taken its place.
+local function StillThere(entry)
+    local info = C_Container.GetContainerItemInfo(entry[1], entry[2])
+    return info ~= nil and info.itemID == entry[3] and not info.isLocked
+end
+ns.StillThere = StillThere
+
 function ns.SellVendor()
     if not (MerchantFrame and MerchantFrame:IsShown()) then print(TAG .. L["open a vendor first."]) return end
     if InCombatLockdown() then return end
     local sold = 0
+    local skipped = 0
     for _, bs in ipairs(vendorList) do
         if sold >= 12 then break end
-        C_Container.UseContainerItem(bs[1], bs[2])
-        sold = sold + 1
+        if StillThere(bs) then
+            C_Container.UseContainerItem(bs[1], bs[2])
+            sold = sold + 1
+        else
+            skipped = skipped + 1
+        end
     end
+    if skipped > 0 then Log("INFO", "skipped %d vendor slots that had changed since the last redraw", skipped); RequestRefresh() end
     Log("INFO", "sold %d vendor items", sold)
     if sold == 12 and #vendorList > 12 then print(TAG .. L["sold 12 items. Click Sell again for the rest."]) end
 end
@@ -1527,12 +1620,22 @@ local function CreateMainFrame()
     main.usedText:SetPoint("BOTTOMLEFT", PADDING, BORDER + 9)
     -- how full your bags are, beside the count
     main.usedBar = CreateFrame("StatusBar", nil, chrome)
-    main.usedBar:SetSize(80, 6)
+    main.usedBar:SetSize(60, 6)
     main.usedBar:SetPoint("LEFT", main.usedText, "RIGHT", 8, 0)
     main.usedBar:SetStatusBarTexture(WHITE)
     local usedBg = main.usedBar:CreateTexture(nil, "BACKGROUND")
     usedBg:SetAllPoints()
     usedBg:SetColorTexture(0, 0, 0, 0.6)
+    main.specialText = chrome:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    main.specialText:SetShadowColor(0, 0, 0, 1)
+    main.specialText:SetShadowOffset(1, -1)
+    main.specialText:SetPoint("LEFT", main.usedBar, "RIGHT", 8, 0)
+    -- hover anywhere on the space readout for the full breakdown
+    local spaceHover = CreateFrame("Frame", nil, chrome)
+    spaceHover:SetPoint("TOPLEFT", main.usedText, "TOPLEFT", -4, 4)
+    spaceHover:SetPoint("BOTTOMRIGHT", main.specialText, "BOTTOMRIGHT", 4, -4)
+    spaceHover:SetScript("OnEnter", function(self) ns.SpaceTooltip(self) end)
+    spaceHover:SetScript("OnLeave", GameTooltip_Hide)
     main.money = chrome:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     main.money:SetShadowColor(0, 0, 0, 1)
     main.money:SetShadowOffset(1, -1)

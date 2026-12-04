@@ -470,6 +470,31 @@ function Logic.ArtLayout(set, w, h, k)
     return out
 end
 
+-- Free space, split the way a player thinks about it: ordinary bag space
+-- for loot, and each special bag (quiver, ammo pouch, reagent bag...) on its
+-- own. bags: list of { id, size, used, general = true/false, name, icon }
+function Logic.SpaceSummary(bags)
+    local out = { free = 0, used = 0, total = 0, specials = {} }
+    for _, b in ipairs(bags) do
+        local size, used = b.size or 0, math.min(b.used or 0, b.size or 0)
+        if size > 0 then
+            if b.general then
+                out.total, out.used = out.total + size, out.used + used
+            else
+                out.specials[#out.specials + 1] = { id = b.id, name = b.name, icon = b.icon,
+                    total = size, used = used, free = size - used }
+            end
+        end
+    end
+    out.free = out.total - out.used
+    return out
+end
+
+-- Footer bar warning: nearly out of loot space (in slots, or a tenth of the bags)
+function Logic.SpaceLow(free, total)
+    return total > 0 and (free <= 2 or free <= total * 0.1)
+end
+
 -- Version numbers ("1.2.0") compared part by part, so 1.10 comes after 1.9
 function Logic.VersionLess(a, b)
     local pa, pb = {}, {}

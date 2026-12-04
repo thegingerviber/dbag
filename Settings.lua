@@ -30,6 +30,41 @@ local function Heading(parent, text, x, y)
     return y - 32
 end
 
+-- Plain-words tooltips for controls built without one, looked up by label
+local TIPS = {
+    [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race."],
+    [L["Opens in"]] = L["Which view the bags open in. You can switch any time with the tabs at the top."],
+    [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
+    [L["Low ammo warning"]] = L["Warns you on screen when your arrows or bullets drop below this. Set to Off for no warning."],
+    [L["Columns"]] = L["How many slots wide the bag window is."],
+    [L["Slot size"]] = L["How big each item slot is."],
+    [L["Section heading size"]] = L["The text size of the category headings."],
+    [L["Window scale"]] = L["Makes the whole bag window bigger or smaller, on top of the game's UI scale."],
+    [L["Background opacity"]] = L["How see-through the window's background is."],
+    [L["Lock window position"]] = L["Stops the window being dragged by accident. Also the padlock on the title bar."],
+    [L["Reset position"]] = L["Puts the window back in the middle of the screen."],
+    [L["Show item level on gear"]] = L["Shows the item level in the corner of armour and weapons."],
+    [L["Show BoE label on unbound gear"]] = L["Marks gear that isn't bound to you yet, so you know it can be sold or traded."],
+    [L["Show empty slots after each section"]] = L["Fills each category's row with empty slots, so the sections line up."],
+    [L["Reset manual sorting"]] = L["Sends every item you've moved by hand back to its usual category."],
+    [L["Open bags at vendors and the Auction House"]] = L["Opens the bag window when you talk to a vendor, the Auction House or a mailbox."],
+    [L["Move to Auction House"]] = L["The click that moves an item into the Auction House category, or back out."],
+    [L["Move to Vendor"]] = L["The click that moves an item into the Vendor category, or back out."],
+    [L["Lock slot from sorting"]] = L["The click that locks a slot so Sort leaves it alone."],
+}
+
+local function AddTip(widget, label, tip)
+    tip = tip or TIPS[label]
+    if not tip then return end
+    widget:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(label, 1, 1, 1)
+        GameTooltip:AddLine(tip, nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    widget:HookScript("OnLeave", GameTooltip_Hide)
+end
+
 local function Check(parent, label, x, y, get, set, tip)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     cb:SetSize(24, 24)
@@ -41,15 +76,7 @@ local function Check(parent, label, x, y, get, set, tip)
     fs:SetText(label)
     cb:SetHitRectInsets(0, -(COL_W - 40), 0, 0)
     cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
-    if tip then
-        cb:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(label)
-            GameTooltip:AddLine(tip, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        cb:SetScript("OnLeave", GameTooltip_Hide)
-    end
+    AddTip(cb, label, tip)
     refreshers[#refreshers + 1] = function() cb:SetChecked(get()) end
     return y - ROW + 4
 end
@@ -91,6 +118,7 @@ local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
         s:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
         thumb:SetVertexColor(unpack(t.trim))
     end
+    AddTip(s, label)
     return y - 50
 end
 
@@ -100,17 +128,10 @@ local function Button(parent, label, x, y, w, onClick, tip)
     b:SetPoint("TOPLEFT", x, y)
     b:SetText(label)
     b:SetScript("OnClick", onClick)
-    if tip then
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(label, 1, 1, 1)
-            GameTooltip:AddLine(tip, nil, nil, nil, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", GameTooltip_Hide)
-    end
+    AddTip(b, label, tip)
     return b
 end
+
 
 -- A dropdown list. Uses the game's own dropdown (WowStyle1DropdownTemplate);
 -- if this client doesn't have it, falls back to a button that cycles choices.
@@ -140,6 +161,7 @@ local function Dropdown(parent, label, x, y, options, get, set)
             end
         end)
         refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
+        AddTip(dd, label)
     else
         local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         b:SetPoint("TOPLEFT", x, y - 18)
@@ -154,6 +176,7 @@ local function Dropdown(parent, label, x, y, options, get, set)
             for _, r in ipairs(refreshers) do r() end
         end)
         refreshers[#refreshers + 1] = function() b:SetText(TextFor(get()) .. "  >") end
+        AddTip(b, label)
     end
     return y - 54
 end
@@ -228,6 +251,7 @@ function Sections.Characters(p, x, y)
     mailBox:SetScript("OnEditFocusLost", SaveMail)
     mailBox:SetScript("OnEscapePressed", function(self) self:SetText(dbagDB.mailTo or ""); self:ClearFocus() end)
     refreshers[#refreshers + 1] = function() mailBox:SetText(dbagDB.mailTo or "") end
+    AddTip(mailBox, L["Mail to Alt sends to"], L["The character your Mail to Alt items go to when you press Send at a mailbox."])
     return y - 30
 end
 

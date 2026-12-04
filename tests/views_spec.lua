@@ -61,3 +61,30 @@ describe("ammo words", function()
         assert.same({}, Logic.AmmoParts({}))
     end)
 end)
+
+describe("bag space", function()
+    local Logic = require("tests.helper").Logic()
+    local bags = {
+        { id = 0, size = 16, used = 12, general = true, name = "Backpack" },
+        { id = 1, size = 14, used = 14, general = true, name = "Bag" },
+        { id = 2, size = 10, used = 4, general = false, name = "Quiver" },
+        { id = 3, size = 12, used = 0, general = false, name = "Herb Pouch" },
+        { id = 4, size = 0, used = 0, general = false, name = "Empty socket" },
+    }
+    it("counts only ordinary bags as loot space", function()
+        local s = Logic.SpaceSummary(bags)
+        assert.equal(30, s.total); assert.equal(26, s.used); assert.equal(4, s.free)
+    end)
+    it("lists each special bag on its own, skipping bag slots with no bag", function()
+        local s = Logic.SpaceSummary(bags)
+        assert.equal(2, #s.specials)
+        assert.equal("Quiver", s.specials[1].name); assert.equal(6, s.specials[1].free)
+        assert.equal(12, s.specials[2].free)
+    end)
+    it("warns when loot space is nearly gone", function()
+        assert.is_true(Logic.SpaceLow(2, 80))
+        assert.is_true(Logic.SpaceLow(7, 80))
+        assert.is_false(Logic.SpaceLow(20, 80))
+        assert.is_false(Logic.SpaceLow(0, 0))
+    end)
+end)

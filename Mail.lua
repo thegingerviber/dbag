@@ -26,10 +26,14 @@ function ns.SendMailBatch()
     if MailFrameTab2 and MailFrameTab2.Click then MailFrameTab2:Click() end
     if ClearSendMail then ClearSendMail() end
     local max, n = ATTACHMENTS_MAX_SEND or 12, 0
-    for i = 1, math.min(max, #list) do
-        C_Container.PickupContainerItem(list[i][1], list[i][2])
-        ClickSendMailItemButton(n + 1)
-        if CursorHasItem() then ClearCursor() else n = n + 1 end
+    for i = 1, #list do
+        if n >= max then break end
+        -- only an item that's still where dBag last saw it (see ns.StillThere)
+        if ns.StillThere(list[i]) then
+            C_Container.PickupContainerItem(list[i][1], list[i][2])
+            ClickSendMailItemButton(n + 1)
+            if CursorHasItem() then ClearCursor() else n = n + 1 end
+        end
     end
     if n == 0 then print(TAG .. L["couldn't attach those items."]) return end
 
