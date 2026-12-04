@@ -2204,7 +2204,8 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
         if tooltip ~= GameTooltip or not (dbagDB and dbagDB.keys) then return end
         local ahKey, vendorKey, lockKey = Logic.ClickText(dbagDB.keys, "ah"), Logic.ClickText(dbagDB.keys, "vendor"),
             Logic.ClickText(dbagDB.keys, "lock")
-        if not (ahKey or vendorKey or lockKey) then return end
+        local mailKey = Logic.ClickText(dbagDB.keys, "mail")
+        if not (ahKey or vendorKey or mailKey or lockKey) then return end
         local owner = tooltip:GetOwner()
         local o = owner and overlay[owner]
         if not (o and o.hasItem) then return end
@@ -2221,6 +2222,10 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
         if vendorKey then
             tooltip:AddLine((assigned == "vendor" and L["dBag: %s to put back to automatic sorting"]
                 or L["dBag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
+        end
+        if mailKey then
+            tooltip:AddLine((assigned == "mail" and L["dBag: %s to put back to automatic sorting"]
+                or L["dBag: %s to move to Mail to Alt"]):format(mailKey), a[1], a[2], a[3])
         end
         if lockKey then
             local locked = dbagDB.lockedSlots[owner:GetParent():GetID() .. ":" .. owner:GetID()]

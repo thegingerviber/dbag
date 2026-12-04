@@ -230,8 +230,8 @@ Logic.CLICK_BY_ID = {}
 for _, c in ipairs(Logic.CLICKS) do Logic.CLICK_BY_ID[c.id] = c end
 
 -- The shortcut actions, in the order they're shown, and their defaults
-Logic.SHORTCUTS = { "ah", "vendor", "lock" }
-Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", lock = "ctrlalt" }
+Logic.SHORTCUTS = { "ah", "vendor", "mail", "lock" }
+Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", mail = "altright", lock = "ctrlalt" }
 
 -- Which action (if any) a click sets off. The modifiers must match exactly,
 -- so Ctrl+Alt+click never also counts as Ctrl+click.
@@ -630,8 +630,15 @@ function Logic.MigrateSettings(db, defaults, schema, themeExists)
     if from < 4 and db.columns == 12 then db.columns = 14 end -- room for the filter row
     -- item shortcuts: one on/off switch became a choice of click per action
     if type(db.keys) ~= "table" then db.keys = Copy(Logic.SHORTCUT_DEFAULTS) end
-    for action, click in pairs(Logic.SHORTCUT_DEFAULTS) do
-        if not Logic.CLICK_BY_ID[db.keys[action] or ""] then db.keys[action] = click end
+    for _, action in ipairs(Logic.SHORTCUTS) do
+        if not Logic.CLICK_BY_ID[db.keys[action] or ""] then
+            -- a new action gets its usual click, unless you already use that click for another
+            local click, taken = Logic.SHORTCUT_DEFAULTS[action], false
+            for _, other in ipairs(Logic.SHORTCUTS) do
+                if other ~= action and db.keys[other] == click then taken = true end
+            end
+            db.keys[action] = taken and "off" or click
+        end
     end
     if db.shortcuts == false then
         for _, action in ipairs(Logic.SHORTCUTS) do db.keys[action] = "off" end

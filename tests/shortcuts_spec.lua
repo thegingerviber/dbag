@@ -50,17 +50,24 @@ describe("item shortcuts", function()
         local themeOk = function() return true end
         local on = { schema = 4, shortcuts = true }
         Logic.MigrateSettings(on, { theme = "hunterpack" }, 4, themeOk)
-        assert.same({ ah = "ctrl", vendor = "alt", lock = "ctrlalt" }, on.keys)
+        assert.same({ ah = "ctrl", vendor = "alt", mail = "altright", lock = "ctrlalt" }, on.keys)
         assert.is_nil(on.shortcuts)
         local off = { schema = 4, shortcuts = false }
         Logic.MigrateSettings(off, { theme = "hunterpack" }, 4, themeOk)
-        assert.same({ ah = "off", vendor = "off", lock = "off" }, off.keys)
+        assert.same({ ah = "off", vendor = "off", mail = "off", lock = "off" }, off.keys)
     end)
 
     it("repairs a missing or unknown click", function()
         local db = { schema = 4, keys = { ah = "banana" } }
         Logic.MigrateSettings(db, { theme = "hunterpack" }, 4, function() return true end)
-        assert.same({ ah = "ctrl", vendor = "alt", lock = "ctrlalt" }, db.keys)
+        assert.same({ ah = "ctrl", vendor = "alt", mail = "altright", lock = "ctrlalt" }, db.keys)
+    end)
+
+    it("gives the new Mail to Alt shortcut its click only if that click is free", function()
+        local db = { schema = 5, keys = { ah = "ctrl", vendor = "altright", lock = "ctrlalt" } }
+        Logic.MigrateSettings(db, { theme = "blizzard" }, 5, function() return true end)
+        assert.equal("off", db.keys.mail)
+        assert.equal("altright", db.keys.vendor)
     end)
 
     it("moves a saved Shift+Alt+click choice to the default", function()
