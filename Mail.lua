@@ -21,20 +21,10 @@ function ns.MailAlts()
     return ns.Logic.MailAlts(ns.Characters and ns.Characters() or {}, ns.MyKey and ns.MyKey(), r, dbagDB.mailRecent)
 end
 
-function ns.SendMailBatch(to)
-    if sending then return end
-    to = Trim(to or dbagDB.mailTo)
-    if not mailOpen then print(TAG .. L["open a mailbox first."]) return end
-    if to == "" then print(TAG .. L["pick an alt in the Mail to Alt heading first."]) return end
-    if to:lower() == UnitName("player"):lower() then print(TAG .. L["you can't mail yourself; choose another character."]) return end
-    if InCombatLockdown() then return end
+-- Puts up to 12 queued items, the name and a subject into Blizzard's Send
+-- Mail window. Every click says what happened in chat, never nothing.
+local function FillLetter(to)
     local list = ns.GetMailList()
-    if #list == 0 then return end
-    if CursorHasItem() then ClearCursor() end
-
-    -- Blizzard's Send Mail tab, emptied, then the items attached
-    if MailFrameTab2 and MailFrameTab2.Click then MailFrameTab2:Click() end
-    if ClearSendMail then ClearSendMail() end
     local max, n = ATTACHMENTS_MAX_SEND or 12, 0
     for i = 1, #list do
         if n >= max then break end
@@ -45,18 +35,39 @@ function ns.SendMailBatch(to)
             if CursorHasItem() then ClearCursor() else n = n + 1 end
         end
     end
-    if n == 0 then print(TAG .. L["couldn't attach those items."]) return end
-
+    if n == 0 then print(TAG .. L["couldn't attach those items (they may still be on the letter: try again in a moment)."]) return end
     sending, sentCount, sentTo = true, n, to
-    -- Fill in Blizzard's own To and Subject boxes, so the letter is ready even
-    -- if the game won't let an addon send it (its Send button then finishes it)
     local subject = L["dBag: %d items"]:format(n)
     if SendMailNameEditBox then SendMailNameEditBox:SetText(to) end
     if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
     -- The game doesn't let addons press Send on WoW Forever, so the letter
     -- stops here, filled in and ready for your click on Blizzard's Send
     print(TAG .. L["letter to %s filled in with %d items: press Send to post it."]:format(to, n))
-    C_Timer.After(30, function() sending = false end) -- waits a while for your Send
+end
+
+function ns.SendMailBatch(to)
+    to = Trim(to or dbagDB.mailTo)
+    if not mailOpen then print(TAG .. L["open a mailbox first."]) return end
+    if to == "" then print(TAG .. L["pick an alt in the Mail to Alt heading first."]) return end
+    if to:lower() == UnitName("player"):lower() then print(TAG .. L["you can't mail yourself; choose another character."]) return end
+    if InCombatLockdown() then print(TAG .. L["not in combat."]) return end
+    if #ns.GetMailList() == 0 then print(TAG .. L["nothing in Mail to Alt that can be mailed."]) return end
+    if CursorHasItem() then ClearCursor() end
+
+    -- Blizzard's Send Mail tab. Anything already on the letter (from an
+    -- earlier click you didn't send) goes back to your bags first; those
+    -- items stay locked for a moment, so the filling waits a beat.
+    if MailFrameTab2 and MailFrameTab2.Click then MailFrameTab2:Click() end
+    local attached = false
+    for i = 1, ATTACHMENTS_MAX_SEND or 12 do
+        if HasSendMailItem and HasSendMailItem(i) then attached = true break end
+    end
+    if ClearSendMail then ClearSendMail() end
+    if attached then
+        C_Timer.After(0.3, function() if mailOpen then FillLetter(to) end end)
+    else
+        FillLetter(to)
+    end
 end
 
 ----------------------------------------------------------------------
