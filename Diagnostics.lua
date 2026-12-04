@@ -52,10 +52,10 @@ local function BuildReport()
     for _, k in ipairs(keys) do add("%s = %s", k, tostring(dbagDB[k])) end
     local assigned = 0
     for _ in pairs(dbagDB.assign) do assigned = assigned + 1 end
-    local locked, chars = 0, 0
-    for _ in pairs(dbagDB.lockedSlots or {}) do locked = locked + 1 end
+    local marked, chars = 0, 0
+    for _ in pairs(dbagDB.slotAssign or {}) do marked = marked + 1 end
     for _ in pairs(dbagInventory or {}) do chars = chars + 1 end
-    add("Locked slots: %d   Characters recorded: %d   Showing: %s   Mail to: %s", locked, chars,
+    add("Marked stacks: %d   Characters recorded: %d   Showing: %s   Mail to: %s", marked, chars,
         ns.Source and ns.Source() or "?", (dbagDB.mailTo ~= "" and dbagDB.mailTo) or "-")
     add("")
     add("-- Log (%d errors this session)", ns.errorCount)

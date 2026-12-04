@@ -52,7 +52,6 @@ local defaults = {
     useBank = true,                           -- show the bank in dbag instead of Blizzard's window
     mailTo = "",                              -- the alt the Mail section sends to
     slotAssign = {},                          -- "bag:slot" -> { id = itemID, to = "mail"/"vendor" }: one stack, not every stack
-    lockedSlots = {},                         -- "bag:slot" -> true: the sort never touches these
     debug = false,
     assign = {},
     minimap = { angle = 200, hide = false },
@@ -274,7 +273,7 @@ function ns.SpecialBagIDs()
 end
 ns.IsSlotLocked = function(bag, slot)
     local key = bag .. ":" .. slot
-    return (dbagDB.lockedSlots[key] or dbagDB.slotAssign[key]) and true or false
+    return dbagDB.slotAssign[key] and true or false -- stacks marked for mail or vendor stay put
 end
 
 local function BagNameAndIcon(bag)
@@ -397,11 +396,6 @@ local function GetButton(bag, slot)
     o.dot = Disc(b:CreateTexture(nil, "OVERLAY", nil, 4))
     o.dot:SetSize(8, 8)
     o.dot:SetPoint("CENTER", o.dotRing)
-    o.lock = b:CreateTexture(nil, "OVERLAY", nil, 5)
-    o.lock:SetSize(13, 13)
-    o.lock:SetPoint("LEFT", 1, 0)
-    o.lock:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
-    o.lock:Hide()
     overlay[b] = o
 
     -- Shortcuts run before Blizzard's own click handling, which stays untouched.
@@ -415,13 +409,6 @@ local function GetButton(bag, slot)
         local ctrl = IsControlKeyDown()
         local action = Logic.ShortcutFor(dbagDB.keys, mouse, ctrl, IsAltKeyDown(), IsShiftKeyDown())
         if not action then return end
-        if action == "lock" then -- keep this slot out of the sort
-            local key = self:GetParent():GetID() .. ":" .. self:GetID()
-            dbagDB.lockedSlots[key] = not dbagDB.lockedSlots[key] or nil
-            print(TAG .. (dbagDB.lockedSlots[key] and L["slot locked: the sort won't touch it."] or L["slot unlocked."]))
-            C_Timer.After(0, function() ns.Refresh() end)
-            return
-        end
         if ctrl and mouse == "LeftButton" then
             ctrlShortcut, dressUpWasOpen = true, DressUpFrame and DressUpFrame:IsShown() or false
         end
@@ -520,11 +507,10 @@ local function UpdateButton(b, e, showDot)
     local key = (info and (info.hyperlink .. "|" .. (info.stackCount or 1) .. "|" .. tostring(info.isLocked)
         .. "|" .. tostring(info.isBound) .. "|" .. tostring(e.cat)) or "empty")
         .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp
-        .. "|" .. tostring(dbagDB.lockedSlots[e.bag .. ":" .. e.slot])
+
     if o.key == key then return end
     o.key = key
     SafeCall("new glow", UpdateNewGlow, b, e)
-    o.lock:SetShown(dbagDB.lockedSlots[e.bag .. ":" .. e.slot] and true or false)
     if not info then
         SetTexture_(b, nil)
         SetCount_(b, 0)
@@ -2202,10 +2188,9 @@ end
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
         if tooltip ~= GameTooltip or not (dbagDB and dbagDB.keys) then return end
-        local ahKey, vendorKey, lockKey = Logic.ClickText(dbagDB.keys, "ah"), Logic.ClickText(dbagDB.keys, "vendor"),
-            Logic.ClickText(dbagDB.keys, "lock")
+        local ahKey, vendorKey = Logic.ClickText(dbagDB.keys, "ah"), Logic.ClickText(dbagDB.keys, "vendor")
         local mailKey = Logic.ClickText(dbagDB.keys, "mail")
-        if not (ahKey or vendorKey or mailKey or lockKey) then return end
+        if not (ahKey or vendorKey or mailKey) then return end
         local owner = tooltip:GetOwner()
         local o = owner and overlay[owner]
         if not (o and o.hasItem) then return end
@@ -2224,13 +2209,8 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
                 or L["dBag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
         end
         if mailKey then
-            tooltip:AddLine((assigned == "mail" and L["dBag: %s to put back to automatic sorting"]
-                or L["dBag: %s to move to Mail to Alt"]):format(mailKey), a[1], a[2], a[3])
-        end
-        if lockKey then
-            local locked = dbagDB.lockedSlots[owner:GetParent():GetID() .. ":" .. owner:GetID()]
-            tooltip:AddLine((locked and L["dBag: slot locked from sorting (%s to unlock)"]
-                or L["dBag: %s to lock this slot from sorting"]):format(lockKey), a[1], a[2], a[3])
+            tooltip:AddLine((assigned == "mail" and L["%s to take out of Mail to Alt"]
+                or L["%s to Mail to Alt"]):format(mailKey), a[1], a[2], a[3])
         end
     end)
 end

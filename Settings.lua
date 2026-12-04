@@ -52,7 +52,6 @@ local TIPS = {
     [L["Move to Auction House"]] = L["The click that moves an item into the Auction House category, or back out."],
     [L["Move to Vendor"]] = L["The click that moves a stack into the Vendor category, or back out. Just that stack: the rest of the item stays put."],
     [L["Move to Mail to Alt"]] = L["The click that moves a stack into Mail to Alt, or back out. Just that stack: the rest of the item stays put."],
-    [L["Lock slot from sorting"]] = L["The click that locks a slot so Sort leaves it alone."],
 }
 
 local function AddTip(widget, label, tip)
@@ -317,8 +316,7 @@ function Sections.Shortcuts(p, x, y)
     local Logic = ns.Logic
     local clickOptions = {}
     for _, c in ipairs(Logic.CLICKS) do clickOptions[#clickOptions + 1] = { value = c.id, text = L[c.text] } end
-    local actionNames = { ah = L["Move to Auction House"], vendor = L["Move to Vendor"], mail = L["Move to Mail to Alt"],
-        lock = L["Lock slot from sorting"] }
+    local actionNames = { ah = L["Move to Auction House"], vendor = L["Move to Vendor"], mail = L["Move to Mail to Alt"] }
     for _, action in ipairs(Logic.SHORTCUTS) do
         y = Dropdown(p, actionNames[action], x, y, clickOptions,
             function() return dbagDB.keys[action] end,
@@ -371,7 +369,7 @@ end
 
 local function Build()
     panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent, "BackdropTemplate")
-    panel:SetSize(PAD * 2 + COL_W * 3 + COL_GAP * 2, 740) -- room for a fourth item shortcut
+    panel:SetSize(PAD * 2 + COL_W * 3 + COL_GAP * 2, 700)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
     panel:SetClampedToScreen(true)

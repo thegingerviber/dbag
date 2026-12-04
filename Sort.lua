@@ -11,7 +11,7 @@
 --     showing). Special bags (ammo pouches, quivers, soul bags, the Reagent
 --     Bag, the keyring) only take certain items, so each one is tidied on
 --     its own: stacks merged and items shifted to the left, in section order.
---   * Slots you've locked with the lock-slot shortcut are never touched.
+--   * Stacks marked for Mail to Alt or Vendor are never touched.
 --   * It stops straight away if you enter combat, pick something up, or a
 --     move takes too long, and tells you why.
 
@@ -25,8 +25,8 @@ local CHECK_EVERY = 0.05    -- seconds between "has the move finished?" checks
 
 local running, queue, qPos, ticker, waitStart, phase
 
--- General bags of whatever is showing (bags or bank), minus slots you've
--- locked with the lock-slot shortcut
+-- General bags of whatever is showing (bags or bank), minus stacks marked
+-- for Mail to Alt or Vendor
 local function GeneralSlots()
     local list = {}
     for _, bag in ipairs(ns.SortBagIDs()) do

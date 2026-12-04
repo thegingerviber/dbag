@@ -230,8 +230,8 @@ Logic.CLICK_BY_ID = {}
 for _, c in ipairs(Logic.CLICKS) do Logic.CLICK_BY_ID[c.id] = c end
 
 -- The shortcut actions, in the order they're shown, and their defaults
-Logic.SHORTCUTS = { "ah", "vendor", "mail", "lock" }
-Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", mail = "altright", lock = "ctrlalt" }
+Logic.SHORTCUTS = { "ah", "vendor", "mail" }
+Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", mail = "altright" }
 
 -- Which action (if any) a click sets off. The modifiers must match exactly,
 -- so Ctrl+Alt+click never also counts as Ctrl+click.
@@ -644,6 +644,7 @@ function Logic.MigrateSettings(db, defaults, schema, themeExists)
         for _, action in ipairs(Logic.SHORTCUTS) do db.keys[action] = "off" end
     end
     db.shortcuts = nil
+    db.keys.lock, db.lockedSlots = nil, nil            -- the lock-slot shortcut (removed in 1.1.0)
     if not themeExists(db.theme) then db.theme = defaults.theme end
     db.schema = schema
     return from
