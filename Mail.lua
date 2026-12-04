@@ -156,6 +156,7 @@ function ns.PaintMailHeader(sec, queued, isSnapshot, width)
     for i, name in ipairs(names) do
         local b = NameButton(sec, i)
         b:SetText(name)
+        b.name = name
         widths[i] = math.max(50, math.ceil(b:GetFontString():GetStringWidth()) + 20)
     end
     local left = 5 + 20 + 7 + sec.title:GetStringWidth() + 6 + sec.count:GetStringWidth() + 12
