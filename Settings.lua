@@ -6,6 +6,12 @@ local L = ns.L
 local panel
 
 local PAD, COL_W, COL_GAP, ROW = 22, 290, 18, 30
+-- The settings window lays each page out as one wide column: labels on the
+-- left, controls lined up on the right, a short hint under each tick box.
+-- Blizzard's Options > AddOns pages keep the compact two-column layout.
+-- These are set before a page is built.
+local wide, skipHeading = false, false
+local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 500
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local refreshers = {}  -- re-read every control from the saved settings on show
@@ -15,6 +21,7 @@ local painters = {}    -- re-colour the window when the theme changes
 -- Small widgets, styled to match the bag window
 ----------------------------------------------------------------------
 local function Heading(parent, text, x, y)
+    if skipHeading then return y end
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetFont(ns.HEADING_FONT, 16, "")
     fs:SetPoint("TOPLEFT", x, y)
@@ -79,6 +86,17 @@ local function Check(parent, label, x, y, get, set, tip)
     cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
     AddTip(cb, label, tip)
     refreshers[#refreshers + 1] = function() cb:SetChecked(get()) end
+    local hint = wide and (tip or TIPS[label])
+    if hint then
+        local h = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        h:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
+        h:SetWidth(COL_W - 40)
+        h:SetJustifyH("LEFT")
+        h:SetSpacing(2)
+        h:SetText(hint)
+        painters[#painters + 1] = function(t) h:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
+        return y - ROW - math.ceil(h:GetStringHeight()) - 2
+    end
     return y - ROW + 4
 end
 
@@ -94,6 +112,10 @@ local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
     s:SetOrientation("HORIZONTAL")
     s:SetSize(COL_W - 14, 14)
     s:SetPoint("TOPLEFT", x, y - 20)
+    if wide then
+        s:SetSize(COL_W - LABEL_W - 70, 14)
+        s:SetPoint("TOPLEFT", x + LABEL_W, y)
+    end
     s:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     s:SetBackdropColor(0, 0, 0, 0.6)
     s:SetThumbTexture(WHITE)
@@ -120,10 +142,37 @@ local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
         thumb:SetVertexColor(unpack(t.trim))
     end
     AddTip(s, label)
-    return y - 50
+    return wide and y - 34 or y - 50
+end
+
+local function FlatButton(parent, label, w)
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("CENTER")
+    b:SetFontString(fs)
+    b:SetText(label)
+    b:SetSize(w or math.ceil(fs:GetStringWidth()) + 28, 24)
+    b:SetPushedTextOffset(1, -1)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetPoint("TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", -1, 1)
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    painters[#painters + 1] = function(t)
+        b:SetBackdropColor(0, 0, 0, 0.35)
+        b:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.6)
+    end
+    return b
 end
 
 local function Button(parent, label, x, y, w, onClick, tip)
+    if wide then
+        local b = FlatButton(parent, label)
+        b:SetPoint("TOPLEFT", x, y)
+        b:SetScript("OnClick", onClick)
+        AddTip(b, label, tip)
+        return b
+    end
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(w, 22)
     b:SetPoint("TOPLEFT", x, y)
@@ -145,9 +194,14 @@ local function Dropdown(parent, label, x, y, options, get, set)
         return tostring(v)
     end
     local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    if wide then fs:SetPoint("TOPLEFT", x, y - 6) end
     if ok and dd and dd.SetupMenu then
         dd:SetPoint("TOPLEFT", x - 2, y - 18)
         dd:SetWidth(COL_W - 12)
+        if wide then
+            dd:SetPoint("TOPLEFT", x + LABEL_W - 2, y)
+            dd:SetWidth(COL_W - LABEL_W - 12)
+        end
         dd:SetupMenu(function(_, root)
             for _, o in ipairs(options) do
                 if o.header then
@@ -167,6 +221,10 @@ local function Dropdown(parent, label, x, y, options, get, set)
         local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         b:SetPoint("TOPLEFT", x, y - 18)
         b:SetSize(COL_W - 14, 24)
+        if wide then
+            b:SetPoint("TOPLEFT", x + LABEL_W, y)
+            b:SetSize(COL_W - LABEL_W - 14, 24)
+        end
         b:SetScript("OnClick", function()
             local cur = get()
             local choices = {}
@@ -179,7 +237,7 @@ local function Dropdown(parent, label, x, y, options, get, set)
         refreshers[#refreshers + 1] = function() b:SetText(TextFor(get()) .. "  >") end
         AddTip(b, label)
     end
-    return y - 54
+    return wide and y - 36 or y - 54
 end
 
 ----------------------------------------------------------------------
@@ -252,13 +310,14 @@ function Sections.Characters(p, x, y)
     y = Dropdown(p, L["Mail to Alt sends to"], x, y, mailOptions, function() return dbagDB.mailTo or "" end,
         function(v) dbagDB.mailTo = v; ns.Refresh() end)
     local mailLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    mailLabel:SetPoint("TOPLEFT", x, y + 6)
+    mailLabel:SetPoint("TOPLEFT", x, wide and y - 4 or y + 6)
     mailLabel:SetText(L["or type a name"])
     local mailBox = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
     mailBox:SetSize(130, 20)
     mailBox:SetAutoFocus(false)
     mailBox:SetMaxLetters(48)
     mailBox:SetPoint("LEFT", mailLabel, "RIGHT", 12, 0)
+    if wide then mailBox:ClearAllPoints(); mailBox:SetPoint("TOPLEFT", x + LABEL_W + 6, y) end
     local function SaveMail(self)
         local v = (self:GetText() or ""):match("^%s*(.-)%s*$")
         self:ClearFocus()
@@ -334,9 +393,10 @@ function Sections.Shortcuts(p, x, y)
     keys:SetWidth(COL_W - 14)
     keys:SetJustifyH("LEFT")
     keys:SetSpacing(3)
-    keys:SetText(L["Click the same way again to undo. Shown in item tooltips, and paused while the Auction House is open. Shift+click is left for linking items; Ctrl+click also opens the dressing room on gear (dBag closes it)."])
+    keys:SetText(L["Click the same way again to undo."] .. "\n" .. L["Paused while the Auction House is open."]
+        .. "\n" .. L["Shift+click stays free for linking and splitting stacks."])
     painters[#painters + 1] = function(t) keys:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
-    return y - 70
+    return y - math.ceil(keys:GetStringHeight()) - 12
 end
 
 function Sections.Vendor(p, x, y)
@@ -367,9 +427,20 @@ local function RefreshAll()
     for _, pt in ipairs(painters) do pt(ns.Theme()) end
 end
 
+-- The window's pages, in the order listed down the left
+local WINDOW_PAGES = {
+    { name = L["Look"], sections = { "Look" } },
+    { name = L["Window"], sections = { "Window" } },
+    { name = L["Item icons"], sections = { "Icons" } },
+    { name = L["Sorting"], sections = { "Sorting", "Shortcuts" } },
+    { name = L["Mail and bank"], sections = { "Characters" } },
+    { name = L["Selling"], sections = { "Vendor" } },
+    { name = L["Help"], sections = { "Troubleshooting" } },
+}
+
 local function Build()
     panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent, "BackdropTemplate")
-    panel:SetSize(PAD * 2 + COL_W * 3 + COL_GAP * 2, 700)
+    panel:SetSize(WIN_W, WIN_H)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
     panel:SetClampedToScreen(true)
@@ -397,24 +468,92 @@ local function Build()
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -6, -6)
     close:SetScript("OnClick", function() panel:Hide() end) -- the template's default only closes Blizzard-managed windows
+
+    -- the page list down the left
+    local nav = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+    nav:SetPoint("TOPLEFT", PAD, -70)
+    nav:SetPoint("BOTTOMLEFT", PAD, PAD)
+    nav:SetWidth(NAV_W)
+    nav:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    local version = nav:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    version:SetPoint("BOTTOMLEFT", 10, 8)
+    version:SetText("v" .. (ns.VERSION or ""))
+
+    local CONTENT_X = PAD + NAV_W + 22
+    local pages, navButtons, current = {}, {}, nil
+    local function ShowPage(i)
+        current = i
+        dbagDB.settingsPage = i
+        if not pages[i] then -- built the first time it's opened
+            local def = WINDOW_PAGES[i]
+            local f = CreateFrame("Frame", nil, panel)
+            f:SetPoint("TOPLEFT", CONTENT_X, -70)
+            f:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+            local head = f:CreateFontString(nil, "OVERLAY")
+            head:SetFont(ns.HEADING_FONT, 18, "")
+            head:SetPoint("TOPLEFT", 0, 0)
+            head:SetText(def.name)
+            local line = f:CreateTexture(nil, "ARTWORK")
+            line:SetHeight(1)
+            line:SetPoint("TOPLEFT", 0, -26)
+            line:SetPoint("TOPRIGHT", 0, -26)
+            painters[#painters + 1] = function(t)
+                head:SetTextColor(unpack(t.trim))
+                line:SetColorTexture(t.trim[1], t.trim[2], t.trim[3], 0.35)
+            end
+            wide, COL_W = true, WIN_W - CONTENT_X - PAD
+            skipHeading = #def.sections == 1
+            local y = -40
+            for _, section in ipairs(def.sections) do y = Sections[section](f, 0, y) - 10 end
+            wide, skipHeading, COL_W = false, false, 290
+            pages[i] = f
+        end
+        for k, f in pairs(pages) do f:SetShown(k == i) end
+        for _, b in ipairs(navButtons) do b:Paint() end
+        RefreshAll()
+    end
+    for i, def in ipairs(WINDOW_PAGES) do
+        local b = CreateFrame("Button", nil, nav)
+        b:SetSize(NAV_W - 2, 26)
+        b:SetPoint("TOPLEFT", 1, -6 - (i - 1) * 28)
+        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fs:SetPoint("LEFT", 14, 0)
+        fs:SetText(def.name)
+        local sel = b:CreateTexture(nil, "BACKGROUND")
+        sel:SetAllPoints()
+        local bar = b:CreateTexture(nil, "ARTWORK")
+        bar:SetPoint("TOPLEFT")
+        bar:SetPoint("BOTTOMLEFT")
+        bar:SetWidth(3)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+        function b:Paint()
+            local t, on = ns.Theme(), current == i
+            sel:SetColorTexture(t.accent[1], t.accent[2], t.accent[3], on and 0.18 or 0)
+            bar:SetColorTexture(t.accent[1], t.accent[2], t.accent[3], 1)
+            bar:SetShown(on)
+            if on then fs:SetTextColor(1, 1, 1) else fs:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
+        end
+        b:SetScript("OnClick", function() ShowPage(i) end)
+        navButtons[i] = b
+    end
+
     painters[#painters + 1] = function(t)
         panel:SetBackdropColor(t.panel[1], t.panel[2], t.panel[3], 0.98)
         panel:SetBackdropBorderColor(unpack(t.trim))
         title:SetTextColor(unpack(t.text))
         sub:SetTextColor(unpack(t.accent))
+        nav:SetBackdropColor(0, 0, 0, 0.25)
+        nav:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
+        version:SetTextColor(t.muted[1], t.muted[2], t.muted[3])
+        for _, b in ipairs(navButtons) do b:Paint() end
     end
 
-    local X1, X2, X3 = PAD, PAD + COL_W + COL_GAP, PAD + (COL_W + COL_GAP) * 2
-    local y = Sections.Look(panel, X1, -70)
-    Sections.Characters(panel, X1, y - 10)
-    y = Sections.Window(panel, X2, -70)
-    Sections.Icons(panel, X2, y)
-    y = Sections.Sorting(panel, X3, -70)
-    y = Sections.Shortcuts(panel, X3, y)
-    y = Sections.Vendor(panel, X3, y)
-    Sections.Troubleshooting(panel, X3, y - 6)
-
-    panel:SetScript("OnShow", RefreshAll)
+    panel:SetScript("OnShow", function()
+        local i = dbagDB.settingsPage
+        ShowPage((type(i) == "number" and WINDOW_PAGES[i]) and i or 1)
+    end)
     panel:Hide()
 end
 
@@ -461,6 +600,7 @@ local function BuildPage(page)
                     ns.ToggleSettings()
                 end)
             end
+            wide, skipHeading, COL_W = false, false, 290
             for col, list in ipairs({ page.left or {}, page.right or {} }) do
                 local x, y = 16 + (col - 1) * (COL_W + COL_GAP), -56
                 for _, section in ipairs(list) do y = Sections[section](self, x, y) - 8 end
