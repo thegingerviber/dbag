@@ -32,6 +32,7 @@ end
 
 -- Plain-words tooltips for controls built without one, looked up by label
 local TIPS = {
+    [L["Mail to Alt sends to"]] = L["Ask each time: at a mailbox, the Mail to Alt heading shows a button for each of your alts on this realm. Or pick one alt to always send to."],
     [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race."],
     [L["Opens in"]] = L["Which view the bags open in. You can switch any time with the tabs at the top."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
@@ -234,24 +235,43 @@ function Sections.Characters(p, x, y)
         y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
             function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
     end
-    local mailLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    mailLabel:SetPoint("TOPLEFT", x, y)
-    mailLabel:SetText(L["Mail to Alt sends to"])
+    -- Mail to Alt: ask each time (a button per alt at the mailbox), or always one alt
+    local mailOptions = {}
+    local function FillMailOptions()
+        wipe(mailOptions)
+        mailOptions[1] = { value = "", text = L["Ask each time"] }
+        local seen = {}
+        for _, name in ipairs(ns.MailAlts and ns.MailAlts() or {}) do
+            mailOptions[#mailOptions + 1] = { value = name, text = name }; seen[name] = true
+        end
+        local typed = dbagDB.mailTo or ""
+        if typed ~= "" and not seen[typed] then mailOptions[#mailOptions + 1] = { value = typed, text = typed } end
+    end
+    FillMailOptions()
+    refreshers[#refreshers + 1] = FillMailOptions -- runs before the dropdown's own refresher
+    y = Dropdown(p, L["Mail to Alt sends to"], x, y, mailOptions, function() return dbagDB.mailTo or "" end,
+        function(v) dbagDB.mailTo = v; ns.Refresh() end)
+    local mailLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mailLabel:SetPoint("TOPLEFT", x, y + 6)
+    mailLabel:SetText(L["or type a name"])
     local mailBox = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
     mailBox:SetSize(130, 20)
     mailBox:SetAutoFocus(false)
     mailBox:SetMaxLetters(48)
     mailBox:SetPoint("LEFT", mailLabel, "RIGHT", 12, 0)
     local function SaveMail(self)
-        dbagDB.mailTo = (self:GetText() or ""):match("^%s*(.-)%s*$")
+        local v = (self:GetText() or ""):match("^%s*(.-)%s*$")
         self:ClearFocus()
+        if v == "" then return end
+        dbagDB.mailTo = v
+        self:SetText("")
+        for _, r in ipairs(refreshers) do r() end
         ns.Refresh()
     end
     mailBox:SetScript("OnEnterPressed", SaveMail)
     mailBox:SetScript("OnEditFocusLost", SaveMail)
-    mailBox:SetScript("OnEscapePressed", function(self) self:SetText(dbagDB.mailTo or ""); self:ClearFocus() end)
-    refreshers[#refreshers + 1] = function() mailBox:SetText(dbagDB.mailTo or "") end
-    AddTip(mailBox, L["Mail to Alt sends to"], L["The character your Mail to Alt items go to when you press Send at a mailbox."])
+    mailBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    AddTip(mailBox, L["or type a name"], L["For an alt dBag hasn't seen yet: log in on them once with dBag and they'll be in the list."])
     return y - 30
 end
 

@@ -88,3 +88,25 @@ describe("bag space", function()
         assert.is_false(Logic.SpaceLow(0, 0))
     end)
 end)
+
+describe("mail alts", function()
+    local Logic = require("tests.helper").Logic()
+    local chars = {
+        { key = "Me-Realm", rec = { name = "Me", faction = "Horde" } },
+        { key = "Bob-Realm", rec = { name = "Bob", faction = "Horde" } },
+        { key = "Ann-Realm", rec = { name = "Ann", faction = "Horde" } },
+        { key = "Ally-Realm", rec = { name = "Ally", faction = "Alliance" } },
+        { key = "Old-Realm", rec = { name = "Old" } },
+    }
+    it("leaves out you and the other faction, keeps alts not seen since faction was saved", function()
+        assert.same({ "Ann", "Bob", "Old" }, Logic.MailAlts(chars, "Me-Realm", "Horde"))
+    end)
+    it("puts the most recently mailed first", function()
+        assert.same({ "Old", "Bob", "Ann" }, Logic.MailAlts(chars, "Me-Realm", "Horde", { Old = 20, Bob = 10 }))
+    end)
+    it("fits buttons, keeping room for the more button when they don't all fit", function()
+        assert.same({ 3, false }, { Logic.FitButtons({ 50, 50, 50 }, 200, 4, 22) })
+        assert.same({ 3, true }, { Logic.FitButtons({ 50, 50, 50, 50 }, 200, 4, 22) })
+        assert.same({ 0, true }, { Logic.FitButtons({ 80 }, 40, 4, 22) })
+    end)
+end)

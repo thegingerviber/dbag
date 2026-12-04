@@ -470,6 +470,45 @@ function Logic.ArtLayout(set, w, h, k)
     return out
 end
 
+-- Characters you can mail from this one: same realm (the list passed in
+-- already is), not yourself, and not the other faction once we know it.
+-- Most recently mailed first, then by name. chars: { { key, rec } }
+function Logic.MailAlts(chars, myKey, myFaction, recent)
+    recent = recent or {}
+    local out = {}
+    for _, c in ipairs(chars) do
+        local r = c.rec or {}
+        if c.key ~= myKey and (not r.faction or not myFaction or r.faction == myFaction) then
+            out[#out + 1] = r.name or c.key:match("^[^-]+")
+        end
+    end
+    table.sort(out, function(x, y)
+        local rx, ry = recent[x] or 0, recent[y] or 0
+        if rx ~= ry then return rx > ry end
+        return x < y
+    end)
+    return out
+end
+
+-- How many name buttons fit in `room` pixels, keeping `more` pixels for a
+-- "more" button when they don't all fit. widths: each button's width.
+function Logic.FitButtons(widths, room, gap, more)
+    local used = 0
+    for i, w in ipairs(widths) do
+        used = used + w + (i > 1 and gap or 0)
+        if used > room then
+            -- not all fit: count again with the "more" button's room kept back
+            local n, u = 0, more + gap
+            for _, w2 in ipairs(widths) do
+                if u + w2 + gap > room then break end
+                n, u = n + 1, u + w2 + gap
+            end
+            return n, true
+        end
+    end
+    return #widths, false
+end
+
 -- Free space, split the way a player thinks about it: ordinary bag space
 -- for loot, and each special bag (quiver, ammo pouch, reagent bag...) on its
 -- own. bags: list of { id, size, used, general = true/false, name, icon }

@@ -629,7 +629,7 @@ local function CreateSection(id, opts)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         send:SetText(L["Send"])
         send:SetScript("OnClick", function() if ns.SendMailBatch then ns.SendMailBatch() end end)
-        TooltipOn(send, L["Send to your alt"], L["At a mailbox: sends up to 12 items from this section to the alt set in dBag's settings. Postage applies."])
+        TooltipOn(send, L["Send to your alt"], L["At a mailbox: sends up to 12 items from this section to the alt chosen in dBag's settings. Postage applies."])
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", send, "LEFT", -8, 0)
         f.send = send
@@ -978,9 +978,7 @@ local function DrawCategorySection(def, y)
             end
             sec.extra:SetText(table.concat(parts, " · "))
         elseif def.id == "mail" then
-            local to = dbagDB.mailTo ~= "" and dbagDB.mailTo or nil
-            sec.extra:SetText(to and L["to %s"]:format(to) or L["choose an alt in settings"])
-            sec.send:SetEnabled(not snap and to ~= nil and ns.MailOpen and ns.MailOpen() and #mailList > 0)
+            ns.PaintMailHeader(sec, #mailList, snap ~= nil, cols * rowH - SPACING)
         elseif def.id == "vendor" then
             sec.extra:SetText(#items > 0 and (L["Sells for "] .. Money(vendorValue)) or "")
             sec.sell:SetEnabled(not snap and MerchantFrame and MerchantFrame:IsShown() and #vendorList > 0)

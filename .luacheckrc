@@ -22,7 +22,7 @@ globals = {
 
 -- The parts of the WoW API dbag uses
 read_globals = {
-    "CLOSE", "GameFontHighlight", "GameFontNormal", "GameFontDisableSmall",
+    "CLOSE", "UnitFactionGroup", "MenuUtil", "GameFontHighlight", "GameFontNormal", "GameFontDisableSmall",
     -- frames, widgets and templates
     "CreateFrame", "UIParent", "GameTooltip", "GameTooltip_Hide", "ItemRefTooltip", "Minimap",
     "BankFrame", "MerchantFrame", "MailFrameTab2", "ContainerFrameCombinedBags", "SettingsPanel",

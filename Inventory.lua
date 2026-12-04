@@ -256,6 +256,7 @@ f:SetScript("OnEvent", function(_, event, arg)
         myKey = name .. "-" .. realm
         rec = dbagInventory[myKey] or {}
         rec.name, rec.class = name, select(2, UnitClass("player"))
+        rec.faction = UnitFactionGroup("player")
         rec.bags, rec.bank, rec.equipped = rec.bags or {}, rec.bank or {}, rec.equipped or {}
         dbagInventory[myKey] = rec
         for _, e in ipairs({ "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_MONEY", "PLAYER_EQUIPMENT_CHANGED",

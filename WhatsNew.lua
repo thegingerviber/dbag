@@ -18,6 +18,7 @@ ns.CHANGELOG = {
             "You can always catch up with /dbag changes.",
             "One Bag now only shows empty slots that can take loot. Quiver and reagent bag space lives in the footer.",
             "The footer shows free bag space at a glance. Hover it for every bag.",
+            "Mail to Alt: at a mailbox, just click the alt's name. Or set one alt to always send to.",
         },
     },
     {
