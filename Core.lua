@@ -42,6 +42,7 @@ local defaults = {
     point = nil, locked = false,
     showIlvl = true, showUpgrade = true, showBoe = true,
     hideEmpty = true, openAtVendor = true, autoSell = false,
+    showNotes = true, -- the What's New window after each update
     showEmptySlots = true, -- item shortcuts live in `keys` (Logic.SHORTCUT_DEFAULTS)
     closeOnPlace = true,   -- close the bags after using a camp item, so placing it isn't blocked
     newGlow = false,                          -- Blizzard's "new item" glow
@@ -86,6 +87,7 @@ local ahOpen = false
 -- Settings
 ----------------------------------------------------------------------
 local function InitDB()
+    ns.firstRun = dbagDB == nil -- a brand-new install: greet rather than list changes
     dbagDB = dbagDB or {}
     local from = Logic.MigrateSettings(dbagDB, defaults, ns.SCHEMA, function(id) return ns.THEME_BY_ID[id] ~= nil end)
     if from ~= ns.SCHEMA then Log("INFO", "settings upgraded from schema %d to %d", from, ns.SCHEMA) end
@@ -1921,6 +1923,7 @@ local function Help()
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
+    print("  /dbag changes — " .. L["what's new in this version"])
     print("  /dbag report — " .. L["copyable troubleshooting report"] .. " · /dbag debug · /dbag perf")
 end
 
@@ -1963,6 +1966,8 @@ SlashCmdList.DBAG = function(msg)
         RequestRefresh()
     elseif cmd == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
+    elseif cmd == "changes" or cmd == "new" then
+        ns.ShowWhatsNew(true)
     elseif cmd == "debug" or cmd == "report" or cmd == "perf" then
         ns.Diagnostics(cmd)
     else

@@ -94,12 +94,21 @@ local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
     return y - 50
 end
 
-local function Button(parent, label, x, y, w, onClick)
+local function Button(parent, label, x, y, w, onClick, tip)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetSize(w, 22)
     b:SetPoint("TOPLEFT", x, y)
     b:SetText(label)
     b:SetScript("OnClick", onClick)
+    if tip then
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(label, 1, 1, 1)
+            GameTooltip:AddLine(tip, nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+    end
     return b
 end
 
@@ -300,7 +309,12 @@ function Sections.Troubleshooting(p, x, y)
     y = Heading(p, L["Troubleshooting"], x, y)
     y = Check(p, L["Debug messages in chat"], x, y, DB("debug"), function(v) dbagDB.debug = v end,
         L["Prints errors and what dBag is doing. Leave off for normal play."])
-    Button(p, L["Troubleshooting report"], x, y - 2, 190, function() ns.Diagnostics("report") end)
+    y = Check(p, L["Show what's new after updates"], x, y, DB("showNotes"), function(v) dbagDB.showNotes = v end,
+        L["After each update, a short note pops up once to say what's changed."])
+    Button(p, L["Troubleshooting report"], x, y - 2, 160, function() ns.Diagnostics("report") end,
+        L["A copyable report of your settings and recent errors, for bug reports."])
+    Button(p, L["What's new"], x + 166, y - 2, 110, function() ns.ShowWhatsNew(true) end,
+        L["See what changed in recent updates."])
     return y - 36
 end
 
