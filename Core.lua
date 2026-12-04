@@ -880,21 +880,15 @@ local function ComputeSpace()
     scan.space = Logic.SpaceSummary(spaceBags)
 end
 
--- Footer tooltip: how full each bag is
+-- Footer tooltip: how full each special bag is (loot space is the footer number)
 function ns.SpaceTooltip(owner)
     local sp = scan.space
-    if not sp then return end
+    if not sp or #sp.specials == 0 then return end
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     GameTooltip:SetText(L["Bag space"], 1, 1, 1)
-    GameTooltip:AddDoubleLine(L["Room for loot"], L["%d of %d free"]:format(sp.free, sp.total), nil, nil, nil, 1, 1, 1)
     for _, b in ipairs(sp.specials) do
         GameTooltip:AddDoubleLine(("|T%s:14:14:0:0|t %s"):format(b.icon or 134400, b.name or ""),
             L["%d of %d free"]:format(b.free, b.total), nil, nil, nil, 1, 1, 1)
-    end
-    if Logic.SpaceLow(sp.free, sp.total) then
-        GameTooltip:AddLine(L["Nearly full: special bags can't hold loot."], 1, 0.3, 0.3, true)
-    elseif #sp.specials > 0 then
-        GameTooltip:AddLine(L["Special bags only hold their own kind of item, so they aren't counted as room for loot."], nil, nil, nil, true)
     end
     GameTooltip:Show()
 end
