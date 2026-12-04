@@ -21,7 +21,7 @@ local painters = {}    -- re-colour the window when the theme changes
 -- Small widgets, styled to match the bag window
 ----------------------------------------------------------------------
 local function Heading(parent, text, x, y)
-    if skipHeading then return y end
+    if skipHeading then skipHeading = false; return y end -- the page's own title already says it
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetFont(ns.HEADING_FONT, 16, "")
     fs:SetPoint("TOPLEFT", x, y)
@@ -113,7 +113,7 @@ local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
     s:SetSize(COL_W - 14, 14)
     s:SetPoint("TOPLEFT", x, y - 20)
     if wide then
-        s:SetSize(COL_W - LABEL_W - 70, 14)
+        s:SetSize(COL_W - LABEL_W - 110, 14) -- leaves room for the value ("below 200") at the end
         s:SetPoint("TOPLEFT", x + LABEL_W, y)
     end
     s:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
@@ -502,7 +502,7 @@ local function Build()
                 line:SetColorTexture(t.trim[1], t.trim[2], t.trim[3], 0.35)
             end
             wide, COL_W = true, WIN_W - CONTENT_X - PAD
-            skipHeading = #def.sections == 1
+            skipHeading = true -- the first section's heading: the page title stands in for it
             local y = -40
             for _, section in ipairs(def.sections) do y = Sections[section](f, 0, y) - 10 end
             wide, skipHeading, COL_W = false, false, 290
