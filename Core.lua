@@ -1078,7 +1078,7 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3 }
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3 }
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function PlaceForArt(set, w, h)
     local c = artCache[set]
@@ -1137,7 +1137,7 @@ local function FinishLayout(y)
         main.usedBar:SetStatusBarColor(c[1], c[2], c[3])
         local parts = {}
         for _, b in ipairs(sp.specials) do
-            parts[#parts + 1] = ("|T%s:12:12:0:0|t %d"):format(b.icon or 134400, b.free)
+            parts[#parts + 1] = ("|T%s:16:16:0:0|t %d"):format(b.icon or 134400, b.free)
         end
         main.specialText:SetText(table.concat(parts, "  "))
     end
