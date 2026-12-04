@@ -16,7 +16,7 @@ ns.CHANGELOG = {
             "Hello! You'll now get a quick note like this whenever dBag updates.",
             "Not your thing? Untick the box below and it'll stay quiet.",
             "You can always catch up with /dbag changes.",
-            "One Bag now keeps quiver, ammo pouch and reagent bag space separate, so empty slots mean real room for loot.",
+            "One Bag now only shows empty slots that can take loot. Quiver and reagent bag space lives in the footer.",
             "The footer shows free bag space at a glance. Hover it for every bag.",
         },
     },

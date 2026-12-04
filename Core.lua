@@ -706,7 +706,7 @@ end
 -- Redraw. Entries and lists below are reused between redraws.
 ----------------------------------------------------------------------
 local pool, poolUsed = {}, 0
-local groups, perBag, allSlots, oneList, spareList = {}, {}, {}, {}, {}
+local groups, perBag, allSlots, oneList = {}, {}, {}, {}
 for _, def in ipairs(SECTIONS) do groups[def.id] = {} end
 
 local function Entry(bag, slot, info, f, cat)
@@ -1136,29 +1136,13 @@ local function Refresh()
         -- Items first (in bag order), then every empty slot: special bags
         -- (quiver, Reagent Bag) keep their own empty slots, which would
         -- otherwise show up as gaps between your items
-        -- Your items, then the free space in your ordinary bags. Each
-        -- special bag's free slots get their own little heading below, so
-        -- they aren't mistaken for room for loot.
+        -- Your items, then only the free space in your ordinary bags: a
+        -- special bag's empty slots (quiver, ammo pouch, reagent bag) can't
+        -- take loot, so they're left out here and counted in the footer
         wipe(oneList)
         for _, e in ipairs(allSlots) do if e.info then oneList[#oneList + 1] = e end end
         for _, e in ipairs(allSlots) do if not e.info and generalBag[e.bag] then oneList[#oneList + 1] = e end end
         y = y - DrawItems(oneList, y, true) * rowH - SECTION_GAP + SPACING
-        for _, bag in ipairs(bagList) do
-            if not generalBag[bag] then
-                wipe(spareList)
-                for _, e in ipairs(perBag[bag] or {}) do if not e.info then spareList[#spareList + 1] = e end end
-                local n = #spareList
-                if n > 0 then
-                    local sec = GetBagSection(bag)
-                    local name, icon = BagNameAndIcon(bag)
-                    sec:Paint(t.accent, icon, name)
-                    sec.count:SetText(L["%d free"]:format(n))
-                    sec.extra:SetText("")
-                    local rows = DrawItems(spareList, y - SECTION_H - HEAD_GAP, true)
-                    y = ShowSection(sec, y, rows)
-                end
-            end
-        end
 
     elseif view == "bags" then
         for _, bag in ipairs(bagList) do
