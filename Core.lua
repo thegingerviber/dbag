@@ -558,6 +558,9 @@ end
 local function AssignCursorItem(sectionId)
     local itemID = CursorItemID()
     if not itemID then return false end
+    -- a stack you just split: put it down in a free slot rather than moving
+    -- the item to this category (which would drop it back on its stack)
+    if ns.PlaceSplit and ns.PlaceSplit(itemID) then return true end
     dbagDB.assign[itemID] = sectionId
     ClearCursor()
     print(TAG .. L["%s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
@@ -878,6 +881,37 @@ local function ComputeSpace()
         spaceBags[#spaceBags + 1] = { id = bag, size = #list, used = used, general = isGeneral, name = name, icon = icon }
     end
     scan.space = Logic.SpaceSummary(spaceBags)
+end
+
+-- Splitting a stack leaves the split part on the cursor. The Categories view
+-- has no real empty slots to drop it in, so dropping it anywhere on a section
+-- puts it in the first free slot of an ordinary bag.
+local splitItem
+if C_Container.SplitContainerItem then
+    hooksecurefunc(C_Container, "SplitContainerItem", function(bag, slot)
+        splitItem = C_Container.GetContainerItemID(bag, slot)
+    end)
+end
+local cursorWatch = CreateFrame("Frame")
+pcall(cursorWatch.RegisterEvent, cursorWatch, "CURSOR_CHANGED")
+cursorWatch:SetScript("OnEvent", function() if not CursorHasItem() then splitItem = nil end end)
+
+function ns.PlaceSplit(itemID)
+    if not splitItem or splitItem ~= itemID or snap then return false end
+    splitItem = nil
+    for _, bag in ipairs(bagList) do
+        if generalBag[bag] then
+            for slot = 1, SlotCount(bag) do
+                if not C_Container.GetContainerItemInfo(bag, slot) then
+                    C_Container.PickupContainerItem(bag, slot)
+                    return true
+                end
+            end
+        end
+    end
+    print(TAG .. L["no free bag space for that split, so it went back on its stack."])
+    ClearCursor()
+    return true
 end
 
 -- Footer tooltip: how full each special bag is (loot space is the footer number)
