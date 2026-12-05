@@ -67,8 +67,8 @@ end
 -- An item you've put in a section yourself stays there, as long as that
 -- section still exists; otherwise the automatic rules decide
 -- Sections that take one stack at a time rather than every stack of an item
--- (you mail or sell one stack of arrows and keep the rest)
-Logic.PER_STACK = { mail = true, vendor = true }
+-- (you auction, mail or sell one stack and keep the rest)
+Logic.PER_STACK = { ah = true, mail = true, vendor = true }
 
 function Logic.Categorize(info, f, ctx, assign, sectionExists)
     local cat = assign and assign[info.itemID]

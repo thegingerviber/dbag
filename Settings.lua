@@ -56,7 +56,7 @@ local TIPS = {
     [L["Show empty slots after each section"]] = L["Fills each category's row with empty slots, so the sections line up."],
     [L["Reset manual sorting"]] = L["Sends every item you've moved by hand back to its usual category."],
     [L["Open bags at vendors and the Auction House"]] = L["Opens the bag window when you talk to a vendor, the Auction House or a mailbox."],
-    [L["Move to Auction House"]] = L["The click that moves an item into the Auction House category, or back out."],
+    [L["Move to Auction House"]] = L["The click that moves a stack into the Auction House category, or back out. Just that stack: the rest of the item stays put."],
     [L["Move to Vendor"]] = L["The click that moves a stack into the Vendor category, or back out. Just that stack: the rest of the item stays put."],
     [L["Move to Mail to Alt"]] = L["The click that moves a stack into Mail to Alt, or back out. Just that stack: the rest of the item stays put."],
 }
