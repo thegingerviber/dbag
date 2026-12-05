@@ -1019,7 +1019,11 @@ local function DrawCategorySection(def, y)
     local vendorValue = scan.vendorValue
     local items = groups[def.id]
     local filtered = filter and filter ~= def.id
-    if not (filtered or (#items == 0 and not dragging and dbagDB.hideEmpty and filter ~= def.id)) then
+    -- Picking up an item used to bring back every hidden empty section,
+    -- which pushed everything (and the window) around. With the sidebar
+    -- showing, its category names are the drop targets instead.
+    local reveal = dragging and not dbagDB.sidebar
+    if not (filtered or (#items == 0 and not reveal and dbagDB.hideEmpty and filter ~= def.id)) then
         local sec = GetCatSection(def.id)
         sec:Paint(ns.CAT_COLOR[def.id], def.icon, def.title)
         sec.count:SetText("(" .. #items .. ")")
@@ -1629,7 +1633,9 @@ local function CreateMainFrame()
             local col = id and ns.CAT_COLOR[id] or ALL_COLOR
             local on = filter == id
             self.dot:SetVertexColor(col[1], col[2], col[3], 1)
-            self.bg:SetColorTexture(col[1], col[2], col[3], on and 0.30 or 0)
+            -- while you hold an item, every category glows faintly as somewhere to drop it
+            local held = scan.dragging and not snap
+            self.bg:SetColorTexture(col[1], col[2], col[3], on and 0.30 or held and 0.12 or 0)
             self.bar:SetColorTexture(col[1], col[2], col[3], on and 1 or 0)
             if on then self.label:SetTextColor(col[1], col[2], col[3])
             else self.label:SetTextColor(th.text[1], th.text[2], th.text[3]) end

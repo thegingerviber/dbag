@@ -363,7 +363,7 @@ end
 function Sections.Sorting(p, x, y)
     y = Heading(p, L["Sorting"], x, y)
     y = Check(p, L["Hide empty sections"], x, y, DB("hideEmpty"), Set("hideEmpty"),
-        L["Empty sections still appear while you're dragging an item, so you can drop it in."])
+        L["To move an item into a hidden section, drop it on the section's name in the sidebar. With the sidebar off, empty sections appear while you hold an item."])
     Button(p, L["Reset manual sorting"], x, y - 2, 170, function() StaticPopup_Show("DBAG_CLEAR_ASSIGN") end)
     return y - 40
 end
