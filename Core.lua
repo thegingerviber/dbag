@@ -144,6 +144,15 @@ local function SetOutlineColor(o, r, g, b, a)
     for _, tex in pairs(o) do tex:SetVertexColor(r, g, b, a or 1) end
 end
 
+-- A quiet hover highlight for text buttons: a faint flat wash. Blizzard's
+-- MouseHilight glow smears blue over text, which made labels look blurry.
+function ns.FlatHighlight(btn)
+    local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.08)
+    return hl
+end
+
 local function TooltipOn(frame, title, body)
     frame:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1517,7 +1526,7 @@ local function CreateMainFrame()
         tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         tab.text:SetPoint("CENTER")
         tab.text:SetText(v.label)
-        tab:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        ns.FlatHighlight(tab)
         tab:RegisterForClicks("LeftButtonUp")
         tab:SetScript("OnClick", function() SetView(v.id) end)
         function tab:Paint()
@@ -1612,7 +1621,7 @@ local function CreateMainFrame()
         row.label:SetText(def.title)
         row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.count:SetPoint("RIGHT", -6, 0)
-        row:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+        ns.FlatHighlight(row)
         local id = def.id ~= "all" and def.id or nil
         -- drop an item on a category to move it there (any view); dropping
         -- on "All items" puts it back to automatic sorting. A plain click filters.

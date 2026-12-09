@@ -137,7 +137,7 @@ local function Pill(parent, text, onClick)
     b.text:SetPoint("CENTER")
     b.text:SetText(text)
     b:SetWidth(math.max(44, b.text:GetStringWidth() + 20))
-    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    ns.FlatHighlight(b)
     b:SetScript("OnClick", onClick)
     return b
 end
@@ -149,6 +149,20 @@ local function BuildSwitch()
     seg:SetPoint("LEFT", main.tabBox, "RIGHT", 18, 0)
     seg.bags = Pill(seg, L["Bags"], function() local key = Current(); ns.ShowView(key, "bags") end)
     seg.bank = Pill(seg, L["Bank"], function() local key = Current(); ns.ShowView(key, "bank") end)
+    seg.bank:SetScript("OnEnter", function(self)
+        local rec = ns.CharacterRecord(Current()) or {}
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Bank"], 1, 1, 1)
+        if ns.IsBankOpen() and Current() == ns.MyKey() then
+            GameTooltip:AddLine(L["Your bank, live: move items in and out."], nil, nil, nil, true)
+        elseif rec.snapBankAt then
+            GameTooltip:AddLine(L["The bank as it was %s (view only). Talk to a banker to use it."]:format(Logic.Ago(time() - rec.snapBankAt)), nil, nil, nil, true)
+        else
+            GameTooltip:AddLine(L["Not seen yet: visit a banker on this character once and the bank will show here any time."], nil, nil, nil, true)
+        end
+        GameTooltip:Show()
+    end)
+    seg.bank:SetScript("OnLeave", GameTooltip_Hide)
     seg.bags:SetPoint("LEFT", 2, 0)
     seg.bank:SetPoint("LEFT", seg.bags, "RIGHT", 2, 0)
     seg:SetSize(seg.bags:GetWidth() + seg.bank:GetWidth() + 6, 24)
@@ -168,7 +182,7 @@ local function BuildSwitch()
     picker.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up") -- the game's small down arrow
     picker.arrow:SetSize(12, 12)
     picker.arrow:SetPoint("RIGHT", -6, -2)
-    picker:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    ns.FlatHighlight(picker)
     picker:SetScript("OnClick", function()
         if menu:IsShown() then menu:Hide() else ns.OpenCharacterMenu() end
     end)
@@ -225,7 +239,7 @@ local function MenuRow(i)
     r.info:SetPoint("RIGHT", r.forget, "LEFT", -6, 0)
     r.info:SetJustifyH("LEFT")
     r.info:SetWordWrap(false)
-    r:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    ns.FlatHighlight(r)
     r:SetScript("OnClick", function() ns.ShowView(r.key, "bags") end)
     menuRows[i] = r
     return r
@@ -332,6 +346,12 @@ local function BuildBanner()
     banner.back:SetScript("OnClick", function() ns.ShowView(ns.MyKey(), ns.IsBankOpen() and "bank" or "bags") end)
     banner.back:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1) end)
     banner.back:SetScript("OnLeave", function(self) self.text:SetTextColor(1, 0.82, 0) end)
+    -- shown in the middle of the window when there's nothing saved to show
+    banner.empty = banner:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    banner.empty:SetPoint("TOP", banner, "BOTTOM", 0, -40)
+    banner.empty:SetWidth(360)
+    banner.empty:SetSpacing(4)
+    banner.empty:Hide()
     banner:Hide()
     main.banner = banner -- Core places it above the sections
 end
@@ -498,7 +518,7 @@ local function SideRow(i)
     r.dot:SetPoint("LEFT", 11, 0)
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.name:SetPoint("LEFT", r.dot, "RIGHT", 8, 0)
-    r:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    ns.FlatHighlight(r)
     r:SetScript("OnClick", function() ns.ShowView(r.key, "bags") end)
     r:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -569,7 +589,14 @@ function ns.PaintViews()
         local what = s.src == "bank" and L["bank"] or L["bags"]
         local when = s.at and L["saved %s"]:format(Logic.Ago(time() - s.at)) or L["nothing saved yet"]
         local text = L["%s's %s · %s · view only"]:format(who, what, when)
-        if s.src == "bank" and s.key == ns.MyKey() then
+        banner.empty:SetShown(not s.at)
+        if not s.at then
+            -- never seen: say exactly how to fill it in
+            banner.empty:SetText(s.src == "bank"
+                and L["dBag hasn't seen %s's bank yet.\nVisit a banker on %s once and it'll show here from then on."]:format(who, who)
+                or L["dBag hasn't seen %s's bags yet.\nLog in on %s once and they'll show here from then on."]:format(who, who))
+            banner.empty:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+        elseif s.src == "bank" and s.key == ns.MyKey() then
             -- your own bank: say how to get the live one (moving items, bank bags, buying slots)
             text = text .. " · " .. L["talk to a banker to use it"]
         end
