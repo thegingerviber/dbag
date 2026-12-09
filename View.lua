@@ -251,6 +251,12 @@ local function BuildMenu()
     menu:SetWidth(440)
     menu:SetPoint("TOPLEFT", picker, "BOTTOMLEFT", 0, -4)
     menu:SetClampedToScreen(true) -- never cut off, even if the window is half off screen
+    -- a click anywhere outside the list (or its button) closes it
+    menu:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
+    menu:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
+    menu:SetScript("OnEvent", function(self)
+        if not self:IsMouseOver() and not picker:IsMouseOver() then self:Hide() end
+    end)
     menu:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     menu:EnableMouse(true)
     menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
