@@ -236,6 +236,7 @@ local function BuildMenu()
     menu:SetFrameLevel(main:GetFrameLevel() + 40)
     menu:SetWidth(440)
     menu:SetPoint("TOPLEFT", picker, "BOTTOMLEFT", 0, -4)
+    menu:SetClampedToScreen(true) -- never cut off, even if the window is half off screen
     menu:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     menu:EnableMouse(true)
     menu.title = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -298,6 +299,16 @@ function ns.OpenCharacterMenu()
     menu:SetBackdropColor(th.panel[1] * 0.7, th.panel[2] * 0.7, th.panel[3] * 0.7, 0.98)
     menu:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 1)
     menu:SetHeight(24 + #list * 38 + 16 + menu.foot:GetStringHeight())
+    -- Open where it fits: to the left if it would run off the right of the
+    -- screen, upwards if it would run off the bottom (bags in a corner)
+    local scale = menu:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local screenW = UIParent:GetWidth() / scale
+    local left, bottom = picker:GetLeft() or 0, picker:GetBottom() or 0
+    local toLeft = left + menu:GetWidth() > screenW
+    local up = bottom - 4 - menu:GetHeight() < 0
+    menu:ClearAllPoints()
+    menu:SetPoint((up and "BOTTOM" or "TOP") .. (toLeft and "RIGHT" or "LEFT"), picker,
+        (up and "TOP" or "BOTTOM") .. (toLeft and "RIGHT" or "LEFT"), 0, up and 4 or -4)
     menu:Show()
 end
 
