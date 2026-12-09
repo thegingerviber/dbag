@@ -1853,6 +1853,7 @@ local function CreateMainFrame()
             end
         end
         self.search:SetText("")
+        if ns.SyncBlizzardClosed then ns.SyncBlizzardClosed() end
     end)
 
     table.insert(UISpecialFrames, "dbagFrame")
@@ -1929,7 +1930,32 @@ local function HookBagFunctions()
     H("OpenAllBags", "show");    H("CloseAllBags", "hide");   H("ToggleAllBags", "toggle")
     H("OpenBackpack", "show");   H("CloseBackpack", "hide");  H("ToggleBackpack", "toggle")
     if ToggleBag then hooksecurefunc("ToggleBag", function(id) if id ~= 0 then Wish("toggle") end end) end
+    -- The backpack and bag buttons on Blizzard's bar: a click is always a
+    -- toggle. What Blizzard calls behind the click depends on whether it
+    -- thinks its own (hidden) backpack is open, which can be out of step with
+    -- dBag, so a click could come through as "close" and never open dBag.
+    -- A click with an item on the cursor puts the item in that bag instead.
+    local function ClickToggles(btn)
+        if btn and btn.HookScript then
+            btn:HookScript("PreClick", function() if not CursorHasItem() then Wish("toggle") end end)
+        end
+    end
+    ClickToggles(MainMenuBarBackpackButton)
+    for i = 0, 3 do ClickToggles(_G["CharacterBag" .. i .. "Slot"]) end
 end
+
+-- Blizzard's bag windows live hidden under dBag but keep their own open or
+-- closed state. When dBag closes, close them too, so Blizzard's idea of
+-- "open" matches what you see. (Not in combat: they hold protected buttons.)
+local function SyncBlizzardClosed()
+    if InCombatLockdown() then return end
+    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then ContainerFrameCombinedBags:Hide() end
+    for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+        local f = _G["ContainerFrame" .. i]
+        if f and f:IsShown() then f:Hide() end
+    end
+end
+ns.SyncBlizzardClosed = SyncBlizzardClosed
 
 ----------------------------------------------------------------------
 -- Events
