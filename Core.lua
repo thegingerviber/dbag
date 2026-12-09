@@ -146,6 +146,13 @@ end
 
 -- A quiet hover highlight for text buttons: a faint flat wash. Blizzard's
 -- MouseHilight glow smears blue over text, which made labels look blurry.
+-- Text shadow: soft on light text over dark, none at all on dark text over
+-- a light fill (the selected tab), where a black shadow just looks blurred
+function ns.SoftShadow(fs, darkText)
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, darkText and 0 or 0.5)
+end
+
 function ns.FlatHighlight(btn)
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -1538,6 +1545,7 @@ local function CreateMainFrame()
                 self.bg:SetColorTexture(0, 0, 0, 0)
                 self.text:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
             end
+            ns.SoftShadow(self.text, on)
         end
         main.tabs[i] = tab
     end
