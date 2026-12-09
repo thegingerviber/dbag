@@ -569,7 +569,7 @@ function ns.PaintViews()
     for id, b in pairs({ bags = seg.bags, bank = seg.bank }) do
         local on = src == id
         b:SetBackdropColor(th.trim[1], th.trim[2], th.trim[3], on and 1 or 0)
-        if on then b.text:SetTextColor(0.07, 0.05, 0.03) else b.text:SetTextColor(th.text[1], th.text[2], th.text[3]) end
+        if on then b.text:SetTextColor(0.07, 0.05, 0.03) else b.text:SetTextColor(th.text[1], th.text[2], th.text[3], ns.UNSELECTED_ALPHA) end
         ns.SoftShadow(b.text, on)
     end
     seg:SetBackdropColor(0, 0, 0, 0.45)

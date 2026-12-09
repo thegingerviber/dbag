@@ -148,6 +148,10 @@ end
 -- MouseHilight glow smears blue over text, which made labels look blurry.
 -- Tab text has no shadow: crisper, and the tabs sit on a plain dark strip.
 -- (callers still say whether the text is dark, should a soft shadow come back.)
+-- Unselected tabs and switches: the theme's text colour, dimmed, so the
+-- selected one (solid fill, dark text) stands out. Same for every switch.
+ns.UNSELECTED_ALPHA = 0.6
+
 function ns.SoftShadow(fs)
     fs:SetShadowOffset(0, 0)
     fs:SetShadowColor(0, 0, 0, 0)
@@ -1543,7 +1547,7 @@ local function CreateMainFrame()
                 self.text:SetTextColor(0.07, 0.05, 0.03)
             else
                 self.bg:SetColorTexture(0, 0, 0, 0)
-                self.text:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+                self.text:SetTextColor(th.text[1], th.text[2], th.text[3], ns.UNSELECTED_ALPHA)
             end
             ns.SoftShadow(self.text, on)
         end
