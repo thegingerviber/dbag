@@ -13,12 +13,12 @@ ns.CHANGELOG = {
     {
         version = "1.1.0", date = "December 2026",
         notes = {
-            "Hello! You'll now get a quick note like this whenever dBag updates.",
-            "Not your thing? Untick the box below and it'll stay quiet.",
-            "You can always catch up with /dbag changes.",
-            "One Bag now only shows empty slots that can take loot. Quiver and reagent bag space lives in the footer.",
-            "The footer shows free bag space at a glance. Hover it for every bag.",
-            "Mail to Alt: at a mailbox, just click the alt's name. Or set one alt to always send to.",
+            "Hello! dBag now tells you what's new after each update. Untick the box below to turn it off.",
+            "Settings have a fresh look, with pages down the left.",
+            "Mail to Alt: click your alt's name at a mailbox, or pick one alt to always send to. New shortcut: Alt+right-click.",
+            "Auction House, Vendor and Mail to Alt now move one stack, not every stack.",
+            "One Bag only shows empty slots that can take loot. Quiver and reagent bag space is in the footer.",
+            "Fixed: splitting stacks, the bank jumping around, and the backpack button not opening your bags.",
         },
     },
     {
