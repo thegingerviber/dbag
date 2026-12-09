@@ -1898,6 +1898,7 @@ local function Toggle() main:SetShown(not main:IsShown()) end
 -- (a sleeping bag or camp item): the game can keep asking the bags to open
 -- then, which reopened the window as fast as you closed it.
 local baseline, sawToggle, lastWish
+local asked = {} -- what was asked this frame, for one debug line
 local userClosedAt = 0
 ns.NoteUserClosed = function() userClosedAt = GetTime() end
 local function Settle()
@@ -1905,6 +1906,10 @@ local function Settle()
     local toggled = sawToggle -- a toggle is a key press (B): always obeyed
     if toggled then show = not baseline else show = lastWish end
     baseline, sawToggle, lastWish = nil, false, nil
+    -- one line per click or key press: what was asked, and what dBag did
+    Log("DEBUG", "bags asked to %s: %s", table.concat(asked, " + "),
+        show == nil and "no change" or toggled and "toggle wins" or (show and "show" or "hide"))
+    wipe(asked)
     if show and not toggled and not main:IsShown() then
         local placing = SpellIsTargeting and SpellIsTargeting()
         if placing or GetTime() - userClosedAt < 2 then
@@ -1915,7 +1920,7 @@ local function Settle()
     if show ~= nil and show ~= main:IsShown() then main:SetShown(show) end
 end
 local function Wish(kind)
-    Log("DEBUG", "bags asked to %s", kind)
+    asked[#asked + 1] = kind
     if baseline == nil then
         baseline = main:IsShown()
         C_Timer.After(0, Settle)
