@@ -146,11 +146,11 @@ end
 
 -- A quiet hover highlight for text buttons: a faint flat wash. Blizzard's
 -- MouseHilight glow smears blue over text, which made labels look blurry.
--- Text shadow: soft on light text over dark, none at all on dark text over
--- a light fill (the selected tab), where a black shadow just looks blurred
+-- Tab text has no shadow: crisper, and the tabs sit on a plain dark strip.
+-- (darkText kept so a soft shadow can come back on light text if wanted.)
 function ns.SoftShadow(fs, darkText)
-    fs:SetShadowOffset(1, -1)
-    fs:SetShadowColor(0, 0, 0, darkText and 0 or 0.5)
+    fs:SetShadowOffset(0, 0)
+    fs:SetShadowColor(0, 0, 0, 0)
 end
 
 function ns.FlatHighlight(btn)
