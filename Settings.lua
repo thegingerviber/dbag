@@ -436,24 +436,12 @@ function Sections.Categories(p, x, y)
     list:SetPoint("TOPLEFT", x, y)
     list:SetSize(COL_W, ROW_H * #ns.SECTIONS)
     local rows = {}
-    local Layout
+    local Layout, StartDrag, EndDrag
 
     local function Order()
         local ids = {}
         for i, def in ipairs(ns.SECTIONS) do ids[i] = def.id end
         return ids
-    end
-    local function Move(id, step)
-        local ids = Order()
-        for i, v in ipairs(ids) do
-            if v == id and ids[i + step] then
-                ids[i], ids[i + step] = ids[i + step], ids[i]
-                break
-            end
-        end
-        dbagDB.catOrder = ids
-        ns.ApplyCategoryPrefs()
-        Layout()
     end
     local function PickColour(id, row)
         local before = dbagDB.catColor[id]
@@ -482,6 +470,72 @@ function Sections.Categories(p, x, y)
         end
     end
 
+    -- Dragging a row: it follows the mouse, a gold line shows where it'll
+    -- land, and letting go there moves it. Escape, or letting go outside the
+    -- list, puts it back.
+    local dropLine = list:CreateTexture(nil, "OVERLAY")
+    dropLine:SetHeight(2)
+    dropLine:Hide()
+    painters[#painters + 1] = function(t) dropLine:SetColorTexture(t.trim[1], t.trim[2], t.trim[3], 1) end
+    local dragId, grabY, dropAt
+    local function CursorOffset() -- pixels down from the top of the list
+        local _, cy = GetCursorPosition()
+        return list:GetTop() - cy / list:GetEffectiveScale()
+    end
+    local function Inside()
+        local cx = GetCursorPosition() / list:GetEffectiveScale()
+        local off = CursorOffset()
+        return cx >= list:GetLeft() - 20 and cx <= list:GetRight() + 20 and off >= -ROW_H and off <= list:GetHeight() + ROW_H
+    end
+    function StartDrag(id)
+        local ids = Order()
+        for i, v in ipairs(ids) do if v == id then grabY = CursorOffset() - (i - 1) * ROW_H end end
+        dragId = id
+        local row = rows[id]
+        row:SetAlpha(0.7)
+        row:SetFrameLevel(list:GetFrameLevel() + 10)
+        list:EnableKeyboard(true)
+        list:SetScript("OnUpdate", function()
+            local off = CursorOffset()
+            local n = #ns.SECTIONS
+            local top = math.max(0, math.min(off - grabY, (n - 1) * ROW_H))
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 0, -top)
+            dropAt = math.max(1, math.min(n + 1, math.floor(off / ROW_H + 0.5) + 1))
+            dropLine:ClearAllPoints()
+            dropLine:SetPoint("TOPLEFT", 0, -(dropAt - 1) * ROW_H + 1)
+            dropLine:SetPoint("TOPRIGHT", 0, -(dropAt - 1) * ROW_H + 1)
+            dropLine:SetShown(Inside())
+        end)
+    end
+    function EndDrag(drop)
+        if not dragId then return end
+        local id = dragId
+        dragId = nil
+        list:SetScript("OnUpdate", nil)
+        list:EnableKeyboard(false)
+        dropLine:Hide()
+        rows[id]:SetAlpha(1)
+        rows[id]:SetFrameLevel(list:GetFrameLevel() + 1)
+        if drop and dropAt and Inside() then
+            local ids, from = Order(), nil
+            for i, v in ipairs(ids) do if v == id then from = i end end
+            table.remove(ids, from)
+            table.insert(ids, dropAt > from and dropAt - 1 or dropAt, id)
+            dbagDB.catOrder = ids
+            ns.ApplyCategoryPrefs()
+        end
+        Layout()
+    end
+    list:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" and dragId then
+            self:SetPropagateKeyboardInput(false)
+            EndDrag(false)
+        else
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+
     for _, def in ipairs(ns.SECTIONS) do
         local id = def.id
         local row = CreateFrame("Frame", nil, list)
@@ -496,7 +550,7 @@ function Sections.Categories(p, x, y)
         -- show / hide
         local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
-        cb:SetPoint("LEFT", -3, 0)
+        cb:SetPoint("LEFT", 19, 0)
         cb:SetScript("OnClick", function(self)
             dbagDB.catHidden[id] = (not self:GetChecked()) or nil
             ns.ApplyCategoryPrefs()
@@ -512,7 +566,7 @@ function Sections.Categories(p, x, y)
         -- colour swatch
         local sw = CreateFrame("Button", nil, row, "BackdropTemplate")
         sw:SetSize(18, 18)
-        sw:SetPoint("LEFT", 30, 0)
+        sw:SetPoint("LEFT", 52, 0)
         sw:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         local swHl = sw:CreateTexture(nil, "HIGHLIGHT")
         swHl:SetAllPoints()
@@ -523,12 +577,12 @@ function Sections.Categories(p, x, y)
         -- icon and name
         local icon = row:CreateTexture(nil, "ARTWORK")
         icon:SetSize(18, 18)
-        icon:SetPoint("LEFT", 58, 0)
+        icon:SetPoint("LEFT", 80, 0)
         icon:SetTexture(def.icon)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-        box:SetSize(210, 20)
-        box:SetPoint("LEFT", 90, 0)
+        box:SetSize(230, 20)
+        box:SetPoint("LEFT", 112, 0)
         box:SetAutoFocus(false)
         box:SetMaxLetters(24)
         local function SaveName(self)
@@ -544,23 +598,30 @@ function Sections.Categories(p, x, y)
         box:SetScript("OnEscapePressed", function(self) self:SetText(def.title); self:ClearFocus() end)
         AddTip(box, L["Name"], L["Click to rename this category. Clear it to go back to the usual name."])
 
-        -- move up / down
-        local function Arrow(dir, xOff)
-            local b = CreateFrame("Button", nil, row)
-            b:SetSize(22, 22)
-            b:SetPoint("LEFT", xOff, 0)
-            local base = dir < 0 and "Interface\\Buttons\\Arrow-Up-" or "Interface\\Buttons\\Arrow-Down-"
-            b:SetNormalTexture(base .. "Up")
-            b:SetPushedTexture(base .. "Down")
-            b:SetDisabledTexture(base .. "Disabled")
-            ns.FlatHighlight(b)
-            b:SetMotionScriptsWhileDisabled(true)
-            b:SetScript("OnClick", function() Move(id, dir) end)
-            AddTip(b, dir < 0 and L["Move up"] or L["Move down"],
-                L["Changes where this category sits in the bag window and the sidebar."])
-            return b
+        -- drag handle: three short lines; hold and drag to reorder
+        local grip = CreateFrame("Button", nil, row)
+        grip:SetSize(18, ROW_H - 2)
+        grip:SetPoint("LEFT", 0, 0)
+        grip.lines = {}
+        for k = 1, 3 do
+            local ln = grip:CreateTexture(nil, "ARTWORK")
+            ln:SetSize(12, 2)
+            ln:SetPoint("CENTER", 0, 5 - (k - 1) * 5)
+            ln:SetColorTexture(1, 1, 1, 1)
+            grip.lines[k] = ln
         end
-        row.up, row.down = Arrow(-1, 312), Arrow(1, 336)
+        local function Tint(a) for _, ln in ipairs(grip.lines) do ln:SetAlpha(a) end end
+        Tint(0.45)
+        grip:SetScript("OnEnter", function(self)
+            Tint(1)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L["Drag to reorder"], 1, 1, 1)
+            GameTooltip:AddLine(L["Changes where this category sits in the bag window and the sidebar."], nil, nil, nil, true)
+            GameTooltip:Show()
+        end)
+        grip:SetScript("OnLeave", function() Tint(0.45); GameTooltip:Hide() end)
+        grip:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then StartDrag(id) end end)
+        grip:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then EndDrag(true) end end)
 
         function row:Paint()
             local col = ns.CAT_COLOR[id]
@@ -576,13 +637,10 @@ function Sections.Categories(p, x, y)
     end
 
     Layout = function()
-        local n = #ns.SECTIONS
         for i, def in ipairs(ns.SECTIONS) do
             local row = rows[def.id]
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-            row.up:SetEnabled(i > 1)
-            row.down:SetEnabled(i < n)
             row:Paint()
         end
     end
