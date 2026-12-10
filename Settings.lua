@@ -13,6 +13,7 @@ local PAD, COL_W, COL_GAP, ROW = 22, 290, 18, 30
 local wide, skipHeading = false, false
 local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 500
 local WHITE = "Interface\\Buttons\\WHITE8x8"
+local Logic = ns.Logic
 
 local refreshers = {}  -- re-read every control from the saved settings on show
 local painters = {}    -- re-colour the window when the theme changes
@@ -40,6 +41,8 @@ end
 -- Plain-words tooltips for controls built without one, looked up by label
 local TIPS = {
     [L["Mail to Alt sends to"]] = L["Ask each time: at a mailbox, the Mail to Alt heading shows a button for each of your alts on this realm. Or pick one alt to always send to."],
+    [L["Sell gear of quality"]] = L["Weapons and armour of this quality or lower go to Vendor by themselves. Only gear: cloth, herbs and other trade goods are never moved. Anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
+    [L["Sell gear below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
     [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race."],
     [L["Opens in"]] = L["Which view the bags open in. You can switch any time with the tabs at the top."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
@@ -372,7 +375,6 @@ function Sections.Shortcuts(p, x, y)
     y = Heading(p, L["Item shortcuts"], x, y)
     -- a choice of click for each action; picking one that's in use turns
     -- the other action off, so two never share a click
-    local Logic = ns.Logic
     local clickOptions = {}
     for _, c in ipairs(Logic.CLICKS) do clickOptions[#clickOptions + 1] = { value = c.id, text = L[c.text] } end
     local actionNames = { ah = L["Move to Auction House"], vendor = L["Move to Vendor"], mail = L["Move to Mail to Alt"] }
@@ -400,13 +402,196 @@ function Sections.Shortcuts(p, x, y)
 end
 
 function Sections.Vendor(p, x, y)
-    y = Heading(p, L["Vendor and camping"], x, y)
+    y = Heading(p, L["Selling"], x, y)
     y = Check(p, L["Open bags at vendors and the Auction House"], x, y, DB("openAtVendor"), Set("openAtVendor"))
     y = Check(p, L["Auto-sell the Vendor section"], x, y, DB("autoSell"), Set("autoSell"),
         L["When ticked, sells your Vendor section (up to 12 items) as you open a vendor: grey junk and anything you put there. When unticked, dBag sells nothing until you press Sell. (Other addons may have their own junk selling.)"])
+    -- gear you'd always sell: by quality, or below an item level
+    local qualities = { { value = -1, text = L["Off"] } }
+    for q = 0, 3 do
+        local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+        local name = _G["ITEM_QUALITY" .. q .. "_DESC"] or tostring(q)
+        qualities[#qualities + 1] = { value = q, text = (c and c.hex or "") .. name .. (c and "|r" or "") .. L[" or lower"] }
+    end
+    y = Dropdown(p, L["Sell gear of quality"], x, y, qualities, DB("vendorGearQuality"),
+        function(v) dbagDB.vendorGearQuality = v; ns.Refresh() end)
+    y = Slider(p, L["Sell gear below item level"], x, y, 0, 60, 1,
+        function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("vendorGearIlvl"),
+        function(v) dbagDB.vendorGearIlvl = v; ns.Refresh() end)
+    return y
+end
+
+function Sections.Camping(p, x, y)
+    y = Heading(p, L["Camping"], x, y)
     y = Check(p, L["Close bags when placing a camp item"], x, y, DB("closeOnPlace"), Set("closeOnPlace"),
         L["Using a sleeping bag, campfire, tent or crafting station from dBag closes the window, so it isn't in the way while you place it. (While placing, the game sends clicks to the world, even over windows.)"])
     return y
+end
+
+-- Categories: show or hide, colour, name and order
+function Sections.Categories(p, x, y)
+    y = Heading(p, L["Categories"], x, y)
+    local ROW_H = 26
+    local list = CreateFrame("Frame", nil, p)
+    list:SetPoint("TOPLEFT", x, y)
+    list:SetSize(COL_W, ROW_H * #ns.SECTIONS)
+    local rows = {}
+    local Layout
+
+    local function Order()
+        local ids = {}
+        for i, def in ipairs(ns.SECTIONS) do ids[i] = def.id end
+        return ids
+    end
+    local function Move(id, step)
+        local ids = Order()
+        for i, v in ipairs(ids) do
+            if v == id and ids[i + step] then
+                ids[i], ids[i + step] = ids[i + step], ids[i]
+                break
+            end
+        end
+        dbagDB.catOrder = ids
+        ns.ApplyCategoryPrefs()
+        Layout()
+    end
+    local function PickColour(id, row)
+        local before = dbagDB.catColor[id]
+        local c = ns.CAT_COLOR[id]
+        local function Use(r, g, b)
+            dbagDB.catColor[id] = r and { r, g, b } or nil
+            ns.ApplyCategoryPrefs()
+            row:Paint()
+        end
+        local info = {
+            r = c[1], g = c[2], b = c[3], hasOpacity = false,
+            swatchFunc = function() Use(ColorPickerFrame:GetColorRGB()) end,
+            cancelFunc = function()
+                if before then Use(before[1], before[2], before[3]) else Use(nil) end
+            end,
+        }
+        local picker = ColorPickerFrame
+        picker:SetFrameStrata("FULLSCREEN_DIALOG")
+        if picker.SetupColorPickerAndShow then
+            picker:SetupColorPickerAndShow(info)
+        else -- older colour picker
+            picker.func, picker.cancelFunc = info.swatchFunc, info.cancelFunc -- luacheck: ignore 122
+            picker.hasOpacity, picker.previousValues = false, { c[1], c[2], c[3] } -- luacheck: ignore 122
+            picker:SetColorRGB(c[1], c[2], c[3])
+            ShowUIPanel(picker)
+        end
+    end
+
+    for _, def in ipairs(ns.SECTIONS) do
+        local id = def.id
+        local row = CreateFrame("Frame", nil, list)
+        row:SetSize(COL_W, ROW_H - 2)
+        local hl = row:CreateTexture(nil, "BACKGROUND")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.05)
+        hl:Hide()
+        row:SetScript("OnEnter", function() hl:Show() end)
+        row:SetScript("OnLeave", function() hl:Hide() end)
+
+        -- show / hide
+        local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+        cb:SetSize(24, 24)
+        cb:SetPoint("LEFT", -3, 0)
+        cb:SetScript("OnClick", function(self)
+            dbagDB.catHidden[id] = (not self:GetChecked()) or nil
+            ns.ApplyCategoryPrefs()
+            row:Paint()
+        end)
+        if id == "misc" then
+            cb:Disable()
+            AddTip(cb, L["Show"], L["Miscellaneous holds everything that doesn't fit elsewhere, and the items of hidden categories, so it's always shown."])
+        else
+            AddTip(cb, L["Show"], L["Untick to hide this category. Its items show in Miscellaneous instead."])
+        end
+
+        -- colour swatch
+        local sw = CreateFrame("Button", nil, row, "BackdropTemplate")
+        sw:SetSize(18, 18)
+        sw:SetPoint("LEFT", 30, 0)
+        sw:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        local swHl = sw:CreateTexture(nil, "HIGHLIGHT")
+        swHl:SetAllPoints()
+        swHl:SetColorTexture(1, 1, 1, 0.25)
+        sw:SetScript("OnClick", function() PickColour(id, row) end)
+        AddTip(sw, L["Colour"], L["Click to pick this category's colour: its heading, sidebar dot and tint."])
+
+        -- icon and name
+        local icon = row:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(18, 18)
+        icon:SetPoint("LEFT", 58, 0)
+        icon:SetTexture(def.icon)
+        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+        box:SetSize(210, 20)
+        box:SetPoint("LEFT", 90, 0)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(24)
+        local function SaveName(self)
+            self:ClearFocus()
+            local name = Logic.CategoryName(self:GetText())
+            if name == ns.DEFAULT_CAT_TITLE[id] then name = nil end
+            dbagDB.catName[id] = name
+            ns.ApplyCategoryPrefs()
+            self:SetText(def.title)
+        end
+        box:SetScript("OnEnterPressed", SaveName)
+        box:SetScript("OnEditFocusLost", SaveName)
+        box:SetScript("OnEscapePressed", function(self) self:SetText(def.title); self:ClearFocus() end)
+        AddTip(box, L["Name"], L["Click to rename this category. Clear it to go back to the usual name."])
+
+        -- move up / down
+        local function Arrow(dir, xOff)
+            local b = CreateFrame("Button", nil, row)
+            b:SetSize(22, 22)
+            b:SetPoint("LEFT", xOff, 0)
+            local base = dir < 0 and "Interface\\Buttons\\Arrow-Up-" or "Interface\\Buttons\\Arrow-Down-"
+            b:SetNormalTexture(base .. "Up")
+            b:SetPushedTexture(base .. "Down")
+            b:SetDisabledTexture(base .. "Disabled")
+            ns.FlatHighlight(b)
+            b:SetMotionScriptsWhileDisabled(true)
+            b:SetScript("OnClick", function() Move(id, dir) end)
+            AddTip(b, dir < 0 and L["Move up"] or L["Move down"],
+                L["Changes where this category sits in the bag window and the sidebar."])
+            return b
+        end
+        row.up, row.down = Arrow(-1, 312), Arrow(1, 336)
+
+        function row:Paint()
+            local col = ns.CAT_COLOR[id]
+            sw:SetBackdropColor(col[1], col[2], col[3], 1)
+            sw:SetBackdropBorderColor(0, 0, 0, 1)
+            cb:SetChecked(not dbagDB.catHidden[id])
+            if not box:HasFocus() then box:SetText(def.title) end
+            local hidden = dbagDB.catHidden[id]
+            icon:SetDesaturated(hidden and true or false)
+            box:SetAlpha(hidden and 0.5 or 1)
+        end
+        rows[id] = row
+    end
+
+    Layout = function()
+        local n = #ns.SECTIONS
+        for i, def in ipairs(ns.SECTIONS) do
+            local row = rows[def.id]
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+            row.up:SetEnabled(i > 1)
+            row.down:SetEnabled(i < n)
+            row:Paint()
+        end
+    end
+    refreshers[#refreshers + 1] = Layout
+    Layout()
+    y = y - ROW_H * #ns.SECTIONS - 8
+    Button(p, L["Reset categories"], x, y, 150, function() StaticPopup_Show("DBAG_RESET_CATEGORIES") end,
+        L["Puts every category's colour, name, order and visibility back to how dBag came."])
+    return y - 36
 end
 
 function Sections.Troubleshooting(p, x, y)
@@ -432,9 +617,10 @@ local WINDOW_PAGES = {
     { name = L["Look"], sections = { "Look" } },
     { name = L["Window"], sections = { "Window" } },
     { name = L["Item icons"], sections = { "Icons" } },
+    { name = L["Categories"], sections = { "Categories" } },
     { name = L["Sorting"], sections = { "Sorting", "Shortcuts" } },
     { name = L["Mail and bank"], sections = { "Characters" } },
-    { name = L["Selling"], sections = { "Vendor" } },
+    { name = L["Selling"], sections = { "Vendor", "Camping" } },
     { name = L["Help"], sections = { "Troubleshooting" } },
 }
 
@@ -557,6 +743,17 @@ local function Build()
     panel:Hide()
 end
 
+StaticPopupDialogs["DBAG_RESET_CATEGORIES"] = {
+    text = L["Put every category's colour, name, order and visibility back to normal?"],
+    button1 = YES, button2 = NO,
+    OnAccept = function()
+        wipe(dbagDB.catOrder); wipe(dbagDB.catColor); wipe(dbagDB.catName); wipe(dbagDB.catHidden)
+        ns.ApplyCategoryPrefs()
+        RefreshAll()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
 StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
     text = L["Put every item you've dragged into a section back to automatic sorting?"],
     button1 = YES, button2 = NO,
@@ -576,7 +773,8 @@ end
 local PAGES = {
     { name = "dBag", left = { "Look" }, right = { "Characters" }, open = true },
     { name = L["Window and icons"], left = { "Window" }, right = { "Icons" } },
-    { name = L["Sorting and shortcuts"], left = { "Sorting", "Vendor" }, right = { "Shortcuts" } },
+    { name = L["Sorting and shortcuts"], left = { "Sorting", "Vendor", "Camping" }, right = { "Shortcuts" } },
+    { name = L["Categories"], left = { "Categories" } },
     { name = L["Troubleshooting"], left = { "Troubleshooting" } },
 }
 

@@ -73,7 +73,51 @@ Logic.PER_STACK = { ah = true, mail = true, vendor = true }
 function Logic.Categorize(info, f, ctx, assign, sectionExists)
     local cat = assign and assign[info.itemID]
     if cat and sectionExists(cat) then return cat end
+    if ctx and ctx.vendorRule and Logic.VendorByRule(info, f, ctx.vendorRule) then return "vendor" end
     return Logic.AutoCategory(info, f, ctx)
+end
+
+-- Gear for the Selling rule: weapons and armour you'd wear. Not bags,
+-- quivers, ammo, shirts, tabards or fishing poles.
+local NOT_GEAR = { INVTYPE_BAG = true, INVTYPE_QUIVER = true, INVTYPE_AMMO = true, INVTYPE_BODY = true,
+    INVTYPE_TABARD = true, INVTYPE_NON_EQUIP = true, INVTYPE_NON_EQUIP_IGNORE = true, [""] = true }
+function Logic.IsGear(f)
+    if not f or not f.equipLoc or NOT_GEAR[f.equipLoc] then return false end
+    if f.classID == 2 then return f.subclassID ~= 20 end -- 20: fishing pole
+    return f.classID == 4
+end
+
+-- The Selling rule: gear at or below a quality, or below an item level, goes
+-- to Vendor. rule = { quality = 0..4 or -1 (off), ilvl = number (0 = off) }.
+-- Only gear that sells for something.
+function Logic.VendorByRule(info, f, rule)
+    if not Logic.IsGear(f) or (f.sell or 0) <= 0 then return false end
+    local q = info.quality or 1
+    if rule.quality and rule.quality >= 0 and q <= rule.quality then return true end
+    if rule.ilvl and rule.ilvl > 0 and f.ilvl and f.ilvl < rule.ilvl then return true end
+    return false
+end
+
+-- Category order: the order you set, then any category it doesn't mention
+-- (a new one in an update) in its usual place at the end. Unknown ids drop out.
+function Logic.CategoryOrder(defaults, saved)
+    local known, used, out = {}, {}, {}
+    for _, id in ipairs(defaults) do known[id] = true end
+    for _, id in ipairs(saved or {}) do
+        if known[id] and not used[id] then out[#out + 1] = id; used[id] = true end
+    end
+    for _, id in ipairs(defaults) do
+        if not used[id] then out[#out + 1] = id end
+    end
+    return out
+end
+
+-- A name you typed for a category: trimmed and kept short; blank means
+-- "use the usual name"
+function Logic.CategoryName(text)
+    local name = (text or ""):match("^%s*(.-)%s*$")
+    if name == "" then return nil end
+    return name:sub(1, 24)
 end
 
 ----------------------------------------------------------------------

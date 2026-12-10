@@ -495,6 +495,7 @@ local function BuildSideList()
     sideList:SetPoint("TOPLEFT", 4, -4 - (#ns.SECTIONS + 1) * SIDE_ROW - 8)
     sideList:SetPoint("TOPRIGHT", -4, -4 - (#ns.SECTIONS + 1) * SIDE_ROW - 8)
     sideList:SetHeight(1)
+    side.others = sideList -- Core moves it up when categories are hidden
     sideList.line = sideList:CreateTexture(nil, "ARTWORK")
     sideList.line:SetHeight(1)
     sideList.line:SetPoint("TOPLEFT")

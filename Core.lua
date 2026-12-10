@@ -54,6 +54,8 @@ local defaults = {
     slotAssign = {},                          -- "bag:slot" -> { id = itemID, to = "mail"/"vendor" }: one stack, not every stack
     debug = false,
     assign = {},
+    catOrder = {}, catColor = {}, catName = {}, catHidden = {}, -- your category order, colours, names, hidden ones
+    vendorGearQuality = -1, vendorGearIlvl = 0,                  -- Selling rule for gear (off)
     minimap = { angle = 200, hide = false },
 }
 
@@ -207,18 +209,28 @@ end
 
 -- The rules themselves are in Logic.lua; this gathers the game facts they need
 local function SectionExists(id) return SECTION_BY_ID[id] ~= nil end
+-- A hidden category's items show in Miscellaneous (which can't be hidden)
+local function Shown(cat)
+    if cat ~= "misc" and dbagDB.catHidden[cat] then return "misc" end
+    return cat
+end
+local vendorRule = {}
+local function VendorRule()
+    vendorRule.quality, vendorRule.ilvl = dbagDB.vendorGearQuality or -1, dbagDB.vendorGearIlvl or 0
+    return vendorRule
+end
 local function Categorize(bag, slot, info, f)
     local key = bag .. ":" .. slot
     local sa = dbagDB.slotAssign[key]
     if sa then
-        if sa.id == info.itemID and SectionExists(sa.to) then return sa.to end
+        if sa.id == info.itemID and SectionExists(sa.to) then return Shown(sa.to) end
         dbagDB.slotAssign[key] = nil -- a different item is here now: the mark was for the old one
     end
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
     local ctx = { quest = q and (q.isQuestItem or q.questID) and true or false,
-        inReagentBag = reagentBag ~= nil and bag == reagentBag }
-    return Logic.Categorize(info, f, ctx, dbagDB.assign, SectionExists)
+        inReagentBag = reagentBag ~= nil and bag == reagentBag, vendorRule = VendorRule() }
+    return Shown(Logic.Categorize(info, f, ctx, dbagDB.assign, SectionExists))
 end
 
 local function Money(copper) return GetMoneyString(math.floor(copper or 0), true) end
@@ -869,7 +881,7 @@ local function ScanSnapshot()
             local e
             if info then
                 local f = Facts(info.hyperlink)
-                local cat = Logic.Categorize(info, f, { inReagentBag = b.reagent }, dbagDB.assign, SectionExists)
+                local cat = Shown(Logic.Categorize(info, f, { inReagentBag = b.reagent, vendorRule = VendorRule() }, dbagDB.assign, SectionExists))
                 e = Entry(bag, slot, info, f, cat)
                 local g = groups[cat]
                 g[#g + 1] = e
@@ -1043,7 +1055,7 @@ local function DrawCategorySection(def, y)
     -- which pushed everything (and the window) around. With the sidebar
     -- showing, its category names are the drop targets instead.
     local reveal = dragging and not dbagDB.sidebar
-    if not (filtered or (#items == 0 and not reveal and dbagDB.hideEmpty and filter ~= def.id)) then
+    if not (filtered or dbagDB.catHidden[def.id] or (#items == 0 and not reveal and dbagDB.hideEmpty and filter ~= def.id)) then
         local sec = GetCatSection(def.id)
         sec:Paint(ns.CAT_COLOR[def.id], def.icon, def.title)
         sec.count:SetText("(" .. #items .. ")")
@@ -1973,6 +1985,7 @@ function handlers.ADDON_LOADED(self, name)
     InitDB()
     CreateMainFrame()
     if ns.BuildViews then SafeCall("bank and alts views", ns.BuildViews, main) end
+    SafeCall("category order and colours", ns.ApplyCategoryPrefs)
     SafeCall("minimap button", CreateMinimapButton)
     HideBlizzardBags()
     SafeCall("hide Blizzard bank", HideBlizzardBank)
@@ -2205,6 +2218,51 @@ ns.SetSnapshot = function(s)
 end
 ns.SectionRank = {}
 for i, def in ipairs(SECTIONS) do ns.SectionRank[def.id] = i end
+
+-- Your category order, names and colours (Settings > Categories), laid over
+-- the usual ones. Called at login and whenever you change one.
+local DEFAULT_ORDER, DEFAULT_TITLE, DEFAULT_COLOR = {}, {}, {}
+for i, def in ipairs(SECTIONS) do
+    DEFAULT_ORDER[i], DEFAULT_TITLE[def.id], DEFAULT_COLOR[def.id] = def.id, def.title, ns.CAT_COLOR[def.id]
+end
+ns.DEFAULT_CAT_TITLE, ns.DEFAULT_CAT_COLOR = DEFAULT_TITLE, DEFAULT_COLOR
+
+local function LayoutSidebar()
+    local side = main and main.side
+    if not side then return end
+    local i = 1 -- row 0 is "All items"
+    for _, def in ipairs(SECTIONS) do
+        local row = side.rows[def.id]
+        row.label:SetText(def.title)
+        row:SetShown(not dbagDB.catHidden[def.id])
+        if row:IsShown() then
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 4, -4 - i * SIDE_ROW)
+            row:SetPoint("TOPRIGHT", -4, -4 - i * SIDE_ROW)
+            i = i + 1
+        end
+    end
+    if side.others then -- the other characters list sits under the last row
+        side.others:ClearAllPoints()
+        side.others:SetPoint("TOPLEFT", 4, -4 - i * SIDE_ROW - 8)
+        side.others:SetPoint("TOPRIGHT", -4, -4 - i * SIDE_ROW - 8)
+    end
+end
+ns.LayoutSidebar = LayoutSidebar
+
+function ns.ApplyCategoryPrefs()
+    local order = Logic.CategoryOrder(DEFAULT_ORDER, dbagDB.catOrder)
+    for i, id in ipairs(order) do SECTIONS[i] = SECTION_BY_ID[id] end
+    for i, def in ipairs(SECTIONS) do
+        ns.SectionRank[def.id] = i
+        def.title = dbagDB.catName[def.id] or DEFAULT_TITLE[def.id]
+        local c = dbagDB.catColor[def.id]
+        ns.CAT_COLOR[def.id] = c and { c[1], c[2], c[3] } or DEFAULT_COLOR[def.id]
+    end
+    if filter and dbagDB.catHidden[filter] then filter = nil end
+    LayoutSidebar()
+    if main and main:IsShown() then ns.Refresh() end
+end
 ns.CategoryOf = function(bag, slot, info)
     local f = Facts(info.hyperlink)
     return Categorize(bag, slot, info, f), f

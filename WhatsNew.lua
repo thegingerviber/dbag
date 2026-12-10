@@ -11,6 +11,14 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.2.0", date = "December 2026",
+        notes = {
+            "New Categories page in settings: rename, recolour, reorder or hide any category.",
+            "Hide a category and its items drop into Miscellaneous.",
+            "Selling: send old gear to Vendor automatically by quality or item level.",
+        },
+    },
+    {
         version = "1.1.0", date = "December 2026",
         notes = {
             "Hello! dBag now tells you what's new after each update. Untick the box below to turn it off.",
