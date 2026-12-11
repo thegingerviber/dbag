@@ -686,7 +686,8 @@ local WINDOW_PAGES = {
     { name = L["Shortcuts"], sections = { "Shortcuts" } },
     { name = L["Ammo"], sections = { "Ammo" }, hunterOnly = true },
     { name = L["Mail and bank"], sections = { "Characters" } },
-    { name = L["Selling"], sections = { "Vendor", "Camping" } },
+    { name = L["Selling"], sections = { "Vendor" } },
+    { name = L["Camping"], sections = { "Camping" } },
     { name = L["Help"], sections = { "Troubleshooting" } },
 }
 
