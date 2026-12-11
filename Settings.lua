@@ -292,10 +292,6 @@ function Sections.Characters(p, x, y)
         dbagDB.useBank = v
         print(ns.TAG .. L["takes effect after /reload."])
     end, L["At a banker, the bank opens in this window. Turn off to use Blizzard's bank window (after /reload)."])
-    if select(2, UnitClass("player")) == "HUNTER" then
-        y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
-            function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
-    end
     -- Mail to Alt: ask each time (a button per alt at the mailbox), or always one alt
     local mailOptions = {}
     local function FillMailOptions()
@@ -418,6 +414,16 @@ function Sections.Vendor(p, x, y)
     y = Slider(p, L["Sell gear below item level"], x, y, 0, 60, 1,
         function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("vendorGearIlvl"),
         function(v) dbagDB.vendorGearIlvl = v; ns.Refresh() end)
+    return y
+end
+
+-- Hunters only: arrows and bullets
+local function IsHunter() return select(2, UnitClass("player")) == "HUNTER" end
+function Sections.Ammo(p, x, y)
+    if not IsHunter() then return y end
+    y = Heading(p, L["Ammo"], x, y)
+    y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
+        function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
     return y
 end
 
@@ -678,12 +684,16 @@ local WINDOW_PAGES = {
     { name = L["Categories"], sections = { "Categories" } },
     { name = L["Sorting"], sections = { "Sorting" } },
     { name = L["Shortcuts"], sections = { "Shortcuts" } },
+    { name = L["Ammo"], sections = { "Ammo" }, hunterOnly = true },
     { name = L["Mail and bank"], sections = { "Characters" } },
     { name = L["Selling"], sections = { "Vendor", "Camping" } },
     { name = L["Help"], sections = { "Troubleshooting" } },
 }
 
 local function Build()
+    for i = #WINDOW_PAGES, 1, -1 do -- the Ammo page is only for hunters
+        if WINDOW_PAGES[i].hunterOnly and not IsHunter() then table.remove(WINDOW_PAGES, i) end
+    end
     panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent, "BackdropTemplate")
     panel:SetSize(WIN_W, WIN_H)
     panel:SetPoint("CENTER")
@@ -830,7 +840,7 @@ end
 -- sub-pages like other addons (Auctionator and the like)
 ----------------------------------------------------------------------
 local PAGES = {
-    { name = "dBag", left = { "Look" }, right = { "Characters" }, open = true },
+    { name = "dBag", left = { "Look" }, right = { "Characters", "Ammo" }, open = true },
     { name = L["Window and icons"], left = { "Window" }, right = { "Icons" } },
     { name = L["Sorting and shortcuts"], left = { "Sorting", "Vendor", "Camping" }, right = { "Shortcuts" } },
     { name = L["Categories"], left = { "Categories" } },
