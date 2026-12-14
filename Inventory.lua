@@ -103,6 +103,22 @@ function ns.CharacterRecord(key) return dbagInventory and dbagInventory[key] end
 ----------------------------------------------------------------------
 local ammoWarned = false
 
+-- The warning itself: a raid-warning style message mid-screen, its sound,
+-- and a line in chat. preview: shown from the settings' Test button.
+local function ShowAmmoWarning(ammo, word, preview)
+    local msg = L["Low on ammo: %d %s left"]:format(ammo, word)
+    if RaidNotice_AddMessage and RaidWarningFrame then
+        RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.5, b = 0 })
+    end
+    if SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
+    print(TAG .. msg .. (preview and (" " .. L["(just a test)"]) or ""))
+end
+
+function ns.TestAmmoWarning()
+    local limit = dbagDB and dbagDB.ammoWarn or 0
+    ShowAmmoWarning(limit > 0 and math.max(0, limit - 1) or 199, L["arrows"], true)
+end
+
 local function CheckAmmo()
     if select(2, UnitClass("player")) ~= "HUNTER" then return end
     local limit = dbagDB and dbagDB.ammoWarn or 0
@@ -126,12 +142,7 @@ local function CheckAmmo()
         -- named by what's in the bags when it's all one kind
         local word = (ammo == counts.arrows and ammo > 0 and L["arrows"])
             or (ammo == counts.bullets and ammo > 0 and L["bullets"]) or L["rounds"]
-        local msg = L["Low on ammo: %d %s left"]:format(ammo, word)
-        if RaidNotice_AddMessage and RaidWarningFrame then
-            RaidNotice_AddMessage(RaidWarningFrame, msg, ChatTypeInfo and ChatTypeInfo.RAID_WARNING or { r = 1, g = 0.5, b = 0 })
-        end
-        if SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
-        print(TAG .. msg)
+        ShowAmmoWarning(ammo, word)
         Log("INFO", "ammo warning at %d rounds", ammo)
     elseif ammo >= limit then
         ammoWarned = false -- warn again next time it runs low

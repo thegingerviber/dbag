@@ -434,6 +434,9 @@ function Sections.Ammo(p, x, y)
     if IsHunter() then
         y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
             function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
+        Button(p, L["Test warning"], x, y + 4, 110, function() ns.TestAmmoWarning() end,
+            L["Shows the low ammo warning now, with its sound, so you know what to look out for."])
+        y = y - 34
     end
     y = Check(p, L["Buy ammo at vendors"], x, y, DB("ammoBuy"), function(v) dbagDB.ammoBuy = v; for _, r in ipairs(refreshers) do r() end end,
         L["Tops you up whenever you talk to a vendor who sells your ammo. Says in chat what it bought."])
