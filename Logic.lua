@@ -582,6 +582,57 @@ function Logic.SpaceLow(free, total)
     return total > 0 and (free <= 2 or free <= total * 0.1)
 end
 
+-- Vendor ammo in Classic, for the "Ammo to buy" choice. kind: arrow or bullet.
+Logic.AMMO_LIST = {
+    { id = 2512, name = "Rough Arrow", kind = "arrow", level = 1 },
+    { id = 2515, name = "Sharp Arrow", kind = "arrow", level = 10 },
+    { id = 3030, name = "Razor Arrow", kind = "arrow", level = 25 },
+    { id = 11285, name = "Jagged Arrow", kind = "arrow", level = 40 },
+    { id = 2516, name = "Light Shot", kind = "bullet", level = 1 },
+    { id = 2519, name = "Heavy Shot", kind = "bullet", level = 10 },
+    { id = 3033, name = "Solid Shot", kind = "bullet", level = 25 },
+    { id = 11284, name = "Accurate Slugs", kind = "bullet", level = 40 },
+}
+
+-- Which ammo to buy from this vendor, or nil.
+--   choice:  "current" or an item id
+--   sold:    { [itemID] = true } what this vendor sells
+--   have:    { [itemID] = count } ammo in your bags
+--   kind:    "arrow" / "bullet" for your ranged weapon, or nil
+--   level:   your level
+-- "current" means the ammo you carry most of; with none, the best ammo
+-- this vendor sells for your weapon that you're high enough level for.
+function Logic.ChooseAmmo(choice, sold, have, kind, level)
+    if choice ~= "current" then
+        return sold[choice] and choice or nil
+    end
+    local best, most = nil, 0
+    for id, n in pairs(have) do
+        if sold[id] and n > most then best, most = id, n end
+    end
+    if best then return best end
+    local pick, pickLevel = nil, -1
+    for _, a in ipairs(Logic.AMMO_LIST) do
+        if sold[a.id] and a.kind == kind and a.level <= level and a.level > pickLevel then
+            pick, pickLevel = a.id, a.level
+        end
+    end
+    return pick
+end
+
+-- How many to buy. keep: "fill" (fill the quiver or ammo pouch) or a number.
+-- have: how many you carry; roomSpecial: room for it in quivers/pouches;
+-- roomAll: room anywhere in your bags; stack: its stack size.
+function Logic.AmmoToBuy(keep, have, roomSpecial, roomAll, stack)
+    local want
+    if keep == "fill" then
+        want = roomSpecial > 0 and roomSpecial or math.max(0, stack - have)
+    else
+        want = math.max(0, (tonumber(keep) or 0) - have)
+    end
+    return math.max(0, math.min(want, roomAll))
+end
+
 -- Fitting the window on screen. Given the layout just drawn (cols, size,
 -- its width w and height h) and the room on screen (maxW, maxH), returns the
 -- columns and slot size to try next, or nil when it fits or can't do better.

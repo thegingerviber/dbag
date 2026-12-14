@@ -17,6 +17,7 @@ Core.lua
 View.lua
 Sort.lua
 Mail.lua
+Ammo.lua
 Settings.lua
 Diagnostics.lua
 WhatsNew.lua

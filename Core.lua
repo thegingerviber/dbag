@@ -49,6 +49,7 @@ local defaults = {
     sidebar = true,                           -- category list down the left
     showCounts = true,                        -- item counts from your characters in tooltips
     ammoWarn = 200,                           -- hunter low-ammo warning (0 = off)
+    ammoBuy = false, ammoBuyID = "current", ammoKeep = "fill", -- ammo restock at vendors (off)
     useBank = true,                           -- show the bank in dbag instead of Blizzard's window
     mailTo = "",                              -- the alt the Mail section sends to
     slotAssign = {},                          -- "bag:slot" -> { id = itemID, to = "mail"/"vendor" }: one stack, not every stack
@@ -2067,6 +2068,8 @@ function handlers.MERCHANT_SHOW()
     if dbagDB.openAtVendor or dbagDB.autoSell then Show() end
     RequestRefresh()
     if dbagDB.autoSell then C_Timer.After(0.3, function() SafeCall("auto-sell", ns.SellVendor) end) end
+    -- after selling, and once the vendor's list has loaded
+    if dbagDB.ammoBuy and ns.AutoBuyAmmo then C_Timer.After(0.8, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
 end
 
 function handlers.PLAYER_ENTERING_WORLD()

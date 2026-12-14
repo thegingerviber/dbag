@@ -43,6 +43,8 @@ local TIPS = {
     [L["Mail to Alt sends to"]] = L["Ask each time: at a mailbox, the Mail to Alt heading shows a button for each of your alts on this realm. Or pick one alt to always send to."],
     [L["Sell gear of quality"]] = L["Weapons and armour of this quality or lower go to Vendor by themselves. Only gear: cloth, herbs and other trade goods are never moved. Anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
     [L["Sell gear below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
+    [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level."],
+    [L["Keep"]] = L["How much to top up to. Fill my quiver / pouch fills it to the brim (or one stack, with no quiver). It never buys more than fits in your bags."],
     [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race."],
     [L["Opens in"]] = L["Which view the bags open in. You can switch any time with the tabs at the top."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
@@ -188,6 +190,7 @@ end
 
 -- A dropdown list. Uses the game's own dropdown (WowStyle1DropdownTemplate);
 -- if this client doesn't have it, falls back to a button that cycles choices.
+local lastDropdown -- the control the last Dropdown call made, for greying it out
 local function Dropdown(parent, label, x, y, options, get, set)
     local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     fs:SetPoint("TOPLEFT", x, y)
@@ -220,6 +223,7 @@ local function Dropdown(parent, label, x, y, options, get, set)
         end)
         refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
         AddTip(dd, label)
+        lastDropdown = dd
     else
         local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         b:SetPoint("TOPLEFT", x, y - 18)
@@ -239,6 +243,7 @@ local function Dropdown(parent, label, x, y, options, get, set)
         end)
         refreshers[#refreshers + 1] = function() b:SetText(TextFor(get()) .. "  >") end
         AddTip(b, label)
+        lastDropdown = b
     end
     return wide and y - 36 or y - 54
 end
@@ -419,11 +424,39 @@ end
 
 -- Hunters only: arrows and bullets
 local function IsHunter() return select(2, UnitClass("player")) == "HUNTER" end
+-- classes that can use bows, guns and crossbows
+local AMMO_CLASSES = { HUNTER = true, WARRIOR = true, ROGUE = true }
+local function UsesAmmo() return AMMO_CLASSES[select(2, UnitClass("player"))] or false end
+
 function Sections.Ammo(p, x, y)
-    if not IsHunter() then return y end
+    if not UsesAmmo() then return y end
     y = Heading(p, L["Ammo"], x, y)
-    y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
-        function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
+    if IsHunter() then
+        y = Slider(p, L["Low ammo warning"], x, y, 0, 1000, 50,
+            function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("ammoWarn"), Set("ammoWarn"))
+    end
+    y = Check(p, L["Buy ammo at vendors"], x, y, DB("ammoBuy"), function(v) dbagDB.ammoBuy = v; for _, r in ipairs(refreshers) do r() end end,
+        L["Tops you up whenever you talk to a vendor who sells your ammo. Says in chat what it bought."])
+
+    local ammo = { { value = "current", text = L["What I'm using now"] } }
+    for _, a in ipairs(Logic.AMMO_LIST) do
+        ammo[#ammo + 1] = { value = a.id, text = L["%s (level %d)"]:format(C_Item.GetItemNameByID(a.id) or a.name, a.level) }
+    end
+    y = Dropdown(p, L["Ammo to buy"], x, y, ammo, DB("ammoBuyID"), Set("ammoBuyID"))
+    local buyDD = lastDropdown
+    local keep = { { value = "fill", text = L["Fill my quiver / pouch"] } }
+    for _, n in ipairs({ 1000, 2000, 3000, 4000 }) do keep[#keep + 1] = { value = n, text = BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n) } end
+    y = Dropdown(p, L["Keep"], x, y, keep, DB("ammoKeep"), Set("ammoKeep"))
+    local keepDD = lastDropdown
+    -- greyed out until "Buy ammo at vendors" is ticked
+    refreshers[#refreshers + 1] = function()
+        for _, dd in ipairs({ buyDD, keepDD }) do
+            if dd then
+                if dd.SetEnabled then dd:SetEnabled(dbagDB.ammoBuy) end
+                dd:SetAlpha(dbagDB.ammoBuy and 1 or 0.45)
+            end
+        end
+    end
     return y
 end
 
@@ -684,7 +717,7 @@ local WINDOW_PAGES = {
     { name = L["Categories"], sections = { "Categories" } },
     { name = L["Sorting"], sections = { "Sorting" } },
     { name = L["Shortcuts"], sections = { "Shortcuts" } },
-    { name = L["Ammo"], sections = { "Ammo" }, hunterOnly = true },
+    { name = L["Ammo"], sections = { "Ammo" }, ammoOnly = true },
     { name = L["Mail and bank"], sections = { "Characters" } },
     { name = L["Selling"], sections = { "Vendor" } },
     { name = L["Camping"], sections = { "Camping" } },
@@ -692,8 +725,8 @@ local WINDOW_PAGES = {
 }
 
 local function Build()
-    for i = #WINDOW_PAGES, 1, -1 do -- the Ammo page is only for hunters
-        if WINDOW_PAGES[i].hunterOnly and not IsHunter() then table.remove(WINDOW_PAGES, i) end
+    for i = #WINDOW_PAGES, 1, -1 do -- the Ammo page: only classes that use bows and guns
+        if WINDOW_PAGES[i].ammoOnly and not UsesAmmo() then table.remove(WINDOW_PAGES, i) end
     end
     panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent, "BackdropTemplate")
     panel:SetSize(WIN_W, WIN_H)
