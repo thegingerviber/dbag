@@ -4,6 +4,7 @@ local _, ns = ...
 local L, Logic = ns.L, ns.Logic
 
 local PROJECTILE = 6 -- item class: arrows and bullets
+local MerchantPrice -- below
 
 -- Your ranged weapon's ammo: "arrow" (bow, crossbow), "bullet" (gun) or nil
 local function WeaponKind()
@@ -89,6 +90,20 @@ function ns.AmmoChoices()
     return list
 end
 
+-- A vendor item's price and how many come per purchase. Newer clients
+-- (WoW Forever) moved this into C_MerchantFrame.GetItemInfo, a table.
+MerchantPrice = function(i)
+    if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+        local info = C_MerchantFrame.GetItemInfo(i)
+        if info then return info.price, info.stackCount end
+    end
+    if GetMerchantItemInfo then
+        local _, _, price, perBuy = GetMerchantItemInfo(i)
+        return price, perBuy
+    end
+    return nil
+end
+
 function ns.AutoBuyAmmo()
     if not (MerchantFrame and MerchantFrame:IsShown()) then return end
 
@@ -108,15 +123,16 @@ function ns.AutoBuyAmmo()
     if not id then return end
 
     local i = index[id]
-    local _, _, price, perBuy = GetMerchantItemInfo(i)
+    local price, perBuy = MerchantPrice(i)
     local stack = select(8, C_Item.GetItemInfo(id)) or 200
     local special, all = Room(id, stack)
     local qty = Logic.AmmoToBuy(dbagDB.ammoKeep or "fill", have[id] or 0, special, all, stack)
-    local each = (price or 0) / math.max(1, perBuy or 1)
+    if not price then ns.Log("ERROR", "couldn't read the vendor's price for item %d", id); return end
+    local each = price / math.max(1, perBuy or 1)
     if each > 0 then qty = math.min(qty, math.floor(GetMoney() / each)) end
     if qty <= 0 then return end
 
-    local maxEach = GetMerchantItemMaxStack(i) or stack
+    local maxEach = (GetMerchantItemMaxStack and GetMerchantItemMaxStack(i)) or stack
     local left = qty
     while left > 0 do
         local n = math.min(left, maxEach)

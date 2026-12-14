@@ -33,7 +33,7 @@ read_globals = {
     -- C_ namespaces and enums
     "C_AddOns", "C_Bank", "C_Container", "C_Item", "C_NewItems", "C_PlayerInteractionManager", "C_Timer", "Enum",
     -- game state
-    "GetMoney", "GetMoneyString", "BreakUpLargeNumbers", "GetCursorInfo", "GetCursorPosition", "CursorHasItem", "MainMenuBarBackpackButton", "wipe", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemLink", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "BuyMerchantItem", "MerchantFrame", "GetCoinTextureString", "GetInventoryItemID", "BreakUpLargeNumbers", "NUM_BAG_SLOTS", "bit", "ColorPickerFrame", "ShowUIPanel", "ITEM_QUALITY_COLORS",
+    "GetMoney", "GetMoneyString", "BreakUpLargeNumbers", "GetCursorInfo", "GetCursorPosition", "CursorHasItem", "MainMenuBarBackpackButton", "C_MerchantFrame", "wipe", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemLink", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "BuyMerchantItem", "MerchantFrame", "GetCoinTextureString", "GetInventoryItemID", "BreakUpLargeNumbers", "NUM_BAG_SLOTS", "bit", "ColorPickerFrame", "ShowUIPanel", "ITEM_QUALITY_COLORS",
     "ClearCursor", "InCombatLockdown", "GetInventoryItemID", "GetInventoryItemLink", "GetInventoryItemTexture",
     "GetKeyRingSize", "GetRealmName", "GetTime", "GetBuildInfo", "GetLocale", "UnitClass", "UnitLevel", "UnitName",
     "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "PlaySound", "GetAddOnMemoryUsage",
