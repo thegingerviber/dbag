@@ -57,3 +57,11 @@ describe("fitting the window on screen", function()
         assert.is_nil(Logic.FitStep(12, 28, 1890, 1500, 1900, 1000, 4, 28))
     end)
 end)
+
+describe("window scale cap", function()
+    it("brings a saved scale above 125% down to 125%", function()
+        local db = { schema = 5, scale = 1.5, keys = {} }
+        Logic.MigrateSettings(db, { theme = "blizzard" }, 5, function() return true end)
+        assert.equal(1.25, db.scale)
+    end)
+end)

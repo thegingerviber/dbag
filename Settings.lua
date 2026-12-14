@@ -338,7 +338,7 @@ function Sections.Window(p, x, y)
     y = Slider(p, L["Columns"], x, y, 6, 24, 1, tostring, DB("columns"), Set("columns"))
     y = Slider(p, L["Slot size"], x, y, 28, 48, 1, function(v) return v .. "px" end, DB("slotSize"), Set("slotSize"))
     y = Slider(p, L["Section heading size"], x, y, 10, 22, 1, function(v) return v .. "pt" end, DB("headerSize"), Set("headerSize"))
-    y = Slider(p, L["Window scale"], x, y, 0.6, 1.5, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
+    y = Slider(p, L["Window scale"], x, y, 0.6, 1.25, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
         DB("scale"), Set("scale", ns.ApplyLook))
     y = Slider(p, L["Background opacity"], x, y, 0.3, 1, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
         DB("bgAlpha"), Set("bgAlpha", ns.ApplyTheme))

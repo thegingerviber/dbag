@@ -709,6 +709,7 @@ function Logic.MigrateSettings(db, defaults, schema, themeExists)
     end
     db.shortcuts = nil
     db.keys.lock, db.lockedSlots = nil, nil            -- the lock-slot shortcut (removed in 1.1.0)
+    if type(db.scale) == "number" and db.scale > 1.25 then db.scale = 1.25 end -- Window scale tops out at 125% (1.2.0)
     if not themeExists(db.theme) then db.theme = defaults.theme end
     db.schema = schema
     return from
