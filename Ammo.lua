@@ -140,6 +140,6 @@ function ns.AutoBuyAmmo()
         left = left - n
     end
     local name = C_Item.GetItemNameByID(id) or L["ammo"]
-    print(ns.TAG .. L["bought %d %s for %s."]:format(qty, name, GetCoinTextureString(math.floor(qty * each + 0.5))))
+    print(ns.TAG .. L["bought %d %s for %s."]:format(qty, name, GetMoneyString(math.floor(qty * each + 0.5), true)))
     ns.Log("INFO", "bought %d of item %d", qty, id)
 end
