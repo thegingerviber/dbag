@@ -772,6 +772,7 @@ local cols, size, rowH -- set at the start of each redraw
 -- Fitting on screen: the next columns/slot size to try (from FinishLayout),
 -- the height of the last layout, and whether this redraw had to fit
 local fitNext, fitLastH, fitted = {}, 0, false
+local ArtOverhang -- defined with FinishLayout
 local contentX = PADDING -- where the item grid starts (moves right when the sidebar shows)
 local needRetry, retries = false, 0
 
@@ -1141,6 +1142,34 @@ local function PlaceForArt(set, w, h)
     return w, h + lay.extraBottom
 end
 
+-- How far a painted frame's art (crests, banners, quivers) reaches beyond
+-- the window on each side. The window must leave room for it on screen,
+-- both when fitting and when it's kept on screen while dragged.
+local noOverhang = { left = 0, right = 0, top = 0, bottom = 0 }
+local overhangs = {}
+ArtOverhang = function()
+    local art = main.art
+    if not art then main:SetClampRectInsets(-24, 0, 24, 0); return noOverhang end
+    local o = overhangs[art]
+    local L0, R0, T0, B0 = main:GetLeft(), main:GetRight(), main:GetTop(), main:GetBottom()
+    if not o and L0 then
+        o = { left = 0, right = 0, top = 0, bottom = 0 }
+        for _, r in ipairs({ art:GetRegions() }) do
+            if r:IsShown() and r:GetLeft() then
+                o.left = math.max(o.left, L0 - r:GetLeft())
+                o.right = math.max(o.right, r:GetRight() - R0)
+                o.top = math.max(o.top, r:GetTop() - T0)
+                o.bottom = math.max(o.bottom, B0 - r:GetBottom())
+            end
+        end
+        for k, v in pairs(o) do o[k] = math.ceil(v) end
+        overhangs[art] = o
+    end
+    o = o or noOverhang
+    main:SetClampRectInsets(-math.max(24, o.left), o.right, math.max(24, o.top), -o.bottom)
+    return o
+end
+
 local function FinishLayout(y)
     local sideH = dbagDB.sidebar and (HEADER_H + (#SECTIONS + 1) * SIDE_ROW + 16 + FOOTER_H + BORDER
         + (ns.SideExtraHeight and ns.SideExtraHeight() or 0)) or 0
@@ -1158,7 +1187,9 @@ local function FinishLayout(y)
     -- too tall for the screen? Work out a wider (or smaller-slotted) layout
     -- for Refresh to try instead. The window is sized either way.
     local ui, me = UIParent:GetEffectiveScale(), main:GetEffectiveScale()
-    local maxW, maxH = UIParent:GetWidth() * ui / me - 16, UIParent:GetHeight() * ui / me - 16
+    local over = ArtOverhang()
+    local maxW = UIParent:GetWidth() * ui / me - 16 - over.left - over.right
+    local maxH = UIParent:GetHeight() * ui / me - 16 - over.top - over.bottom
     fitNext[1], fitNext[2] = Logic.FitStep(cols, size, w, h, maxW, maxH, SPACING, 28)
     fitLastH = h
     main:SetSize(w, h)
