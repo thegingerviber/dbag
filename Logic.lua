@@ -582,6 +582,25 @@ function Logic.SpaceLow(free, total)
     return total > 0 and (free <= 2 or free <= total * 0.1)
 end
 
+-- Fitting the window on screen. Given the layout just drawn (cols, size,
+-- its width w and height h) and the room on screen (maxW, maxH), returns the
+-- columns and slot size to try next, or nil when it fits or can't do better.
+-- Wider first (more columns, as far as the screen allows), then smaller slots
+-- (never below minSize). spacing: the gap between slots.
+function Logic.FitStep(cols, size, w, h, maxW, maxH, spacing, minSize)
+    if h <= maxH then return nil end
+    local colW = size + spacing
+    local roomCols = cols + math.max(0, math.floor((maxW - w) / colW))
+    if roomCols > cols then
+        -- rows shrink roughly in step with columns: aim straight for enough
+        return math.min(roomCols, math.max(cols + 1, math.ceil(cols * h / maxH))), size
+    end
+    if size > minSize then
+        return cols, math.max(minSize, math.min(size - 1, math.floor(size * maxH / h)))
+    end
+    return nil
+end
+
 -- Version numbers ("1.2.0") compared part by part, so 1.10 comes after 1.9
 function Logic.VersionLess(a, b)
     local pa, pb = {}, {}

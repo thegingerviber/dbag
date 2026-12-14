@@ -769,6 +769,9 @@ local function Entry(bag, slot, info, f, cat)
 end
 
 local cols, size, rowH -- set at the start of each redraw
+-- Fitting on screen: the next columns/slot size to try (from FinishLayout),
+-- the height of the last layout, and whether this redraw had to fit
+local fitNext, fitLastH, fitted = {}, 0, false
 local contentX = PADDING -- where the item grid starts (moves right when the sidebar shows)
 local needRetry, retries = false, 0
 
@@ -968,9 +971,13 @@ end
 -- Footer tooltip: how full each special bag is (loot space is the footer number)
 function ns.SpaceTooltip(owner)
     local sp = scan.space
-    if not sp or #sp.specials == 0 then return end
+    if not sp or (#sp.specials == 0 and not main.fitted) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     GameTooltip:SetText(L["Bag space"], 1, 1, 1)
+    if main.fitted then
+        GameTooltip:AddLine(L["Fitted to your screen: %d columns, %dpx slots (your settings: %d, %dpx)."]
+            :format(cols, size, dbagDB.columns, dbagDB.slotSize), 0.6, 0.8, 1, true)
+    end
     for _, b in ipairs(sp.specials) do
         GameTooltip:AddDoubleLine(("|T%s:14:14:0:0|t %s"):format(b.icon or 134400, b.name or ""),
             L["%d of %d free"]:format(b.free, b.total), nil, nil, nil, 1, 1, 1)
@@ -1148,6 +1155,12 @@ local function FinishLayout(y)
     end
     local w = contentX + cols * rowH - SPACING + PADDING
     if main.art then w, h = PlaceForArt(main.art.set, w, h) end
+    -- too tall for the screen? Work out a wider (or smaller-slotted) layout
+    -- for Refresh to try instead. The window is sized either way.
+    local ui, me = UIParent:GetEffectiveScale(), main:GetEffectiveScale()
+    local maxW, maxH = UIParent:GetWidth() * ui / me - 16, UIParent:GetHeight() * ui / me - 16
+    fitNext[1], fitNext[2] = Logic.FitStep(cols, size, w, h, maxW, maxH, SPACING, 28)
+    fitLastH = h
     main:SetSize(w, h)
     PinTop()
     -- sidebar counts
@@ -1195,6 +1208,9 @@ local function Refresh()
     local view = dbagDB.view
     ScanBags()
     cols, size = dbagDB.columns, dbagDB.slotSize
+    fitted = false
+    local fitTries, prevH = 0, math.huge
+    repeat -- lays out once; again (wider, then smaller slots) if it ran off the screen
     SECTION_H = math.max(22, (dbagDB.headerSize or 13) + 9)
     rowH = size + SPACING
     contentX = PADDING + (dbagDB.sidebar and (SIDEBAR_W + SIDE_GAP) or 0)
@@ -1248,6 +1264,14 @@ local function Refresh()
         end
     end
     FinishLayout(y)
+    fitTries = fitTries + 1
+    local again = fitNext[1] ~= nil and fitTries < 6 and fitLastH < prevH
+    if again then
+        prevH = fitLastH
+        cols, size, fitted = fitNext[1], fitNext[2], true
+    end
+    until not again
+    main.fitted = fitted
 
     local st, ms = ns.stats, debugprofilestop() - t0
     st.refreshes, st.lastMs, st.totalMs = st.refreshes + 1, ms, st.totalMs + ms
@@ -1415,7 +1439,7 @@ end
 
 local BAG_EVENTS = { "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
     "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "QUEST_LOG_UPDATE", "CURSOR_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
-    "PLAYERBANKSLOTS_CHANGED", "BAG_CONTAINER_UPDATE" }
+    "PLAYERBANKSLOTS_CHANGED", "BAG_CONTAINER_UPDATE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }
 
 local function CreateMainFrame()
     main = CreateFrame("Frame", "dbagFrame", UIParent)
@@ -2026,6 +2050,10 @@ function handlers.PLAYER_EQUIPMENT_CHANGED()
     lookStamp = lookStamp + 1 -- upgrade arrows compare against what you wear
     RequestRefresh()
 end
+
+-- a new UI scale or screen size: fit the window to the screen again
+function handlers.UI_SCALE_CHANGED() RequestRefresh() end
+handlers.DISPLAY_SIZE_CHANGED = handlers.UI_SCALE_CHANGED
 
 function handlers.PLAYER_MONEY()
     if main:IsShown() then main.money:SetText(Money(GetMoney())) end
