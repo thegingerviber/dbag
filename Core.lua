@@ -2069,7 +2069,7 @@ function handlers.MERCHANT_SHOW()
     RequestRefresh()
     if dbagDB.autoSell then C_Timer.After(0.3, function() SafeCall("auto-sell", ns.SellVendor) end) end
     -- after selling, and once the vendor's list has loaded
-    if dbagDB.ammoBuy and ns.AutoBuyAmmo then C_Timer.After(0.8, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
+    if ns.AutoBuyAmmo then C_Timer.After(0.8, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
 end
 
 function handlers.PLAYER_ENTERING_WORLD()

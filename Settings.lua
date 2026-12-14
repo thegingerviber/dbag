@@ -441,10 +441,18 @@ function Sections.Ammo(p, x, y)
     y = Check(p, L["Buy ammo at vendors"], x, y, DB("ammoBuy"), function(v) dbagDB.ammoBuy = v; for _, r in ipairs(refreshers) do r() end end,
         L["Tops you up whenever you talk to a vendor who sells your ammo. Says in chat what it bought."])
 
-    local ammo = { { value = "current", text = L["What I'm using now"] } }
-    for _, a in ipairs(Logic.AMMO_LIST) do
-        ammo[#ammo + 1] = { value = a.id, text = L["%s (level %d)"]:format(C_Item.GetItemNameByID(a.id) or a.name, a.level) }
+    -- only ammo this game has: Classic's vendor ammo that exists here, plus
+    -- any you've seen on sale. Rebuilt each time settings open.
+    local ammo = {}
+    local function FillAmmo()
+        wipe(ammo)
+        ammo[1] = { value = "current", text = L["What I'm using now"] }
+        for _, a in ipairs(ns.AmmoChoices()) do
+            ammo[#ammo + 1] = { value = a.id, text = L["%s (level %d)"]:format(a.name, a.level) }
+        end
     end
+    FillAmmo()
+    refreshers[#refreshers + 1] = FillAmmo -- before the dropdown's own refresher
     y = Dropdown(p, L["Ammo to buy"], x, y, ammo, DB("ammoBuyID"), Set("ammoBuyID"))
     local buyDD = lastDropdown
     local keep = { { value = "fill", text = L["Fill my quiver / pouch"] } }

@@ -52,8 +52,44 @@ local function Room(id, stack)
     return special, all
 end
 
+-- Ammo on sale at vendors you've visited, so the settings list shows what
+-- this realm really has (WoW Forever may differ from Classic)
+function ns.NoteVendorAmmo(sold)
+    dbagDB.ammoSeen = dbagDB.ammoSeen or {}
+    for id in pairs(sold) do
+        local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(id)
+        if classID == PROJECTILE then dbagDB.ammoSeen[id] = true end
+    end
+end
+
+-- The "Ammo to buy" list: Classic's vendor ammo that exists in this game,
+-- plus any other ammo you've seen on sale. { id, name, level, kind }
+function ns.AmmoChoices()
+    local list, seen = {}, {}
+    local exists = C_Item.DoesItemExistByID
+    for _, a in ipairs(Logic.AMMO_LIST) do
+        if not exists or exists(a.id) then
+            list[#list + 1] = { id = a.id, name = C_Item.GetItemNameByID(a.id) or a.name, level = a.level, kind = a.kind }
+            seen[a.id] = true
+        end
+    end
+    for id in pairs(dbagDB.ammoSeen or {}) do
+        if not seen[id] then
+            local name, _, _, _, minLevel = C_Item.GetItemInfo(id)
+            local _, _, _, _, _, _, subclassID = C_Item.GetItemInfoInstant(id)
+            list[#list + 1] = { id = id, name = name or ("item " .. id), level = minLevel or 1,
+                kind = subclassID == 2 and "arrow" or "bullet" }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.kind ~= b.kind then return a.kind < b.kind end
+        if a.level ~= b.level then return a.level < b.level end
+        return a.name < b.name
+    end)
+    return list
+end
+
 function ns.AutoBuyAmmo()
-    if not dbagDB.ammoBuy or InCombatLockdown() then return end
     if not (MerchantFrame and MerchantFrame:IsShown()) then return end
 
     local sold, index = {}, {}
@@ -65,6 +101,8 @@ function ns.AutoBuyAmmo()
         end
         if id then sold[id], index[id] = true, i end
     end
+    ns.NoteVendorAmmo(sold) -- always, so the settings list knows this realm's ammo
+    if not dbagDB.ammoBuy or InCombatLockdown() then return end
     local have = AmmoInBags()
     local id = Logic.ChooseAmmo(dbagDB.ammoBuyID or "current", sold, have, WeaponKind(), UnitLevel("player"))
     if not id then return end
