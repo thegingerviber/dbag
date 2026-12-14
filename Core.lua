@@ -771,7 +771,8 @@ end
 local cols, size, rowH -- set at the start of each redraw
 -- Fitting on screen: the next columns/slot size to try (from FinishLayout),
 -- the height of the last layout, and whether this redraw had to fit
-local fitNext, fitLastH, fitted = {}, 0, false
+local fitNext, fitLastH, fitted, fitNoWiden = {}, 0, false, false
+local fitRoom = {} -- the room on screen at the last layout: width, height
 local ArtOverhang -- defined with FinishLayout
 local contentX = PADDING -- where the item grid starts (moves right when the sidebar shows)
 local needRetry, retries = false, 0
@@ -1190,8 +1191,8 @@ local function FinishLayout(y)
     local over = ArtOverhang()
     local maxW = UIParent:GetWidth() * ui / me - 16 - over.left - over.right
     local maxH = UIParent:GetHeight() * ui / me - 16 - over.top - over.bottom
-    fitNext[1], fitNext[2] = Logic.FitStep(cols, size, w, h, maxW, maxH, SPACING, 28)
-    fitLastH = h
+    fitNext[1], fitNext[2] = Logic.FitStep(cols, size, w, h, maxW, maxH, SPACING, 24, fitNoWiden)
+    fitLastH, fitRoom[1], fitRoom[2] = h, maxW, maxH
     main:SetSize(w, h)
     PinTop()
     -- sidebar counts
@@ -1239,8 +1240,8 @@ local function Refresh()
     local view = dbagDB.view
     ScanBags()
     cols, size = dbagDB.columns, dbagDB.slotSize
-    fitted = false
-    local fitTries, prevH = 0, math.huge
+    fitted, fitNoWiden = false, false
+    local fitTries, prevH, prevCols = 0, math.huge, cols
     repeat -- lays out once; again (wider, then smaller slots) if it ran off the screen
     SECTION_H = math.max(22, (dbagDB.headerSize or 13) + 9)
     rowH = size + SPACING
@@ -1296,9 +1297,15 @@ local function Refresh()
     end
     FinishLayout(y)
     fitTries = fitTries + 1
-    local again = fitNext[1] ~= nil and fitTries < 6 and fitLastH < prevH
+    if fitTries > 1 and fitLastH >= prevH and not fitNoWiden then
+        -- more columns didn't make it shorter (every section is already one
+        -- row): go back to the columns before, and shrink the slots instead
+        fitNoWiden, cols = true, prevCols
+        fitNext[1], fitNext[2] = Logic.FitStep(cols, size, 0, fitLastH, fitRoom[1], fitRoom[2], SPACING, 24, true)
+    end
+    local again = fitNext[1] ~= nil and fitTries < 8 and (fitLastH < prevH or fitNoWiden)
     if again then
-        prevH = fitLastH
+        prevH, prevCols = math.min(prevH, fitLastH), cols
         cols, size, fitted = fitNext[1], fitNext[2], true
     end
     until not again

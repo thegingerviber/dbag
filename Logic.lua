@@ -586,12 +586,13 @@ end
 -- its width w and height h) and the room on screen (maxW, maxH), returns the
 -- columns and slot size to try next, or nil when it fits or can't do better.
 -- Wider first (more columns, as far as the screen allows), then smaller slots
--- (never below minSize). spacing: the gap between slots.
-function Logic.FitStep(cols, size, w, h, maxW, maxH, spacing, minSize)
+-- (never below minSize). spacing: the gap between slots. noWiden: widening
+-- didn't help last time (every section already fits on one row), so shrink.
+function Logic.FitStep(cols, size, w, h, maxW, maxH, spacing, minSize, noWiden)
     if h <= maxH then return nil end
     local colW = size + spacing
     local roomCols = cols + math.max(0, math.floor((maxW - w) / colW))
-    if roomCols > cols then
+    if roomCols > cols and not noWiden then
         -- rows shrink roughly in step with columns: aim straight for enough
         return math.min(roomCols, math.max(cols + 1, math.ceil(cols * h / maxH))), size
     end
