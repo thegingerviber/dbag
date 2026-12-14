@@ -447,7 +447,12 @@ function Sections.Ammo(p, x, y)
     local function FillAmmo()
         wipe(ammo)
         ammo[1] = { value = "current", text = L["What I'm using now"] }
+        local group -- grouped: Arrows, then Bullets (the list comes sorted that way)
         for _, a in ipairs(ns.AmmoChoices()) do
+            if a.kind ~= group then
+                group = a.kind
+                ammo[#ammo + 1] = { header = a.kind == "arrow" and L["Arrows"] or L["Bullets"] }
+            end
             ammo[#ammo + 1] = { value = a.id, text = L["%s (level %d)"]:format(a.name, a.level) }
         end
     end
