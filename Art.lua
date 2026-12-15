@@ -162,7 +162,7 @@ local ART_SETS = {
         scale = 0.8, outset = 62,
         inner = { 82, 85, 83, 87 },
         corners = { tl = { 182, 197 }, tr = { 170, 197 }, bl = { 179, 168 }, br = { 170, 168 } },
-        minWidth = 790,
+        minWidth = 780,
         grip = { "Plate", "Crest" },
         title = { 1, 0.85, 0.55 },
         titleY = 0,
