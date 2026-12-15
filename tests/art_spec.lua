@@ -34,6 +34,18 @@ end
 describe("painted themes", function()
     local Logic, SETS = Load()
 
+    it("reads a corner given as several boxes", function()
+        local set = { scale = 1, outset = 10, inner = { 20, 20, 20, 20 }, ornaments = {},
+            corners = { tl = { 30, 40 }, tr = { 30, 40 }, bl = { { 100, 15 }, { 25, 60 } }, br = { 30, 40 } } }
+        local bl = {}
+        for _, p in ipairs(Logic.ArtParts(set, 400, 300)) do
+            if p.name == "bottom-left corner" then bl[#bl + 1] = p end
+        end
+        assert.equal(2, #bl)
+        assert.same({ -10, 295, 90, 310 }, { bl[1][1], bl[1][2], bl[1][3], bl[1][4] }) -- wide, short
+        assert.same({ -10, 250, 15, 310 }, { bl[2][1], bl[2][2], bl[2][3], bl[2][4] }) -- narrow, tall
+    end)
+
     it("have at least one theme to check", function()
         assert.is_not_nil(next(SETS))
     end)

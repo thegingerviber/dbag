@@ -461,21 +461,28 @@ local function Anchor(point, w, h, o)
 end
 
 -- Every part of a painted frame: its four bars, its corner pieces (as far
--- as they reach in: Art.lua's `corners`) and each ornament
+-- as they reach in: Art.lua's `corners`, each one box { across, in } or a
+-- list of boxes, e.g. a wide short one and a narrow tall one) and each ornament
 function Logic.ArtParts(set, w, h)
     local D, o = set.scale, set.outset
     local il, ir, it, ib = set.inner[1] * D, set.inner[2] * D, set.inner[3] * D, set.inner[4] * D
-    local c = set.corners
     local parts = {
         { -o, -o, -o + il, h + o, name = "left bar" },
         { w + o - ir, -o, w + o, h + o, name = "right bar" },
         { -o, -o, w + o, -o + it, name = "top bar" },
         { -o, h + o - ib, w + o, h + o, name = "bottom bar" },
-        { -o, -o, -o + c.tl[1] * D, -o + c.tl[2] * D, name = "top-left corner" },
-        { w + o - c.tr[1] * D, -o, w + o, -o + c.tr[2] * D, name = "top-right corner" },
-        { -o, h + o - c.bl[2] * D, -o + c.bl[1] * D, h + o, name = "bottom-left corner" },
-        { w + o - c.br[1] * D, h + o - c.br[2] * D, w + o, h + o, name = "bottom-right corner" },
     }
+    local names = { tl = "top-left corner", tr = "top-right corner", bl = "bottom-left corner", br = "bottom-right corner" }
+    for _, id in ipairs({ "tl", "tr", "bl", "br" }) do
+        local boxes = set.corners[id]
+        if type(boxes[1]) ~= "table" then boxes = { boxes } end
+        for _, b in ipairs(boxes) do
+            local across, down = b[1] * D, b[2] * D
+            local x0 = id:find("l", 2, true) and -o or w + o - across
+            local y0 = id:sub(1, 1) == "t" and -o or h + o - down
+            parts[#parts + 1] = { x0, y0, x0 + across, y0 + down, name = names[id] }
+        end
+    end
     for _, orn in ipairs(set.ornaments) do
         local file, uw, uh, _, _, dw, point, x, y = unpack(orn)
         local ax, ay = Anchor(point, w, h, o)

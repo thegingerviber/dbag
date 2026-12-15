@@ -202,10 +202,13 @@ local ART_SETS = {
     forsaken = {
         folder = "Forsaken",
         frame = { 512, 512, 512, 512, 194, 194, 188, 207 },
-        scale = 0.89, outset = 62,
+        scale = 0.89, outset = 64,
         inner = { 62, 62, 49, 66 },
-        corners = { tl = { 184, 182 }, tr = { 184, 183 }, bl = { 190, 200 }, br = { 190, 202 } },
-        minWidth = 840,
+        corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
+            tl = { { 184, 52 }, { 100, 182 } }, tr = { { 184, 52 }, { 100, 183 } },
+            bl = { { 190, 77 }, { 93, 200 } }, br = { { 190, 77 }, { 93, 202 } },
+        },
+        minWidth = 680,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.6 },
         titleY = 2,
