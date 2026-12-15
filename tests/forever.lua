@@ -23,6 +23,8 @@ forever.CONFIRMED = {
     "CreateFrame", "C_Timer.After", "time",
     -- saving each character's bags, working since 1.0
     "GetRealmName", "Enum.BagIndex",
+    -- sorting, working since 1.0
+    "C_Item.GetItemMaxStackSizeByID", "C_Timer.NewTicker", "GetTime",
 }
 -- Used by dBag but NOT yet confirmed on Forever. The stand-in leaves these
 -- out, so dBag's code must work without them:
@@ -64,21 +66,47 @@ function forever.Game(opts)
     local bags = opts.bags or {}
 
     local function Info(id) return items[id] or {} end
-    g.used, g.cursor, g.letter, g.timers, g.frames = {}, nil, {}, {}, {}
+    g.used, g.cursor, g.letter, g.timers, g.frames, g.tickers, g.now = {}, nil, {}, {}, {}, {}, 0
     local C_Container = {
         UseContainerItem = function(bag, slot)
             local it = bags[bag] and bags[bag].items[slot]
             g.used[#g.used + 1] = { bag = bag, slot = slot, id = it and it[1] }
             if bags[bag] then bags[bag].items[slot] = nil end -- sold
         end,
+        -- Like the game: the first call picks an item up (it stays in its slot,
+        -- held); the next puts it down: into an empty slot, onto the same item
+        -- (stacks merge up to the stack size), or swapping with another item.
         PickupContainerItem = function(bag, slot)
-            local it = bags[bag] and bags[bag].items[slot]
-            if it and not it.locked then g.cursor = { bag = bag, slot = slot, id = it[1], bound = it.bound } end
+            local b = bags[bag]
+            if not b then return end
+            local it = b.items[slot]
+            if not g.cursor then
+                if it and not it.locked then g.cursor = { bag = bag, slot = slot, id = it[1], bound = it.bound } end
+                return
+            end
+            local from = g.cursor
+            g.cursor = nil
+            if from.bag == bag and from.slot == slot then return end
+            local src = bags[from.bag].items[from.slot]
+            if not it then
+                b.items[slot], bags[from.bag].items[from.slot] = src, nil
+            elseif it[1] == src[1] then
+                local max = (items[it[1]] or {}).stack or 1
+                local moved = math.min(src[2], max - it[2])
+                it[2], src[2] = it[2] + moved, src[2] - moved
+                if src[2] <= 0 then bags[from.bag].items[from.slot] = nil end
+            else
+                b.items[slot], bags[from.bag].items[from.slot] = src, it
+            end
+            g.moves = (g.moves or 0) + 1
         end,
         GetContainerNumSlots = function(bag) return bags[bag] and bags[bag].size or 0 end,
         GetContainerItemInfo = function(bag, slot)
             local it = bags[bag] and bags[bag].items[slot]
-            return it and { itemID = it[1], stackCount = it[2], isLocked = it.locked or false } or nil
+            if not it then return nil end
+            local name = (items[it[1]] or {}).name or ("item " .. it[1])
+            return { itemID = it[1], stackCount = it[2], isLocked = it.locked or false,
+                hyperlink = "|cffffffff|Hitem:" .. it[1] .. "::::|h[" .. name .. "]|h|r", quality = 1 }
         end,
         GetContainerNumFreeSlots = function(bag)
             local b = bags[bag]
@@ -92,6 +120,7 @@ function forever.Game(opts)
         GetItemInfoInstant = function(id) local i = Info(id); return id, nil, nil, nil, nil, i.classID, i.subclassID end,
         GetItemInfo = function(id) local i = Info(id); return i.name, nil, nil, nil, i.minLevel, nil, nil, i.stack end,
         GetItemNameByID = function(id) return Info(id).name end,
+        GetItemMaxStackSizeByID = function(id) return Info(id).stack or 1 end,
         -- not confirmed on Forever: dBag must cope without it
         GetItemFamily = nil,
     }
@@ -132,7 +161,16 @@ function forever.Game(opts)
         UnitName = function() return opts.me or "Honkychonk" end,
         UnitFactionGroup = function() return "Alliance" end,
         CreateFrame = function() local f = FakeFrame(); g.frames[#g.frames + 1] = f; return f end,
-        C_Timer = { After = function(sec, fn) g.timers[#g.timers + 1] = { sec = sec, fn = fn } end },
+        C_Timer = {
+            After = function(sec, fn) g.timers[#g.timers + 1] = { sec = sec, fn = fn } end,
+            NewTicker = function(_, fn)
+                local t = { fn = fn }
+                function t.Cancel() t.cancelled = true end
+                g.tickers[#g.tickers + 1] = t
+                return t
+            end,
+        },
+        GetTime = function() return g.now end,
         time = function() return 1000 end,
         GetMoney = function() return g.money end,
         GetMoneyString = function(c) return c .. "c" end,
@@ -142,7 +180,7 @@ function forever.Game(opts)
         -- not confirmed on Forever: only there when a test says so
         UnitGUID = opts.guid and function() return opts.guid end or nil,
         Enum = { BagIndex = {} },
-        InCombatLockdown = function() return false end,
+        InCombatLockdown = function() return g.combat or false end,
         GetInventoryItemID = function(_, slot) return slot == 18 and opts.ranged or nil end,
         NUM_BAG_SLOTS = 4,
         bit = { band = function(a, b) -- Lua 5.1 has no bitwise ops; enough for item families
@@ -155,9 +193,21 @@ function forever.Game(opts)
         end },
         print = function(msg) g.printed[#g.printed + 1] = msg end,
         math = math, string = string, table = table, pairs = pairs, ipairs = ipairs, select = select,
-        tonumber = tonumber, tostring = tostring, type = type, wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
+        tonumber = tonumber, tostring = tostring, type = type, pcall = pcall, error = error, next = next,
+        setmetatable = setmetatable, getmetatable = getmetatable, unpack = unpack, rawget = rawget, wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
     }
     env._G = env
+    -- runs every live ticker once per step, as if frames passed; stops when
+    -- none are left running or after maxSteps
+    function g.RunTickers(maxSteps)
+        for _ = 1, maxSteps or 10000 do
+            local live = false
+            for _, t in ipairs(g.tickers) do
+                if not t.cancelled then live = true; g.now = g.now + 0.05; t.fn() end
+            end
+            if not live then return end
+        end
+    end
     -- runs any C_Timer.After waits, as if the time passed
     function g.RunTimers()
         local t = g.timers
