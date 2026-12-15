@@ -89,6 +89,7 @@ function ns.Characters()
     return list
 end
 function ns.MyKey() return myKey end
+function ns.MyRecord() return rec end
 
 -- Removes a character you no longer play from dbag's records (not yourself)
 function ns.ForgetCharacter(key)
@@ -264,9 +265,18 @@ f:SetScript("OnEvent", function(_, event, arg)
     if event == "PLAYER_LOGIN" then
         dbagInventory = dbagInventory or {}
         local name, realm = UnitName("player"), GetRealmName()
-        myKey = name .. "-" .. realm
+        local class = select(2, UnitClass("player"))
+        -- keyed by the game's character id too: Forever allows two characters
+        -- with the same name on one realm (see Logic.CharacterKey)
+        myKey = Logic.CharacterKey(name, realm, UnitGUID and UnitGUID("player"))
+        local known = dbagInventory[myKey] ~= nil
+            or Logic.AdoptOldRecord(dbagInventory, myKey, name .. "-" .. realm, class)
         rec = dbagInventory[myKey] or {}
-        rec.name, rec.class = name, select(2, UnitClass("player"))
+        rec.name, rec.class = name, class
+        -- each character keeps its own theme; a new one starts on its class's
+        if not rec.theme then
+            rec.theme = Logic.StartingTheme(not known, class, dbagDB and dbagDB.theme, ns.CLASS_THEMES or {})
+        end
         rec.faction = UnitFactionGroup("player")
         rec.bags, rec.bank, rec.equipped = rec.bags or {}, rec.bank or {}, rec.equipped or {}
         dbagInventory[myKey] = rec
@@ -274,6 +284,7 @@ f:SetScript("OnEvent", function(_, event, arg)
             "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
             f:RegisterEvent(e)
         end
+        if ns.ApplyTheme then ns.SafeCall("theme", ns.ApplyTheme) end
         ns.SafeCall("record", RecordBags)
     elseif event == "PLAYER_MONEY" then
         if rec then rec.gold = GetMoney() end

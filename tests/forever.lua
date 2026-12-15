@@ -21,11 +21,13 @@ forever.CONFIRMED = {
     "C_Container.PickupContainerItem", "ClickSendMailItemButton", "CursorHasItem", "ClearCursor", "ClearSendMail",
     "SendMailNameEditBox", "SendMailSubjectEditBox", "MailFrameTab2", "UnitName", "UnitFactionGroup",
     "CreateFrame", "C_Timer.After", "time",
+    -- saving each character's bags, working since 1.0
+    "GetRealmName", "Enum.BagIndex",
 }
 -- Used by dBag but NOT yet confirmed on Forever. The stand-in leaves these
 -- out, so dBag's code must work without them:
 --   HasSendMailItem, GetMerchantItemID, C_Item.GetItemFamily,
---   C_Item.DoesItemExistByID, MenuUtil
+--   C_Item.DoesItemExistByID, MenuUtil, UnitGUID
 
 -- A frame that accepts any method call and remembers its scripts, enough
 -- for files that make an event frame when they load
@@ -135,7 +137,11 @@ function forever.Game(opts)
         GetMoney = function() return g.money end,
         GetMoneyString = function(c) return c .. "c" end,
         UnitLevel = function() return opts.level or 60 end,
-        UnitClass = function() return "Hunter", "HUNTER" end,
+        UnitClass = function() return opts.class or "Hunter", opts.class or "HUNTER" end,
+        GetRealmName = function() return opts.realm or "Forever" end,
+        -- not confirmed on Forever: only there when a test says so
+        UnitGUID = opts.guid and function() return opts.guid end or nil,
+        Enum = { BagIndex = {} },
         InCombatLockdown = function() return false end,
         GetInventoryItemID = function(_, slot) return slot == 18 and opts.ranged or nil end,
         NUM_BAG_SLOTS = 4,

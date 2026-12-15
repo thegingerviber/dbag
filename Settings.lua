@@ -45,7 +45,7 @@ local TIPS = {
     [L["Sell gear below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
     [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level."],
     [L["Keep"]] = L["How much to top up to. Fill my quiver / pouch fills it to the brim (or one stack, with no quiver). It never buys more than fits in your bags."],
-    [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race."],
+    [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race. Each character keeps its own."],
     [L["Opens in"]] = L["Which view the bags open in. You can switch any time with the tabs at the top."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
     [L["Low ammo warning"]] = L["Warns you on screen when your arrows or bullets drop below this. Set to Off for no warning."],
@@ -274,8 +274,8 @@ function Sections.Look(p, x, y)
         if #members > 0 and group ~= "Standard" then themeOptions[#themeOptions + 1] = { header = L[group] } end
         for _, th in ipairs(members) do themeOptions[#themeOptions + 1] = { value = th.id, text = th.name } end
     end
-    y = Dropdown(p, L["Theme"], x, y, themeOptions, DB("theme"), function(v)
-        dbagDB.theme = v
+    y = Dropdown(p, L["Theme"], x, y, themeOptions, function() return ns.ThemeID() end, function(v)
+        ns.SaveTheme(v) -- this character only
         ns.ApplyTheme()
         for _, pt in ipairs(painters) do pt(ns.Theme()) end
     end)

@@ -2327,7 +2327,7 @@ ns.ApplyLook = function() ApplyLook() end
 ns.UpdateLockIcon = function() UpdateLockIcon() end
 ns.SetView = function(id) SetView(id) end
 ns.SetTheme = function(id)
-    dbagDB.theme = id
+    ns.SaveTheme(id)
     ns.ApplyTheme()
     print(TAG .. L["theme: %s"]:format(ns.Theme().name))
 end

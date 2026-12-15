@@ -74,8 +74,25 @@ ns.CAT_COLOR = {
     vendor = hex("#8a8a8a"),   -- grey
 }
 
+-- Each class's own theme, which a new character starts on
+ns.CLASS_THEMES = { HUNTER = "hunterpack", ROGUE = "roguekit", PALADIN = "paladin", WARRIOR = "warrior",
+    PRIEST = "priest", MAGE = "mage", WARLOCK = "warlock", SHAMAN = "shaman", DRUID = "druid" }
+
+-- The theme for the character you're on (saved with that character). Before
+-- login has told dBag who you are, the theme last shared by everyone.
+function ns.ThemeID()
+    local rec = ns.MyRecord and ns.MyRecord()
+    return (rec and rec.theme) or (dbagDB and dbagDB.theme) or "hunterpack"
+end
+
 function ns.Theme()
-    return ns.THEME_BY_ID[dbagDB and dbagDB.theme or "hunterpack"] or ns.THEMES[1]
+    return ns.THEME_BY_ID[ns.ThemeID()] or ns.THEMES[1]
+end
+
+-- Changes the theme for the character you're on only
+function ns.SaveTheme(id)
+    local rec = ns.MyRecord and ns.MyRecord()
+    if rec then rec.theme = id elseif dbagDB then dbagDB.theme = id end
 end
 
 local themed = {}

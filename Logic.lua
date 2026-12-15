@@ -390,7 +390,35 @@ end
 -- The realm part of a character key ("Name-Realm"). WoW Forever can report
 -- a blank realm, giving keys like "Name-", so a blank realm is "" (not nil).
 function Logic.RealmOf(key)
-    return key and key:match("^[^%-]*%-(.*)$") or ""
+    return key and key:match("^[^%-]*%-([^#]*)") or ""
+end
+
+-- A character's key in dBag's records. WoW Forever allows two characters
+-- with the same name on one realm, so the game's own character id (GUID)
+-- is added: "Name-Realm#Player-1-0A1B2C3D". Without a GUID: "Name-Realm".
+function Logic.CharacterKey(name, realm, guid)
+    local key = name .. "-" .. realm
+    if guid and guid ~= "" then key = key .. "#" .. guid end
+    return key
+end
+
+-- Records saved before 1.2.0 used "Name-Realm" only. The first character of
+-- that name and class to log in takes the old record over; a same-named
+-- character of another class leaves it for its owner. Returns true if moved.
+function Logic.AdoptOldRecord(inv, newKey, oldKey, class)
+    if newKey == oldKey or inv[newKey] or not inv[oldKey] then return false end
+    local old = inv[oldKey]
+    if old.class and old.class ~= class then return false end
+    inv[newKey], inv[oldKey] = old, nil
+    return true
+end
+
+-- Each character's theme. A character dBag already knew starts on the theme
+-- that was set for everyone before 1.2.0; a new one starts on its class's
+-- theme. classThemes: { HUNTER = "hunterpack", ... }
+function Logic.StartingTheme(isNew, class, sharedTheme, classThemes)
+    if not isNew and sharedTheme then return sharedTheme end
+    return classThemes[class] or sharedTheme or "hunterpack"
 end
 
 -- Slots used and total in a snapshot (a list of bags, each { size, items })
