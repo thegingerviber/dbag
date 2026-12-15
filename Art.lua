@@ -158,17 +158,17 @@ local ART_SETS = {
     },
     horde = {
         folder = "Horde",
-        frame = { 512, 512, 511, 512, 182, 170, 197, 168 },
+        frame = { 512, 512, 511, 512, 201, 199, 197, 168 },
         scale = 0.8, outset = 62,
         inner = { 82, 85, 83, 87 },
-        corners = { tl = { 182, 197 }, tr = { 170, 197 }, bl = { 179, 168 }, br = { 170, 168 } },
-        minWidth = 780,
+        corners = { tl = { 191, 197 }, tr = { 189, 197 }, bl = { 179, 168 }, br = { 179, 168 } },
+        minWidth = 810,
         grip = { "Plate", "Crest" },
         title = { 1, 0.85, 0.55 },
         titleY = 0,
         tiles = { -- plain beams repeat; the spikes and drapes stay in the corners
             top = { "EdgeTop", 14.7, 197, 256 }, bottom = { "EdgeBottom", 14.7, 168, 256 },
-            left = { "EdgeLeft", 14.7, 182, 256 }, right = { "EdgeRight", 14.7, 170, 256 },
+            left = { "EdgeLeft", 14.7, 201, 256 }, right = { "EdgeRight", 14.7, 199, 256 },
         },
         ornaments = {
             { "SideLeft",   83, 177, 128, 256,  66, "LEFT",       40,    2, 1 },
@@ -176,8 +176,6 @@ local ART_SETS = {
             { "Spike",      47,  62,  64,  64,  38, "BOTTOM",      6,   48, 1 },
             { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
             { "Plate",  512, 170, 512, 256, 420, "TOP",        0,  -22, 2 },
-            { "Banner", 214, 256, 256, 256, 105, "TOPLEFT",   70,  -74, 4 },
-            { "Tome",   246, 256, 256, 256, 110, "TOPRIGHT", -70,  -70, 4 },
         },
     },
     mulgore = {
