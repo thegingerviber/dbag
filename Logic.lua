@@ -66,6 +66,17 @@ end
 
 -- An item you've put in a section yourself stays there, as long as that
 -- section still exists; otherwise the automatic rules decide
+-- When an item is dragged to another category (or back to automatic), the
+-- one-stack mark on the slot it came from must go, or the mark would keep
+-- that stack in Mail to Alt / Vendor / Auction House. pickup: { bag, slot }.
+function Logic.ClearStackMark(slotAssign, pickup, itemID)
+    if not (slotAssign and pickup) then return false end
+    local key = pickup[1] .. ":" .. pickup[2]
+    local mark = slotAssign[key]
+    if mark and mark.id == itemID then slotAssign[key] = nil; return true end
+    return false
+end
+
 -- Sections that take one stack at a time rather than every stack of an item
 -- (you auction, mail or sell one stack and keep the rest)
 Logic.PER_STACK = { ah = true, mail = true, vendor = true }

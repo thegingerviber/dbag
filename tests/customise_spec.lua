@@ -92,3 +92,18 @@ describe("buying ammo", function()
         assert.equal(0, Logic.AmmoToBuy(1000, 1200, 0, 800, 200))
     end)
 end)
+
+describe("dragging a marked stack out of Mail to Alt", function()
+    it("clears the one-stack mark on the slot it came from", function()
+        local marks = { ["0:3"] = { id = 2589, to = "mail" } }
+        assert.is_true(Logic.ClearStackMark(marks, { 0, 3 }, 2589))
+        assert.is_nil(marks["0:3"])
+    end)
+    it("leaves other slots' marks, and a mark for a different item, alone", function()
+        local marks = { ["0:3"] = { id = 2589, to = "mail" }, ["0:4"] = { id = 2589, to = "mail" } }
+        assert.is_false(Logic.ClearStackMark(marks, { 0, 3 }, 9999))
+        assert.is_true(Logic.ClearStackMark(marks, { 0, 3 }, 2589))
+        assert.is_truthy(marks["0:4"])
+        assert.is_false(Logic.ClearStackMark(marks, nil, 2589))
+    end)
+end)

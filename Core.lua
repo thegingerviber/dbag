@@ -612,6 +612,7 @@ local function AssignCursorItem(sectionId)
         return true
     end
     dbagDB.assign[itemID] = sectionId
+    Logic.ClearStackMark(dbagDB.slotAssign, ns.lastPickup, itemID) -- it's leaving Mail to Alt etc.
     ClearCursor()
     print(TAG .. L["%s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
     ns.RefreshAfterAssign()
@@ -1693,6 +1694,7 @@ local function CreateMainFrame()
             if not itemID then return false end
             if id then return AssignCursorItem(id) end
             dbagDB.assign[itemID] = nil
+            Logic.ClearStackMark(dbagDB.slotAssign, ns.lastPickup, itemID)
             ClearCursor()
             print(TAG .. L["%s is back to automatic sorting."]:format(C_Item.GetItemNameByID(itemID) or L["Item"]))
             ns.RefreshAfterAssign()
