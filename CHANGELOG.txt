@@ -1,0 +1,12 @@
+1.2.0
+- New: Categories page in settings. Hide, rename, recolour and drag categories into any order
+- New: hidden categories send their items to Miscellaneous
+- New: send old gear to Vendor automatically by quality or item level (weapons and armour only)
+- New: ammo restock at vendors, for hunters, warriors and rogues (Settings > Ammo), with a test button for the low ammo warning
+- New: each character remembers its own theme; new characters start on their class's theme
+- Changed: settings tidied up, with Categories, Shortcuts, Ammo and Camping on their own pages
+- Changed: the window fits your screen, adding columns or shrinking slots when it would run off the bottom
+- Changed: Window scale now goes up to 125%
+- Fixed: characters with the same name on one realm overwrote each other
+- Fixed: a stack dragged out of Mail to Alt, Vendor or Auction House stayed put
+- Fixed: the Orc and Undead frames' side banners

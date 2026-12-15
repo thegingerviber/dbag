@@ -4,6 +4,7 @@
 ## Author: Dave
 ## Version: 1.2.0
 ## Category: Bags & Inventory
+## X-Curse-Project-ID: 1850132
 ## SavedVariables: dbagDB, dbagInventory
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## AddonCompartmentFunc: dbag_OnCompartmentClick

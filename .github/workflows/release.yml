@@ -1,0 +1,66 @@
+# Uploads dBag to CurseForge.
+#
+# How to release: on GitHub, open Actions > "Release to CurseForge" >
+# "Run workflow", type the version (e.g. 1.2.0) and run it. The version must
+# match "## Version:" in dbag.toc, and the tests must pass, or nothing is
+# uploaded. (Pushing a tag like 1.2.0 also works.)
+#
+# Needs the repository secret CF_API_KEY (a CurseForge API token).
+name: Release to CurseForge
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (must match ## Version in dbag.toc)"
+        required: true
+  push:
+    tags:
+      - "*"
+
+permissions:
+  contents: write # to add the version tag
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      VERSION: ${{ github.event.inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the version matches dbag.toc
+        run: |
+          TOC=$(grep -m1 '^## Version:' dbag.toc | sed 's/## Version: *//' | tr -d '\r')
+          echo "dbag.toc says $TOC, releasing $VERSION"
+          if [ "$TOC" != "$VERSION" ]; then
+            echo "::error::dbag.toc is version $TOC, not $VERSION. Bump the version first."
+            exit 1
+          fi
+
+      - name: Check there's a changelog entry for this version
+        run: |
+          if ! grep -q "^$VERSION\$" CHANGELOG.txt; then
+            echo "::error::CHANGELOG.txt has no section for $VERSION."
+            exit 1
+          fi
+
+      # the same test setup as tests.yml, which already runs on every push
+      - uses: leafo/gh-actions-lua@v10
+        with:
+          luaVersion: "5.1"
+      - uses: leafo/gh-actions-luarocks@v4
+      - name: Run the tests
+        run: luarocks install busted && busted
+
+      - name: Tag this version (when run by hand)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git tag "$VERSION"
+          git push origin "$VERSION"
+
+      - name: Package and upload to CurseForge
+        uses: BigWigsMods/packager@v2

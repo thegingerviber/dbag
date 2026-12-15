@@ -1,5 +1,10 @@
 # Files left out of the release zip (for the BigWigs packager / CurseForge)
 package-as: dbag
+
+# The changelog shown on CurseForge for each upload
+manual-changelog:
+  filename: CHANGELOG.txt
+  markup-type: plain
 ignore:
   - tests
   - tools
@@ -8,3 +13,4 @@ ignore:
   - .luacheckrc
   - .github
   - README.md
+  - CHANGELOG.txt
