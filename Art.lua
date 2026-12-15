@@ -158,16 +158,16 @@ local ART_SETS = {
     },
     horde = {
         folder = "Horde",
-        frame = { 512, 512, 511, 512, 182, 170, 197, 145 },
+        frame = { 512, 512, 511, 512, 182, 170, 197, 168 },
         scale = 0.8, outset = 62,
         inner = { 82, 85, 83, 87 },
-        corners = { tl = { 182, 197 }, tr = { 170, 197 }, bl = { 179, 145 }, br = { 170, 145 } },
+        corners = { tl = { 182, 197 }, tr = { 170, 197 }, bl = { 179, 168 }, br = { 170, 168 } },
         minWidth = 790,
         grip = { "Plate", "Crest" },
         title = { 1, 0.85, 0.55 },
         titleY = 0,
         tiles = { -- plain beams repeat; the spikes and drapes stay in the corners
-            top = { "EdgeTop", 14.7, 197, 256 }, bottom = { "EdgeBottom", 14.7, 145, 256 },
+            top = { "EdgeTop", 14.7, 197, 256 }, bottom = { "EdgeBottom", 14.7, 168, 256 },
             left = { "EdgeLeft", 14.7, 182, 256 }, right = { "EdgeRight", 14.7, 170, 256 },
         },
         ornaments = {
@@ -203,16 +203,16 @@ local ART_SETS = {
     },
     forsaken = {
         folder = "Forsaken",
-        frame = { 512, 512, 507, 512, 160, 151, 131, 127 },
+        frame = { 512, 512, 507, 512, 160, 151, 131, 141 },
         scale = 0.8, outset = 74,
         inner = { 79, 80, 74, 82 },
-        corners = { tl = { 160, 131 }, tr = { 151, 131 }, bl = { 160, 127 }, br = { 151, 127 } },
+        corners = { tl = { 160, 131 }, tr = { 151, 131 }, bl = { 160, 141 }, br = { 151, 141 } },
         minWidth = 420,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.6 },
         titleY = -20,
         tiles = { -- plain rails repeat; the lanterns stay whole on top
-            top = { "EdgeTop", 16.4, 131, 256 }, bottom = { "EdgeBottom", 16.4, 127, 256 },
+            top = { "EdgeTop", 16.4, 131, 256 }, bottom = { "EdgeBottom", 16.4, 141, 256 },
             left = { "EdgeLeft", 16.4, 160, 256 }, right = { "EdgeRight", 16.4, 151, 256 },
         },
         ornaments = {
