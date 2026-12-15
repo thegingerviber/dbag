@@ -16,6 +16,7 @@ Inventory.lua
 Core.lua
 View.lua
 Sort.lua
+Selling.lua
 Mail.lua
 Ammo.lua
 Settings.lua

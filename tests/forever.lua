@@ -15,7 +15,42 @@ forever.CONFIRMED = {
     "GetMoney", "GetMoneyString", "UnitLevel", "UnitClass", "InCombatLockdown", "GetInventoryItemID",
     -- seen working in the ammo restock test, 14 December 2026
     "GetMerchantNumItems", "BuyMerchantItem", "C_MerchantFrame.GetItemInfo", "MerchantFrame",
+    -- selling, working in game since 1.0
+    "C_Container.UseContainerItem",
+    -- Mail to Alt letter filling, seen working 4 December 2026
+    "C_Container.PickupContainerItem", "ClickSendMailItemButton", "CursorHasItem", "ClearCursor", "ClearSendMail",
+    "SendMailNameEditBox", "SendMailSubjectEditBox", "MailFrameTab2", "UnitName", "UnitFactionGroup",
+    "CreateFrame", "C_Timer.After", "time",
 }
+-- Used by dBag but NOT yet confirmed on Forever. The stand-in leaves these
+-- out, so dBag's code must work without them:
+--   HasSendMailItem, GetMerchantItemID, C_Item.GetItemFamily,
+--   C_Item.DoesItemExistByID, MenuUtil
+
+-- A frame that accepts any method call and remembers its scripts, enough
+-- for files that make an event frame when they load
+local FakeFrame
+local SIZES = { GetStringWidth = 40, GetWidth = 40, GetHeight = 18 }
+FakeFrame = function()
+    local scripts, frame, shown, text = {}, {}, true, nil
+    return setmetatable(frame, { __index = function(_, k)
+        if not k:match("^%u") then return nil end -- fields (b.name, sec.alts) are plain values; methods start with a capital
+        if k == "SetScript" or k == "HookScript" then return function(_, name, fn) scripts[name] = fn end end
+        if k == "GetScript" then return function(_, name) return scripts[name] end end
+        if k == "Fire" then return function(_, event, ...) if scripts.OnEvent then scripts.OnEvent(frame, event, ...) end end end
+        if k == "Click" then return function(self) if scripts.OnClick then scripts.OnClick(self, "LeftButton") end end end
+        if k == "Show" then return function() shown = true end end
+        if k == "Hide" then return function() shown = false end end
+        if k == "SetShown" then return function(_, v) shown = v and true or false end end
+        if k == "IsShown" then return function() return shown end end
+        if k == "SetText" then return function(_, t) text = t end end
+        if k == "GetText" then return function() return text end end
+        if SIZES[k] then return function() return SIZES[k] end end
+        if k == "GetFontString" or k:match("^Create") then return function() return FakeFrame() end end
+        return function() end
+    end })
+end
+forever.FakeFrame = FakeFrame
 
 -- Builds a fake game. opts:
 --   bags     = { [bag] = { size = 16, family = 0, items = { [slot] = { id, count } } } }
@@ -27,11 +62,21 @@ function forever.Game(opts)
     local bags = opts.bags or {}
 
     local function Info(id) return items[id] or {} end
+    g.used, g.cursor, g.letter, g.timers, g.frames = {}, nil, {}, {}, {}
     local C_Container = {
+        UseContainerItem = function(bag, slot)
+            local it = bags[bag] and bags[bag].items[slot]
+            g.used[#g.used + 1] = { bag = bag, slot = slot, id = it and it[1] }
+            if bags[bag] then bags[bag].items[slot] = nil end -- sold
+        end,
+        PickupContainerItem = function(bag, slot)
+            local it = bags[bag] and bags[bag].items[slot]
+            if it and not it.locked then g.cursor = { bag = bag, slot = slot, id = it[1], bound = it.bound } end
+        end,
         GetContainerNumSlots = function(bag) return bags[bag] and bags[bag].size or 0 end,
         GetContainerItemInfo = function(bag, slot)
             local it = bags[bag] and bags[bag].items[slot]
-            return it and { itemID = it[1], stackCount = it[2] } or nil
+            return it and { itemID = it[1], stackCount = it[2], isLocked = it.locked or false } or nil
         end,
         GetContainerNumFreeSlots = function(bag)
             local b = bags[bag]
@@ -63,7 +108,30 @@ function forever.Game(opts)
             g.bought[#g.bought + 1] = { id = m.id, n = n }
             g.money = g.money - math.floor(m.price / (m.per or 1) * n)
         end,
-        MerchantFrame = { IsShown = function() return true end },
+        MerchantFrame = { IsShown = function() return opts.merchantOpen ~= false end },
+        -- mail
+        CursorHasItem = function() return g.cursor ~= nil end,
+        ClearCursor = function() g.cursor = nil end,
+        ClickSendMailItemButton = function(n)
+            -- puts the held item on the letter; soulbound items stay on the cursor
+            if g.cursor and not g.cursor.bound then
+                g.letter[n] = g.cursor
+                bags[g.cursor.bag].items[g.cursor.slot].locked = true
+                g.cursor = nil
+            end
+        end,
+        ClearSendMail = function()
+            for _, it in pairs(g.letter) do bags[it.bag].items[it.slot].locked = nil end
+            g.letter = {}
+        end,
+        SendMailNameEditBox = { SetText = function(_, t) g.to = t end },
+        SendMailSubjectEditBox = { SetText = function(_, t) g.subject = t end },
+        MailFrameTab2 = { Click = function() end },
+        UnitName = function() return opts.me or "Honkychonk" end,
+        UnitFactionGroup = function() return "Alliance" end,
+        CreateFrame = function() local f = FakeFrame(); g.frames[#g.frames + 1] = f; return f end,
+        C_Timer = { After = function(sec, fn) g.timers[#g.timers + 1] = { sec = sec, fn = fn } end },
+        time = function() return 1000 end,
         GetMoney = function() return g.money end,
         GetMoneyString = function(c) return c .. "c" end,
         UnitLevel = function() return opts.level or 60 end,
@@ -84,6 +152,12 @@ function forever.Game(opts)
         tonumber = tonumber, tostring = tostring, type = type, wipe = function(t) for k in pairs(t) do t[k] = nil end return t end,
     }
     env._G = env
+    -- runs any C_Timer.After waits, as if the time passed
+    function g.RunTimers()
+        local t = g.timers
+        g.timers = {}
+        for _, w in ipairs(t) do w.fn() end
+    end
     g.env = env
     return g
 end

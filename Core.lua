@@ -84,6 +84,7 @@ local catSections, bagSections = {}, {}
 local searchText, filter = "", nil  -- filter: nil (All) or a section id
 local vendorList, ahList, mailList = {}, {}, {}
 ns.GetMailList = function() return mailList end
+ns.GetVendorList = function() return vendorList end
 local ahOpen = false
 
 ----------------------------------------------------------------------
@@ -1337,33 +1338,8 @@ local function RefreshAfterAssign()
 end
 ns.RefreshAfterAssign = RefreshAfterAssign
 
--- Is this slot still holding the item it held at the last redraw, and free
--- to move? Things can shift between a redraw and a click (a sort, a drag),
--- and selling or mailing must never touch whatever has taken its place.
-local function StillThere(entry)
-    local info = C_Container.GetContainerItemInfo(entry[1], entry[2])
-    return info ~= nil and info.itemID == entry[3] and not info.isLocked
-end
-ns.StillThere = StillThere
-
-function ns.SellVendor()
-    if not (MerchantFrame and MerchantFrame:IsShown()) then print(TAG .. L["open a vendor first."]) return end
-    if InCombatLockdown() then return end
-    local sold = 0
-    local skipped = 0
-    for _, bs in ipairs(vendorList) do
-        if sold >= 12 then break end
-        if StillThere(bs) then
-            C_Container.UseContainerItem(bs[1], bs[2])
-            sold = sold + 1
-        else
-            skipped = skipped + 1
-        end
-    end
-    if skipped > 0 then Log("INFO", "skipped %d vendor slots that had changed since the last redraw", skipped); RequestRefresh() end
-    Log("INFO", "sold %d vendor items", sold)
-    if sold == 12 and #vendorList > 12 then print(TAG .. L["sold 12 items. Click Sell again for the rest."]) end
-end
+-- Selling (ns.SellVendor) and the "is this slot unchanged" check
+-- (ns.StillThere) live in Selling.lua, where they're tested on their own.
 
 ----------------------------------------------------------------------
 -- Minimap button and addon compartment
@@ -2337,6 +2313,7 @@ ns.CategoryOf = function(bag, slot, info)
     return Categorize(bag, slot, info, f), f
 end
 ns.Refresh = function() lookStamp = lookStamp + 1; RequestRefresh() end
+ns.RequestRefresh = function() RequestRefresh() end
 ns.SortStateChanged = function(on)
     if main and main.sortButton then
         main.sortButton:SetEnabled(not on)
