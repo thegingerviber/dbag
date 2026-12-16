@@ -164,23 +164,27 @@ local ART_SETS = {
     },
     kaldorei = {
         folder = "Kaldorei",
-        frame = { 512, 512, 512, 510, 226, 226, 200, 196 },
-        scale = 0.7, outset = 38,
-        inner = { 74, 72, 82, 86 }, -- top and bottom include the thorns along the bars
-        corners = { tl = { 155, 198 }, tr = { 155, 198 }, bl = { 155, 196 }, br = { 155, 196 } },
-        minWidth = 810,
+        frame = { 512, 512, 512, 512, 161, 161, 170, 167 },
+        scale = 0.89, outset = 50,
+        inner = { 52, 52, 61, 47 },
+        corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
+            tl = { { 78, 74 }, { 75, 103 } }, tr = { { 78, 74 }, { 75, 104 } },
+            bl = { { 98, 54 }, { 83, 92 } }, br = { { 98, 54 }, { 83, 92 } },
+        },
+        minWidth = 660,
         grip = { "Plate", "Crest" },
         title = { 0.95, 0.88, 1 },
         titleY = 0,
-        tiles = { -- the lattice bars repeat rather than stretch
-            top = { "EdgeTop", 64, 200, 256 }, bottom = { "EdgeBottom", 64, 196, 256 },
-            left = { "EdgeLeft", 64, 226, 256 }, right = { "EdgeRight", 64, 226, 256 },
+        tiles = { -- plain bars repeat; the corner pieces stay whole
+            top = { "EdgeTop", 97.9, 170, 256 }, bottom = { "EdgeBottom", 97.9, 167, 256 },
+            left = { "EdgeLeft", 86.8, 161, 256 }, right = { "EdgeRight", 86.8, 161, 256 },
         },
         ornaments = {
-            { "Crest",    256, 215, 256, 256, 200, "TOP",        0,   64, 3 },
-            { "Plate",    512, 164, 512, 256, 430, "TOP",        0,  -30, 2 },
-            { "Pennant",  254, 256, 256, 256, 110, "TOPLEFT",   70,  -74, 4 },
-            { "Grimoire", 230, 256, 256, 256, 104, "TOPRIGHT", -70,  -70, 4 },
+            { "SideLeft",   77, 172, 128, 256,  69, "LEFT",       34,    0, 1 },
+            { "SideRight",  77, 172, 128, 256,  69, "RIGHT",     -34,    0, 1 },
+            { "Gem",       126,  91, 128, 128, 112, "BOTTOM",      0,   28, 1 },
+            { "Crest",  256, 139, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Plate",  512, 167, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
     horde = {
