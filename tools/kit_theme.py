@@ -98,6 +98,9 @@ IRON0, IRON = barT[0] - bt, t(barT)
 def tile(th):
     f = th / IRON; z = rs(tt, f); return z, round(IRON0 * f), z.shape[1]
 ht, hoff, Ph = tile(THH); vt, voff, Pv = tile(THV)
+need = max(2 * max(CW, BLX + BW) + Ph + 40, CH + BH + Pv + 40)
+if need > W:   # big corners: a bigger canvas, same size on screen
+    W = H = int(math.ceil(need / 10.0) * 10); SCALE = round(0.89 * W / 1250, 3); k = 512 / W; s = k * SCALE
 free_h, free_v = W - 2 * max(CW, BLX + BW), H - CH - BH
 assert free_h > Ph + 4 and free_v > Pv + 4, ('canvas too small', free_h, Ph, free_v, Pv)
 canvas = np.zeros((H, W, 4)); E = 30
