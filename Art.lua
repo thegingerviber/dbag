@@ -89,19 +89,27 @@ local ART_SETS = {
     },
     stormwind = {
         folder = "Stormwind",
-        frame = { 512, 512, 512, 501, 151, 151, 151, 161 },
-        scale = 0.714, outset = 32,
-        inner = { 64, 65, 66, 73 },
-        corners = { tl = { 134, 151 }, tr = { 134, 150 }, bl = { 134, 161 }, br = { 134, 153 } },
-        minWidth = 820,
+        frame = { 512, 512, 512, 512, 187, 187, 200, 199 },
+        scale = 0.926, outset = 53,
+        inner = { 53, 53, 62, 69 },
+        corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
+            tl = { { 85, 102 }, { 73, 116 } }, tr = { { 85, 104 }, { 70, 117 } },
+            bl = { { 92, 112 }, { 70, 127 } }, br = { { 92, 112 }, { 70, 127 } },
+        },
+        minWidth = 680,
         grip = { "Plate", "Crest" },
         title = { 1, 0.86, 0.5 },
-        titleY = -17, -- the plate's blue band sits below its middle
+        titleY = 0,
+        tiles = { -- plain bars repeat; the corner pieces stay whole
+            top = { "EdgeTop", 92.6, 200, 256 }, bottom = { "EdgeBottom", 92.6, 199, 256 },
+            left = { "EdgeLeft", 94.1, 187, 256 }, right = { "EdgeRight", 94.1, 187, 256 },
+        },
         ornaments = {
-            { "Crest",   244, 256, 256, 256, 150, "TOP",        0,   48, 3 },
-            { "Plate",   512, 225, 512, 256, 420, "TOP",        0,  -28, 2 },
-            { "Pennant", 226, 256, 256, 256, 115, "TOPLEFT",   62,  -62, 4 },
-            { "Book",    256, 233, 256, 256, 130, "TOPRIGHT", -62,  -48, 4 },
+            { "SideLeft",   78, 172, 128, 256,  72, "LEFT",       35,    0, 1 },
+            { "SideRight",  78, 172, 128, 256,  72, "RIGHT",     -35,    0, 1 },
+            { "Gem",       162,  95, 256, 128, 150, "BOTTOM",      0,   54, 1 },
+            { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Plate",  512, 163, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
     ironforge = {
