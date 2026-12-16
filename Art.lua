@@ -204,12 +204,12 @@ local ART_SETS = {
         -- small trophies on the top bar, a pair chosen with /dbag accents;
         -- hidden when the window is too narrow for them (Logic.ArtAccents)
         accents = {
-            a = { { "AccentAxe", 256, 170, 256, 256, 134, "TOPLEFT", 206, -69.0, 1 },
-                { "AccentSpears", 256, 244, 256, 256, 129, "TOPRIGHT", -204, -66.5, 1 } },
-            b = { { "AccentSkull", 256, 240, 256, 256, 115, "TOPLEFT", 197, -72.6, 1 },
-                { "AccentDrum", 256, 221, 256, 256, 124, "TOPRIGHT", -201, -85.8, 1 } },
-            c = { { "AccentHorn", 256, 190, 256, 256, 132, "TOPLEFT", 205, -82.3, 1 },
-                { "AccentTrophies", 256, 181, 256, 256, 119, "TOPRIGHT", -199, -75.7, 1 } },
+            a = { { "AccentAxe", 256, 230, 256, 256, 139, "TOPLEFT", 209, -79.2, 1 },
+                { "AccentSpears", 256, 250, 256, 256, 137, "TOPRIGHT", -208, -68.3, 1 } },
+            b = { { "AccentSkull", 244, 256, 256, 256, 119, "TOPLEFT", 199, -79.2, 1 },
+                { "AccentDrum", 256, 249, 256, 256, 128, "TOPRIGHT", -203, -79.2, 1 } },
+            c = { { "AccentHorn", 256, 246, 256, 256, 140, "TOPLEFT", 209, -68.3, 1 },
+                { "AccentTrophies", 241, 256, 256, 256, 129, "TOPRIGHT", -204, -69.0, 1 } },
         },
         ornaments = {
             { "SideLeft",   74, 117, 128, 128,  66, "LEFT",       65,    0, 1 },
@@ -346,25 +346,35 @@ local ART_SETS = {
     },
     factionalliance = {
         folder = "FactionAlliance",
-        frame = { 512, 512, 512, 512, 212, 212, 163, 163 },
-        scale = 1.182, outset = 83,
-        inner = { 72, 72, 66, 65 },
+        frame = { 512, 512, 512, 512, 211, 211, 152, 155 },
+        scale = 1.175, outset = 82,
+        inner = { 72, 72, 53, 56 },
         corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
-            tl = { { 210, 68 }, { 110, 107 } }, tr = { { 210, 68 }, { 110, 107 } },
-            bl = { { 211, 67 }, { 110, 99 } }, br = { { 211, 67 }, { 110, 99 } },
+            tl = { { 209, 55 }, { 97, 76 } }, tr = { { 209, 55 }, { 97, 76 } },
+            bl = { { 210, 59 }, { 90, 79 } }, br = { { 210, 59 }, { 90, 152 } },
         },
         minWidth = 420,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.55 },
         titleY = 0,
         tiles = { -- plain bars repeat; the corner pieces stay whole
-            top = { "EdgeTop", 74.9, 163, 256 }, bottom = { "EdgeBottom", 74.9, 163, 256 },
-            left = { "EdgeLeft", 68.8, 212, 256 }, right = { "EdgeRight", 68.8, 212, 256 },
+            top = { "EdgeTop", 76.0, 152, 256 }, bottom = { "EdgeBottom", 76.0, 155, 256 },
+            left = { "EdgeLeft", 74.2, 211, 256 }, right = { "EdgeRight", 74.2, 211, 256 },
+        },
+        -- small trophies on the top bar, a pair chosen with /dbag accents;
+        -- hidden when the window is too narrow for them (Logic.ArtAccents)
+        accents = {
+            a = { { "AccentSwords", 176, 189, 256, 256, 94, "TOPLEFT", 210, -50.3, 1 },
+                { "AccentLantern", 98, 188, 256, 256, 52, "TOPRIGHT", -189, -68.2, 1 } },
+            b = { { "AccentFeathers", 204, 189, 256, 256, 109, "TOPLEFT", 218, -50.3, 1 },
+                { "AccentTrumpet", 162, 188, 256, 256, 88, "TOPRIGHT", -207, -68.4, 1 } },
+            c = { { "AccentShield", 127, 189, 256, 256, 69, "TOPLEFT", 198, -50.7, 1 },
+                { "AccentMedals", 237, 188, 256, 256, 127, "TOPRIGHT", -227, -68.2, 1 } },
         },
         ornaments = {
-            { "SideLeft",   68, 135, 128, 256,  80, "LEFT",       42,    0, 1 },
-            { "SideRight",  68, 135, 128, 256,  80, "RIGHT",     -42,    0, 1 },
-            { "Gem",       163,  83, 256, 128, 193, "BOTTOM",      0,   60, 1 },
+            { "SideLeft",   74, 142, 128, 256,  87, "LEFT",       39,    0, 1 },
+            { "SideRight",  74, 142, 128, 256,  87, "RIGHT",     -39,    0, 1 },
+            { "Gem",       177,  92, 256, 128, 208, "BOTTOM",      0,   50, 1 },
             { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
             { "Plate",  512, 167, 512, 256, 420, "TOP",        0,  -22, 2 },
         },

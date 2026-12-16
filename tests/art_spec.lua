@@ -46,8 +46,7 @@ describe("painted themes", function()
         assert.same({ -10, 250, 15, 310 }, { bl[2][1], bl[2][2], bl[2][3], bl[2][4] }) -- narrow, tall
     end)
 
-    describe("top-bar accents", function()
-        local set = SETS.horde
+    for id, set in pairs(SETS) do if set.accents then describe(id .. " top-bar accents", function()
         after_each(function() set.accent = nil end)
 
         it("are none when switched off or not chosen", function()
@@ -87,7 +86,7 @@ describe("painted themes", function()
                 end
             end)
         end
-    end)
+    end) end end
 
     it("have at least one theme to check", function()
         assert.is_not_nil(next(SETS))
