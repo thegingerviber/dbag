@@ -51,6 +51,8 @@ tlV = narrow([spans_rows(y1 - b * h, y1 - a * h, x0, x1) for a, b in WIN])
 x0, y0, x1, y1 = BLb; w, h = x1 - x0, y1 - y0
 blH = narrow([spans_cols(x1 - b * w, x1 - a * w, y0, y1) for a, b in WIN])
 blV = narrow([spans_rows(y0 + a * h, y0 + b * h, x0, x1) for a, b in WIN])
+OVR = json.load(open('over.json')) if os.path.exists('over.json') else {}   # hand fixes, e.g. {"tlV": [150, 213]}
+tlH, tlV, blH, blV = [tuple(OVR.get(n, v)) for n, v in (('tlH', tlH), ('tlV', tlV), ('blH', blH), ('blV', blV))]
 barT = spans_cols(bar_sl[1].start + 100, bar_sl[1].stop - 100, by0 - 5, by1 + 5)
 x0, y0, x1, y1 = SDb; h = y1 - y0
 sdT = spans_rows(y0 + 2, y0 + 0.08 * h, x0, x1); sdB = spans_rows(y1 - 0.08 * h, y1 - 2, x0, x1)
