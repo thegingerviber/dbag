@@ -47,14 +47,18 @@ describe("painted themes", function()
     end)
 
     for id, set in pairs(SETS) do if set.accents then describe(id .. " top-bar accents", function()
-        after_each(function() set.accent = nil end)
+        local keep = set.accent
+        after_each(function() set.accent = keep end)
 
         it("are none when switched off or not chosen", function()
             set.accent = nil; assert.same({}, Logic.ArtAccents(set, 1200))
             set.accent = "off"; assert.same({}, Logic.ArtAccents(set, 1200))
         end)
 
-        for _, key in ipairs({ "a", "b", "c" }) do
+        local keys = {}
+        for k in pairs(set.accents) do keys[#keys + 1] = k end
+        table.sort(keys)
+        for _, key in ipairs(keys) do
             it("pair " .. key .. " shows on a wide window and hides on a narrow one", function()
                 set.accent = key
                 assert.equal(2, #Logic.ArtAccents(set, 1000))
