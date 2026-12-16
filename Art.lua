@@ -261,24 +261,27 @@ local ART_SETS = {
     },
     zandalari = {
         folder = "Zandalari",
-        frame = { 512, 512, 511, 512, 141, 141, 166, 153 },
-        scale = 0.75, outset = 44,
-        inner = { 75, 75, 78, 83 }, -- top measured beside the mask (the mask is drawn on top)
-        corners = { tl = { 137, 162 }, tr = { 137, 162 }, bl = { 137, 150 }, br = { 137, 150 } },
-        minWidth = 810,
+        frame = { 512, 512, 512, 512, 192, 192, 220, 203 },
+        scale = 1.025, outset = 75,
+        inner = { 68, 68, 55, 50 },
+        corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
+            tl = { { 175, 57 }, { 96, 143 } }, tr = { { 175, 57 }, { 96, 143 } },
+            bl = { { 190, 52 }, { 101, 137 } }, br = { { 190, 52 }, { 101, 137 } },
+        },
+        minWidth = 420,
         grip = { "Plate", "Crest" },
         title = { 1, 0.88, 0.55 },
         titleY = 0,
-        tiles = { -- stone, gold and wood runs repeat; the mask and diamond stay whole
-            top = { "EdgeTop", 40.3, 166, 256 }, bottom = { "EdgeBottom", 75.6, 153, 256 },
-            left = { "EdgeLeft", 20.2, 141, 256 }, right = { "EdgeRight", 20.2, 141, 256 },
+        tiles = { -- plain bars repeat; the corner pieces stay whole
+            top = { "EdgeTop", 82.1, 220, 256 }, bottom = { "EdgeBottom", 82.1, 203, 256 },
+            left = { "EdgeLeft", 72.9, 192, 256 }, right = { "EdgeRight", 72.9, 192, 256 },
         },
         ornaments = {
-            { "Diamond",   119, 156, 256, 512,  45, "BOTTOM",     0,   33, 1 },
-            { "Crest",     237, 256, 256, 256, 160, "TOP",        0,   72, 3 },
-            { "Plate",     512, 174, 512, 256, 430, "TOP",        0,  -30, 2 },
-            { "Banner",    226, 256, 256, 256, 100, "TOPLEFT",   74,  -78, 4 },
-            { "Medallion", 256, 213, 256, 256, 110, "TOPRIGHT", -74,  -70, 4 },
+            { "SideLeft",   67, 164, 128, 256,  69, "LEFT",       58,    0, 1 },
+            { "SideRight",  67, 164, 128, 256,  69, "RIGHT",     -58,    0, 1 },
+            { "Gem",       167, 120, 256, 128, 171, "BOTTOM",      0,   43, 1 },
+            { "Crest",  256, 133, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
     skyborne = {
