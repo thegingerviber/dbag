@@ -307,22 +307,27 @@ local ART_SETS = {
     },
     warrior = {
         folder = "Warrior",
-        frame = { 512, 512, 512, 511, 171, 171, 171, 171 },
-        scale = 0.8, outset = 40,
-        inner = { 67, 67, 67, 73 },
-        corners = { tl = { 136, 165 }, tr = { 136, 165 }, bl = { 136, 165 }, br = { 136, 165 } },
-        minWidth = 770,
+        frame = { 512, 512, 512, 512, 167, 167, 181, 173 },
+        scale = 0.89, outset = 70,
+        inner = { 77, 77, 89, 63 },
+        corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
+            tl = { { 98, 104 }, { 91, 114 } }, tr = { { 98, 104 }, { 91, 114 } },
+            bl = { { 119, 118 }, { 116, 120 } }, br = { { 119, 118 }, { 116, 120 } },
+        },
+        minWidth = 420,
         grip = { "Plate", "Crest" },
         title = { 1, 0.86, 0.55 },
         titleY = 0,
-        tiles = { -- plain steel bars repeat
-            top = { "EdgeTop", 32.3, 171, 256 }, bottom = { "EdgeBottom", 32.3, 171, 256 },
-            left = { "EdgeLeft", 32.3, 171, 256 }, right = { "EdgeRight", 32.3, 171, 256 },
+        tiles = { -- plain wood and steel bars repeat; the shields and weapons stay in the corners
+            top = { "EdgeTop", 99.1, 181, 256 }, bottom = { "EdgeBottom", 99.1, 173, 256 },
+            left = { "EdgeLeft", 90.1, 167, 256 }, right = { "EdgeRight", 90.1, 167, 256 },
         },
         ornaments = {
-            { "Crest",     256, 205, 256, 256, 200, "TOP",         0,   66, 3 },
-            { "Plate",     512, 224, 512, 256, 420, "TOP",         0,  -28, 2 },
-            { "Banner",    225, 256, 256, 256,  96, "TOPLEFT",   150,  -58, 4 },
+            { "SideLeft",   69, 147, 128, 256,  61, "LEFT",       56,    0, 1 },
+            { "SideRight",  69, 147, 128, 256,  61, "RIGHT",     -56,    0, 1 },
+            { "Gem",        93,  82, 128, 128,  83, "BOTTOM",      0,   44, 1 },
+            { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
     priest = {
