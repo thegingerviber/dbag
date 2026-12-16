@@ -167,8 +167,8 @@ local ART_SETS = {
         title = { 1, 0.85, 0.55 },
         titleY = 0,
         tiles = { -- plain beams repeat; the spikes and drapes stay in the corners
-            top = { "EdgeTop", 34.8, 210, 256 }, bottom = { "EdgeBottom", 34.8, 196, 256 },
-            left = { "EdgeLeft", 34.8, 203, 256 }, right = { "EdgeRight", 34.8, 203, 256 },
+            top = { "EdgeTop", 62.3, 210, 256 }, bottom = { "EdgeBottom", 62.3, 196, 256 },
+            left = { "EdgeLeft", 62.3, 203, 256 }, right = { "EdgeRight", 62.3, 203, 256 },
         },
         ornaments = {
             { "SideLeft",   74, 117, 128, 128,  66, "LEFT",       65,    0, 1 },
