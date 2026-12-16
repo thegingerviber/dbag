@@ -142,6 +142,7 @@ def save(im, name):
 orns = []
 x0, y0, x1, y1 = SDb; fl = THV / t(sd)
 q = kit[y0:y1, x0:x1]; qc = (x0 + x1) / 2 - c(sd)
+if 'sideScale' in OVR: fl, qc = OVR['sideScale'], 0.0   # no upright stub: keep the kit's scale, centre it on the bar
 im = piece(q, 0, 'v', fl)
 if qc > 4: im = im.transpose(Image.FLIP_LEFT_RIGHT); qc = -qc     # bulk hangs outward
 off = round((LEFTX + qc * fl) * s)
