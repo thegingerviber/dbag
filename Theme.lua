@@ -11,7 +11,7 @@ end
 
 -- panel: window background · trim: light metal (top/left edges, headings)
 -- dark: shaded metal (bottom/right edges) · accent: highlights · text, muted
--- Blizzard's standard look plus painted class and race themes, shown in
+-- Blizzard's standard look plus painted class, faction and race themes, shown in
 -- those groups in the Theme list.
 -- artwork set: art = a key in Art.lua's ART_SETS.
 ns.THEMES = {
@@ -51,6 +51,10 @@ ns.THEMES = {
       panel = hex("#10141e"), trim = hex("#c99a55"), dark = hex("#1e3f7a"), accent = hex("#4fb4ff"), text = hex("#eef0f2"), muted = hex("#a3acb8") },
     { id = "druid", group = "Classes", name = "Druid", art = "druid",
       panel = hex("#0f150f"), trim = hex("#c9a050"), dark = hex("#2f5a24"), accent = hex("#8ad04a"), text = hex("#eef0e2"), muted = hex("#a6ad98") },
+    { id = "factionhorde", group = "Factions", name = "Horde", art = "factionhorde",
+      panel = hex("#1a1010"), trim = hex("#c9a065"), dark = hex("#7a1612"), accent = hex("#e0352a"), text = hex("#f3e6d6"), muted = hex("#b09a8c") },
+    { id = "factionalliance", group = "Factions", name = "Alliance", art = "factionalliance",
+      panel = hex("#0f1326"), trim = hex("#e0b040"), dark = hex("#1e3a8a"), accent = hex("#4f8cff"), text = hex("#f2efe6"), muted = hex("#a8b0c8") },
     { id = "blizzard", group = "Standard", name = "Blizzard (standard UI)", native = true,
       panel = hex("#16130f"), trim = hex("#ffd100"), dark = hex("#6b5428"), accent = hex("#ffd100"), text = hex("#ffffff"), muted = hex("#c8c8c8") },
 }

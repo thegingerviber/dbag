@@ -6,8 +6,8 @@ describe("themes", function()
     assert(loadfile("Logic.lua"))("dbag", ans)
     assert(loadfile("Art.lua"))("dbag", ans)
 
-    it("are each in the Standard, Classes or Races group", function()
-        local ok = { Standard = true, Classes = true, Races = true }
+    it("are each in the Standard, Classes, Factions or Races group", function()
+        local ok = { Standard = true, Classes = true, Factions = true, Races = true }
         for _, th in ipairs(ns.THEMES) do
             assert.is_true(ok[th.group] == true, th.id .. " has no group")
         end

@@ -266,8 +266,8 @@ local Sections = {}
 function Sections.Look(p, x, y)
     y = Heading(p, L["Look"], x, y)
     local themeOptions = {}
-    -- grouped: the standard look, then classes, then races, each A to Z
-    for _, group in ipairs({ "Standard", "Classes", "Races" }) do
+    -- grouped: the standard look, then factions, classes, races, each A to Z
+    for _, group in ipairs({ "Standard", "Factions", "Classes", "Races" }) do
         local members = {}
         for _, th in ipairs(ns.THEMES) do if th.group == group then members[#members + 1] = th end end
         table.sort(members, function(a, b) return a.name < b.name end)
