@@ -38,22 +38,28 @@ local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 --             and its layer (higher is drawn on top)
 local ART_SETS = {
     hunter = {
-        titleY = -4,
         folder = "Hunter",
-        frame = { 512, 512, 484, 512, 196, 196, 175, 155 },
-        scale = 0.70, outset = 35,
-        inner = { 71, 75, 71, 70 },
-        corners = { tl = { 147, 175 }, tr = { 139, 153 }, bl = { 149, 125 }, br = { 147, 127 } },
-        minWidth = 780,
-        grip = { "Plate", "Wolf" },
+        frame = { 512, 512, 512, 512, 197, 197, 204, 192 },
+        scale = 1.0, outset = 66,
+        inner = { 74, 74, 72, 61 },
+        corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
+            tl = { { 125, 100 }, { 93, 132 } }, tr = { { 125, 100 }, { 93, 132 } },
+            bl = { { 109, 79 }, { 94, 117 } }, br = { { 109, 79 }, { 94, 117 } },
+        },
+        minWidth = 430,
+        grip = { "Plate", "Crest" },
         title = { 1, 0.86, 0.55 },
+        titleY = 0,
+        tiles = { -- plain branches repeat; the antlers and wraps stay in the corners
+            top = { "EdgeTop", 71.3, 204, 256 }, bottom = { "EdgeBottom", 71.3, 192, 256 },
+            left = { "EdgeLeft", 73.9, 197, 256 }, right = { "EdgeRight", 73.9, 197, 256 },
+        },
         ornaments = {
-            { "Wolf",    256, 141, 256, 256, 215, "TOP",         0,   38, 3 },
-            { "Plate",   512, 141, 512, 256, 420, "TOP",         0,  -26, 2 },
-            { "Antlers", 256, 182, 256, 256, 220, "TOPLEFT",    60,  -40, 4 },
-            { "Quiver",  226, 256, 256, 256, 143, "TOPRIGHT",  -35,  -20, 4 },
-            { "Paw",     128, 119, 128, 128,  84, "BOTTOM",      0,   34, 4 },
-            { "Bedroll", 256, 111, 256, 256, 176, "BOTTOM",    250,   11, 3 },
+            { "SideLeft",   82, 182, 128, 256,  82, "LEFT",       42,    0, 1 },
+            { "SideRight",  82, 182, 128, 256,  82, "RIGHT",     -42,    0, 1 },
+            { "Gem",       123,  87, 128, 128, 123, "BOTTOM",      0,   35, 1 },
+            { "Crest",  256, 139, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Plate",  512, 170, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
     rogue = {
@@ -214,7 +220,7 @@ local ART_SETS = {
         titleY = 2,
         tiles = { -- plain rails repeat; the lanterns stay whole on top
             top = { "EdgeTop", 50.8, 188, 256 }, bottom = { "EdgeBottom", 50.8, 207, 256 },
-            left = { "EdgeLeft", 50.8, 194, 256 }, right = { "EdgeRight", 50.8, 194, 256 },
+            left = { "EdgeLeft", 57.8, 194, 256 }, right = { "EdgeRight", 57.8, 194, 256 },
         },
         ornaments = {
             { "SideLeft",   67, 181, 128, 256,  60, "LEFT",       40,    0, 1 },
