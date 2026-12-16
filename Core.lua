@@ -37,7 +37,7 @@ local SIDEBAR_W, SIDE_GAP, SIDE_ROW = 136, 10, 24
 
 local defaults = {
     schema = ns.SCHEMA,
-    theme = "hunterpack", view = "categories",
+    theme = "hunterpack", view = "categories", accents = "a",
     columns = 14, slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97,
     point = nil, locked = false,
     showIlvl = true, showUpgrade = true, showBoe = true,
@@ -2175,6 +2175,7 @@ local function Help()
     print("  /dbag view categories | onebag | bags · /dbag theme <name>")
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
+    print("  /dbag accents a | b | c | off — " .. L["the Orc theme's top-bar accents"])
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
     print("  /dbag changes — " .. L["what's new in this version"])
     print("  /dbag report — " .. L["copyable troubleshooting report"] .. " · /dbag debug · /dbag perf")
@@ -2197,6 +2198,12 @@ SlashCmdList.DBAG = function(msg)
         local names = {}
         for _, th in ipairs(ns.THEMES) do names[#names + 1] = th.id end
         print(TAG .. L["themes: "] .. table.concat(names, ", "))
+    elseif cmd == "accents" and (rest == "a" or rest == "b" or rest == "c" or rest == "off") then
+        dbagDB.accents = rest
+        if ns.SetAccents then ns.SetAccents(rest) end
+        RequestRefresh()
+        if main.art and main.art.ShowAccents then main.art.ShowAccents() end
+        print(TAG .. L["accents: "] .. rest)
     elseif cmd == "cols" and tonumber(rest) then
         dbagDB.columns = math.max(6, math.min(24, tonumber(rest)))
         RequestRefresh()

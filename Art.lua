@@ -201,6 +201,16 @@ local ART_SETS = {
             top = { "EdgeTop", 62.3, 210, 256 }, bottom = { "EdgeBottom", 62.3, 196, 256 },
             left = { "EdgeLeft", 62.3, 203, 256 }, right = { "EdgeRight", 62.3, 203, 256 },
         },
+        -- small trophies on the top bar, a pair chosen with /dbag accents;
+        -- hidden when the window is too narrow for them (Logic.ArtAccents)
+        accents = {
+            a = { { "AccentAxe", 256, 170, 256, 256, 134, "TOPLEFT", 206, -69.0, 1 },
+                { "AccentSpears", 256, 244, 256, 256, 129, "TOPRIGHT", -204, -66.5, 1 } },
+            b = { { "AccentSkull", 256, 240, 256, 256, 115, "TOPLEFT", 197, -72.6, 1 },
+                { "AccentDrum", 256, 221, 256, 256, 124, "TOPRIGHT", -201, -85.8, 1 } },
+            c = { { "AccentHorn", 256, 190, 256, 256, 132, "TOPLEFT", 205, -82.3, 1 },
+                { "AccentTrophies", 256, 181, 256, 256, 119, "TOPRIGHT", -199, -75.7, 1 } },
+        },
         ornaments = {
             { "SideLeft",   74, 117, 128, 128,  66, "LEFT",       65,    0, 1 },
             { "SideRight",  74, 117, 128, 128,  66, "RIGHT",     -65,    0, 1 },
@@ -645,6 +655,33 @@ function ns.BuildArtFrame(main, id)
         art[file] = tex
     end
 
+    -- the accents on the top bar: every pair is made, the chosen one shown
+    -- while the window is wide enough for it
+    if set.accents then
+        art.accents = {}
+        for key, pair in pairs(set.accents) do
+            for _, o in ipairs(pair) do
+                local file, uw, uh, fw, fh, dw, point, x, y, sub = unpack(o)
+                local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
+                tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
+                tex:SetTexCoord(0, uw / fw, 0, uh / fh)
+                tex:SetSize(dw, dw * uh / uw)
+                tex:SetPoint("CENTER", art, point, x, y)
+                tex:Hide()
+                tex.pair = key
+                art.accents[#art.accents + 1] = tex
+            end
+        end
+        local function Show()
+            local shown = ns.Logic.ArtAccents(set, main:GetWidth())
+            for _, tex in ipairs(art.accents) do tex:SetShown(shown[1] ~= nil and tex.pair == set.accent) end
+        end
+        art:HookScript("OnSizeChanged", Show)
+        art:HookScript("OnShow", Show)
+        art.ShowAccents = Show
+    end
+    set.accent = dbagDB and dbagDB.accents
+
     -- the window title sits on the plate
     art.title = art:CreateFontString(nil, "OVERLAY")
     art.title:SetFont(ns.HEADING_FONT or STANDARD_TEXT_FONT, 15, "")
@@ -655,4 +692,10 @@ function ns.BuildArtFrame(main, id)
 
     BuildGrip(main, art, set)
     return art
+end
+
+-- Picks the pair of accents shown on the top bar in every theme that has them
+-- ("off" for none). The window is laid out again so its buttons stay clear.
+function ns.SetAccents(key)
+    for _, set in pairs(ART_SETS) do set.accent = key end
 end

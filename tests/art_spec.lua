@@ -46,6 +46,49 @@ describe("painted themes", function()
         assert.same({ -10, 250, 15, 310 }, { bl[2][1], bl[2][2], bl[2][3], bl[2][4] }) -- narrow, tall
     end)
 
+    describe("top-bar accents", function()
+        local set = SETS.horde
+        after_each(function() set.accent = nil end)
+
+        it("are none when switched off or not chosen", function()
+            set.accent = nil; assert.same({}, Logic.ArtAccents(set, 1200))
+            set.accent = "off"; assert.same({}, Logic.ArtAccents(set, 1200))
+        end)
+
+        for _, key in ipairs({ "a", "b", "c" }) do
+            it("pair " .. key .. " shows on a wide window and hides on a narrow one", function()
+                set.accent = key
+                assert.equal(2, #Logic.ArtAccents(set, 1000))
+                assert.same({}, Logic.ArtAccents(set, set.minWidth))
+            end)
+
+            it("pair " .. key .. " never reaches the title plate", function()
+                set.accent = key
+                local plateHalf
+                for _, o in ipairs(set.ornaments) do if o[1] == "Plate" then plateHalf = o[6] / 2 end end
+                for w = set.minWidth, 1400, 10 do
+                    for _, a in ipairs(Logic.ArtAccents(set, w)) do
+                        local inner = math.abs(a[8]) + a[6] / 2 -- from the frame's edge
+                        assert.is_true(inner <= w / 2 + set.outset - plateHalf, ("touches the plate at width %d"):format(w))
+                    end
+                end
+            end)
+
+            it("pair " .. key .. " leaves room for the buttons, footer and items", function()
+                set.accent = key
+                for w = set.minWidth, set.minWidth + 600, 20 do
+                    for h = 480, 1100, 155 do
+                        local lay, why = Logic.ArtLayout(set, w, h, K)
+                        assert.is_not_nil(lay, ("%dx%d: %s"):format(w, h, tostring(why)))
+                        local parts = Logic.ArtParts(set, w, h + lay.extraBottom)
+                        local r = { w - lay.closeOffset - K.buttonsW, lay.buttonsY - 11, w - lay.closeOffset, lay.buttonsY + 11 }
+                        assert.is_true(Logic.ClearOfArt(r, parts, 0), ("buttons hit an accent at %dx%d"):format(w, h))
+                    end
+                end
+            end)
+        end
+    end)
+
     it("have at least one theme to check", function()
         assert.is_not_nil(next(SETS))
     end)
