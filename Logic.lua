@@ -479,7 +479,14 @@ function Logic.ArtAccents(set, w)
         if math.abs(a[8]) + a[6] / 2 + ACCENT_GAP > room then return {} end
     end
     -- the tabs line comes first (Dave, 17 Dec): no accents where they'd touch it
-    local top = set._topK and Logic.ArtTopRow(set, w, set._topK)
+    -- (guarded: working out the tabs line can ask for the accents again)
+    local top
+    if set._topK and not set._accentsBusy then
+        set._accentsBusy = true
+        local ok, t = pcall(Logic.ArtTopRow, set, w, set._topK)
+        set._accentsBusy = nil
+        if ok then top = t else error(t, 0) end
+    end
     if top and top.merged then
         local k, by, off = set._topK, top.buttonsY, top.closeOffset
         local keep = {

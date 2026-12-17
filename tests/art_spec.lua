@@ -215,4 +215,22 @@ describe("painted themes", function()
             end
         end)
     end
+
+    it("works out every theme's top at any tabs-row width without calling itself forever", function()
+        -- the tabs row follows the character's name; the Horde theme used to
+        -- overflow the stack at 580 (found 17 Dec)
+        for id, set in pairs(SETS) do
+            for rowW = 460, 660, 20 do
+                for _, s in pairs(SETS) do s._top, s._topK = nil, nil end
+                local k = {}
+                for key, v in pairs(K) do k[key] = v end
+                k.rowW = rowW
+                for w = 400, 1600, 30 do
+                    local ok, err = pcall(Logic.ArtTopRow, set, w, k)
+                    assert(ok, ("%s, tabs row %d, %d wide: %s"):format(id, rowW, w, tostring(err)))
+                end
+            end
+        end
+        for _, s in pairs(SETS) do s._top, s._topK = nil, nil end
+    end)
 end)
