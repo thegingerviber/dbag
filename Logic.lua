@@ -463,6 +463,24 @@ end
 -- Every part of a painted frame: its four bars, its corner pieces (as far
 -- as they reach in: Art.lua's `corners`, each one box { across, in } or a
 -- list of boxes, e.g. a wide short one and a narrow tall one) and each ornament
+-- The accents showing on a theme's top bar for a window w wide: the chosen
+-- pair (set.accent), or none if it's off or either accent would come within
+-- ACCENT_GAP of the title plate.
+local ACCENT_GAP = 6
+function Logic.ArtAccents(set, w)
+    local pair = set.accents and set.accent and set.accents[set.accent]
+    if not pair then return {} end
+    local plateHalf = 0
+    for _, orn in ipairs(set.ornaments) do
+        if orn[1] == "Plate" then plateHalf = orn[6] / 2 end
+    end
+    local room = w / 2 + set.outset - plateHalf -- from the frame's edge to the plate
+    for _, a in ipairs(pair) do
+        if math.abs(a[8]) + a[6] / 2 + ACCENT_GAP > room then return {} end
+    end
+    return pair
+end
+
 function Logic.ArtParts(set, w, h)
     local D, o = set.scale, set.outset
     local il, ir, it, ib = set.inner[1] * D, set.inner[2] * D, set.inner[3] * D, set.inner[4] * D
@@ -483,7 +501,10 @@ function Logic.ArtParts(set, w, h)
             parts[#parts + 1] = { x0, y0, x0 + across, y0 + down, name = names[id] }
         end
     end
-    for _, orn in ipairs(set.ornaments) do
+    local shown = {}
+    for _, orn in ipairs(set.ornaments) do shown[#shown + 1] = orn end
+    for _, orn in ipairs(Logic.ArtAccents(set, w)) do shown[#shown + 1] = orn end
+    for _, orn in ipairs(shown) do
         local file, uw, uh, _, _, dw, point, x, y = unpack(orn)
         local ax, ay = Anchor(point, w, h, o)
         local cx, cy, hw, hh = ax + x, ay - y, dw / 2, dw * uh / uw / 2
