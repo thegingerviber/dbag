@@ -287,7 +287,7 @@ local ART_SETS = {
             { "SideLeft",   67, 164, 128, 256,  69, "LEFT",       58,    0, 1 },
             { "SideRight",  67, 164, 128, 256,  69, "RIGHT",     -58,    0, 1 },
             { "Gem",       167, 120, 256, 128, 171, "BOTTOM",      0,   43, 1 },
-            { "Crest",  256, 133, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Crest",  256, 133, 256, 256, 215, "TOP",        0,   70, 3 }, -- higher, so his hands grip the plate's edge, clear of the name (KAN-49)
             { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
@@ -312,7 +312,7 @@ local ART_SETS = {
             { "SideLeft",   82, 176, 128, 256,  85, "LEFT",       59,    0, 1 },
             { "SideRight",  82, 176, 128, 256,  85, "RIGHT",     -59,    0, 1 },
             { "Gem",       187,  94, 256, 128, 194, "BOTTOM",      0,   39, 1 },
-            { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Crest",  256, 141, 256, 256, 215, "TOP",       16,   56, 3 }, -- her face is left of the picture's middle (KAN-47)
             { "Plate",  512, 176, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
