@@ -478,10 +478,30 @@ function Logic.ArtAccents(set, w)
     for _, a in ipairs(pair) do
         if math.abs(a[8]) + a[6] / 2 + ACCENT_GAP > room then return {} end
     end
+    -- the tabs line comes first (Dave, 17 Dec): no accents where they'd touch it
+    local top = set._topK and Logic.ArtTopRow(set, w, set._topK)
+    if top and top.merged then
+        local k, by, off = set._topK, top.buttonsY, top.closeOffset
+        local keep = {
+            { top.rowX, by - 15, top.rowX + k.rowW, by + 15 },                           -- tabs
+            { w - off - k.buttonsW, by - 11, w - off, by + 11 },                          -- buttons
+            { w - off - k.searchW, top.searchY, w - off, top.searchY + 22 },              -- search
+            { k.PADDING, top.headerH, w - k.PADDING, top.headerH + 1 },                   -- items start
+        }
+        for _, a in ipairs(pair) do
+            local _, uw, uh, _, _, dw, point, x, y = unpack(a)
+            local ax, ay = Anchor(point, w, 2000, set.outset)
+            local cx, cy, hw, hh = ax + x, ay - y, dw / 2 + k.gap, dw * uh / uw / 2 + k.gap
+            for _, r in ipairs(keep) do
+                if cx - hw < r[3] and r[1] < cx + hw and cy - hh < r[4] and r[2] < cy + hh then return {} end
+            end
+        end
+    end
     return pair
 end
 
-function Logic.ArtParts(set, w, h)
+-- noAccents: leave the top-bar accents out
+function Logic.ArtParts(set, w, h, noAccents)
     local D, o = set.scale, set.outset
     local il, ir, it, ib = set.inner[1] * D, set.inner[2] * D, set.inner[3] * D, set.inner[4] * D
     local parts = {
@@ -503,7 +523,9 @@ function Logic.ArtParts(set, w, h)
     end
     local shown = {}
     for _, orn in ipairs(set.ornaments) do shown[#shown + 1] = orn end
-    for _, orn in ipairs(Logic.ArtAccents(set, w)) do shown[#shown + 1] = orn end
+    if not noAccents then
+        for _, orn in ipairs(Logic.ArtAccents(set, w)) do shown[#shown + 1] = orn end
+    end
     for _, orn in ipairs(shown) do
         local file, uw, uh, _, _, dw, point, x, y = unpack(orn)
         local ax, ay = Anchor(point, w, h, o)
@@ -541,7 +563,7 @@ local function Buttons(parts, w, by, k)
     end
 end
 local function TopAt(set, w, by, k)
-    local parts, gap = Logic.ArtParts(set, w, 2000), k.gap
+    local parts, gap = Logic.ArtParts(set, w, 2000, true), k.gap -- accents give way (Logic.ArtAccents)
     local off = Buttons(parts, w, by, k)
     if not off then return end
     local sy = by + 11 + 6
@@ -555,7 +577,7 @@ local function TopAt(set, w, by, k)
 end
 local function TopLine(set, k)
     if set._top ~= nil then return set._top end
-    set._top = false
+    set._top, set._topK = false, k
     local base = k.BORDER + k.TITLE_H / 2
     for by = base, k.HEADER_H - 52 do -- lower than that and it saves nothing
         local fromW

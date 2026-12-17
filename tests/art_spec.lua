@@ -59,10 +59,27 @@ describe("painted themes", function()
         for k in pairs(set.accents) do keys[#keys + 1] = k end
         table.sort(keys)
         for _, key in ipairs(keys) do
-            it("pair " .. key .. " shows on a wide window and hides on a narrow one", function()
+            it("pair " .. key .. " hides on a narrow window", function()
                 set.accent = key
-                assert.equal(2, #Logic.ArtAccents(set, 1000))
                 assert.same({}, Logic.ArtAccents(set, set.minWidth))
+            end)
+
+            it("pair " .. key .. " gives way to the tabs line", function()
+                set.accent = key
+                Logic.ArtTopLine(set, K)
+                for w = set.minWidth, 1600, 10 do
+                    local top = Logic.ArtTopRow(set, w, K)
+                    local shown = Logic.ArtAccents(set, w)
+                    if top and top.merged and #shown > 0 then
+                        local parts = Logic.ArtParts(set, w, 2000)
+                        local by, off = top.buttonsY, top.closeOffset
+                        for _, r in ipairs({ { top.rowX, by - 15, top.rowX + K.rowW, by + 15 },
+                            { w - off - K.searchW, top.searchY, w - off, top.searchY + 22 } }) do
+                            local ok, hit = Logic.ClearOfArt(r, parts, 0)
+                            assert.is_true(ok, ("tabs line hits the %s at width %d"):format(tostring(hit), w))
+                        end
+                    end
+                end
             end)
 
             it("pair " .. key .. " never reaches the title plate", function()
