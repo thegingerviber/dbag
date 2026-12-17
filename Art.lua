@@ -237,7 +237,7 @@ local ART_SETS = {
             { "SideLeft",   68, 191, 128, 256,  61, "LEFT",       43,    0, 1 },
             { "SideRight",  68, 191, 128, 256,  61, "RIGHT",     -43,    0, 1 },
             { "Gem",       146,  74, 256, 128, 131, "BOTTOM",      0,   84, 1 },
-            { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
+            { "Crest",  256, 141, 256, 256, 250, "TOP",        0,   66, 3 }, -- elder shaman-chieftain from the new concept (KAN-48)
             { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
