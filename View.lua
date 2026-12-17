@@ -131,7 +131,7 @@ end
 ----------------------------------------------------------------------
 local function Pill(parent, text, onClick)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetHeight(20)
+    b:SetHeight(24) -- the same as the view tabs
     b:SetBackdrop({ bgFile = WHITE })
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     b.text:SetPoint("CENTER")
@@ -165,11 +165,11 @@ local function BuildSwitch()
     seg.bank:SetScript("OnLeave", GameTooltip_Hide)
     seg.bags:SetPoint("LEFT", 2, 0)
     seg.bank:SetPoint("LEFT", seg.bags, "RIGHT", 2, 0)
-    seg:SetSize(seg.bags:GetWidth() + seg.bank:GetWidth() + 6, 24)
+    seg:SetSize(seg.bags:GetWidth() + seg.bank:GetWidth() + 6, 30) -- as tall as the view tabs' box
 
     picker = CreateFrame("Button", nil, main, "BackdropTemplate")
     picker:SetFrameLevel(main:GetFrameLevel() + 17)
-    picker:SetHeight(24)
+    picker:SetHeight(30) -- as tall as the view tabs' box
     picker:SetPoint("LEFT", seg, "RIGHT", 8, 0)
     picker:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     picker.dot = picker:CreateTexture(nil, "ARTWORK")
