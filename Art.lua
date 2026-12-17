@@ -108,7 +108,7 @@ local ART_SETS = {
             { "SideLeft",   78, 172, 128, 256,  72, "LEFT",       35,    0, 1 },
             { "SideRight",  78, 172, 128, 256,  72, "RIGHT",     -35,    0, 1 },
             { "Gem",       162,  95, 256, 128, 150, "BOTTOM",      0,   54, 1 },
-            { "Crest",  256, 136, 256, 256, 250, "TOP",        0,   66, 3 }, -- a Stormwind knight in place of the lion (KAN-46)
+            { "Crest",  256, 136, 256, 256, 250, "TOP",        0,   80, 3 }, -- a Stormwind knight in place of the lion (KAN-46), gauntlets on the plate's edge
             { "Plate",  512, 163, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
