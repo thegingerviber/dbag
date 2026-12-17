@@ -40,7 +40,7 @@ ns.CHANGELOG = {
 }
 
 local WELCOME = {
-    "Open your bags with /dbag or your usual bag key.",
+    "Open your bags with your usual bag key. Type /dbag for settings.",
     "Drag an item onto a category on the left to move it there.",
     "Themes and everything else live behind the cog, top right.",
 }

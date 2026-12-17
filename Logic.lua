@@ -777,6 +777,27 @@ function Logic.AmmoToBuy(keep, have, roomSpecial, roomAll, stack)
     return math.max(0, math.min(want, roomAll))
 end
 
+-- What a /dbag command asks for. Returns an action and the rest of the line
+-- (lowercase). Bare /dbag opens the settings (KAN-51); /dbag bags opens bags.
+local SLASH = {
+    [""] = "settings", config = "settings", settings = "settings", options = "settings",
+    bags = "bags", open = "bags", show = "bags",
+    view = "view", theme = "theme", cols = "cols", reset = "reset", lock = "lock",
+    clear = "clear", clearall = "clearall", minimap = "minimap",
+    changes = "changes", new = "changes",
+    debug = "diagnostics", report = "diagnostics", perf = "diagnostics",
+}
+function Logic.SlashAction(msg)
+    local cmd, rest = tostring(msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    cmd, rest = cmd:lower(), rest:lower()
+    local action = SLASH[cmd] or "help"
+    if action == "view" and not (rest == "categories" or rest == "onebag" or rest == "bags") then action = "help" end
+    if action == "cols" and not tonumber(rest) then action = "help" end
+    if action == "clear" and rest == "" then action = "help" end
+    if action == "diagnostics" then rest = cmd end
+    return action, rest
+end
+
 -- How to buy qty ammo: whole stacks first (200, 200, 200...), then whatever
 -- is left as the last purchase. Returns the list of purchase sizes.
 function Logic.AmmoPurchases(qty, stack)

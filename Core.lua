@@ -2222,7 +2222,7 @@ end)
 ----------------------------------------------------------------------
 local function Help()
     print(TAG .. "dBag " .. ns.VERSION)
-    print("  /dbag config — " .. L["settings window"])
+    print("  /dbag — " .. L["settings window"] .. " · /dbag bags — " .. L["open or close your bags"])
     print("  /dbag view categories | onebag | bags · /dbag theme <name>")
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
@@ -2233,31 +2233,30 @@ end
 
 SLASH_DBAG1 = "/dbag"
 SlashCmdList.DBAG = function(msg)
-    local cmd, rest = msg:match("^(%S*)%s*(.-)$")
-    cmd, rest = cmd:lower(), rest:lower()
-    if cmd == "" then
-        Toggle()
-    elseif cmd == "config" or cmd == "settings" or cmd == "options" then
+    local action, rest = Logic.SlashAction(msg)
+    if action == "settings" then
         ns.ToggleSettings()
-    elseif cmd == "view" and (rest == "categories" or rest == "onebag" or rest == "bags") then
+    elseif action == "bags" then
+        Toggle()
+    elseif action == "view" then
         main:Show(); SetView(rest)
-    elseif cmd == "theme" then
+    elseif action == "theme" then
         for _, th in ipairs(ns.THEMES) do
             if th.id == rest or th.name:lower() == rest then ns.SetTheme(th.id) return end
         end
         local names = {}
         for _, th in ipairs(ns.THEMES) do names[#names + 1] = th.id end
         print(TAG .. L["themes: "] .. table.concat(names, ", "))
-    elseif cmd == "cols" and tonumber(rest) then
+    elseif action == "cols" then
         dbagDB.columns = math.max(6, math.min(24, tonumber(rest)))
         RequestRefresh()
-    elseif cmd == "reset" then
+    elseif action == "reset" then
         ns.ResetPosition()
-    elseif cmd == "lock" then
+    elseif action == "lock" then
         dbagDB.locked = not dbagDB.locked
         UpdateLockIcon()
         print(TAG .. (dbagDB.locked and L["window locked."] or L["window unlocked."]))
-    elseif cmd == "clear" and rest ~= "" then
+    elseif action == "clear" then
         local n = 0
         for id in pairs(dbagDB.assign) do
             local name = C_Item.GetItemNameByID(id)
@@ -2265,16 +2264,16 @@ SlashCmdList.DBAG = function(msg)
         end
         print(TAG .. (n > 0 and L["sorting reset for %s."] or L["no saved section for %s."]):format(rest))
         RequestRefresh()
-    elseif cmd == "clearall" then
+    elseif action == "clearall" then
         wipe(dbagDB.assign)
         wipe(dbagDB.slotAssign)
         RequestRefresh()
-    elseif cmd == "minimap" then
+    elseif action == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
-    elseif cmd == "changes" or cmd == "new" then
+    elseif action == "changes" then
         ns.ShowWhatsNew(true)
-    elseif cmd == "debug" or cmd == "report" or cmd == "perf" then
-        ns.Diagnostics(cmd)
+    elseif action == "diagnostics" then
+        ns.Diagnostics(rest)
     else
         Help()
     end
