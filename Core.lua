@@ -1277,7 +1277,7 @@ local function Refresh()
     headerH = HEADER_H
     if main.art then -- a painted theme may have the tabs up on the buttons' line
         local set = main.art.set
-        local top = Logic.ArtTopRow(set, math.max(contentX + cols * rowH - SPACING + PADDING, ArtMinW(set)), ART_K)
+        local top = Logic.ArtTopRow(set, math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set))), ART_K)
         if top then headerH = top.headerH end
     end
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
