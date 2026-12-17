@@ -10,7 +10,7 @@ end
 
 -- the window's real layout sizes (Core.lua) and the room dbag's parts need
 local K = { BORDER = 10, TITLE_H = 34, PADDING = 22, HEADER_H = 104, SIDE_BOTTOM = 44,
-    buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3 }
+    buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 150, rowW = 540 }
 
 -- Reads an uncompressed 32-bit TGA strip; says whether every line across
 -- its repeating direction has something drawn in it.
@@ -92,6 +92,27 @@ describe("painted themes", function()
         end
     end) end end
 
+    it("gives each theme one height for the tabs line, at every width from where it fits", function()
+        for id, set in pairs(SETS) do
+            local line = Logic.ArtTopLine(set, K)
+            if line then
+                local y
+                for w = line.fromW, 1600, 30 do
+                    local top = Logic.ArtTopRow(set, w, K)
+                    assert.is_true(top.merged, id .. " falls back at width " .. w)
+                    y = y or top.buttonsY
+                    assert.equal(y, top.buttonsY, id .. " jumps at width " .. w)
+                end
+            end
+        end
+    end)
+
+    it("keeps the usual header when the line is too narrow for the tabs", function()
+        local top = Logic.ArtTopRow(SETS.hunter, 520, K)
+        assert.is_false(top.merged)
+        assert.equal(K.HEADER_H, top.headerH)
+    end)
+
     it("have at least one theme to check", function()
         assert.is_not_nil(next(SETS))
     end)
@@ -151,12 +172,20 @@ describe("painted themes", function()
                             assert.is_true(ok, what .. " touches the " .. tostring(hit))
                         end
                         local by = lay.buttonsY
-                        assert.is_true(by - 11 >= K.BORDER and by <= K.BORDER + K.TITLE_H + 6, "buttons left the title bar")
+                        assert.is_true(by - 11 >= K.BORDER and by <= (lay.merged and K.HEADER_H - 52 or K.BORDER + K.TITLE_H + 6), "buttons too low")
                         clear({ w - lay.closeOffset - K.buttonsW, by - 11, w - lay.closeOffset, by + 11 }, "title-bar buttons")
+                        if lay.merged then
+                            clear({ lay.rowX, by - 15, lay.rowX + K.rowW, by + 15 }, "tabs row")
+                            assert.is_true(lay.rowX + K.rowW <= w - lay.closeOffset - K.buttonsW - 8, "tabs run into the buttons")
+                            clear({ w - lay.closeOffset - K.searchW, lay.searchY, w - lay.closeOffset, lay.searchY + 22 }, "search box")
+                            assert.is_true(lay.headerH < K.HEADER_H, "the merged top is no shorter")
+                        else
+                            assert.equal(K.HEADER_H, lay.headerH)
+                        end
                         local fb, ft = H - lay.footerY, H - lay.footerY - K.textH
                         clear({ lay.footerLeft, ft, lay.footerLeft + K.footerLeftW, fb }, "slots used")
                         clear({ w - lay.footerRight - K.footerRightW, ft, w - lay.footerRight, fb }, "gold")
-                        clear({ K.PADDING, K.HEADER_H, w - K.PADDING, H - K.SIDE_BOTTOM - lay.extraBottom }, "items and sidebar")
+                        clear({ K.PADDING, lay.headerH, w - K.PADDING, H - K.SIDE_BOTTOM - lay.extraBottom }, "items and sidebar")
 
                         -- the footer is centred between the bottom bar and the sidebar
                         local barTop = set.inner[4] * set.scale - set.outset

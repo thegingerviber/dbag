@@ -521,30 +521,85 @@ local function Clear(rect, parts, gap)
 end
 Logic.ClearOfArt = Clear
 
+-- The top of a painted theme's window. The title sits on the plate, so the
+-- title bar is free: the title-bar buttons go there, as far right as they'll
+-- go, with the view tabs, Bags/Bank and character picker on the same line to
+-- their left (k.rowW wide) and the search box just under the buttons.
+-- Each theme gets one height for that line, the highest that fits at every
+-- width from the narrowest it can fit at (fromW, at most TOP_FROM) up, accents and all, so it
+-- never jumps about as the window is resized. Themes where the plate hangs
+-- too low for it, and windows narrower than fromW, keep the buttons alone in
+-- the title bar with the usual row of tabs and search below.
+-- Returns closeOffset, buttonsY (centre, down from the top), merged, rowX
+-- (where the tabs start), searchY (the search box's top) and headerH (where
+-- the items and sidebar start), or nil if even the buttons don't fit.
+local TOP_WIDEST = 1600
+local TOP_FROM = 780 -- the line must fit from a usual window width up
+local function Buttons(parts, w, by, k)
+    for off = 4, w / 2, 2 do
+        if Clear({ w - off - k.buttonsW, by - 11, w - off, by + 11 }, parts, k.gap) then return off end
+    end
+end
+local function TopAt(set, w, by, k)
+    local parts, gap = Logic.ArtParts(set, w, 2000), k.gap
+    local off = Buttons(parts, w, by, k)
+    if not off then return end
+    local sy = by + 11 + 6
+    if not Clear({ w - off - k.searchW, sy, w - off, sy + 22 }, parts, gap) then return end
+    if not Clear({ k.PADDING, sy + 34, w - k.PADDING, sy + 35 }, parts, gap) then return end -- items start clear
+    for x = k.PADDING, w - off - k.buttonsW - 8 - k.rowW, 2 do
+        if Clear({ x, by - 15, x + k.rowW, by + 15 }, parts, gap) then
+            return { closeOffset = off, buttonsY = by, merged = true, rowX = x, searchY = sy, headerH = sy + 22 + 12 }
+        end
+    end
+end
+local function TopLine(set, k)
+    if set._top ~= nil then return set._top end
+    set._top = false
+    local base = k.BORDER + k.TITLE_H / 2
+    for by = base, k.HEADER_H - 52 do -- lower than that and it saves nothing
+        local fromW
+        for w = 600, TOP_FROM, 10 do
+            if TopAt(set, w, by, k) then fromW = w; break end
+        end
+        local ok = fromW ~= nil
+        for w = (fromW or TOP_WIDEST) + 10, TOP_WIDEST, 10 do
+            if not TopAt(set, w, by, k) then ok = false; break end
+        end
+        if ok then set._top = { by = by, fromW = fromW }; break end
+    end
+    return set._top
+end
+Logic.ArtTopLine = TopLine
+
+function Logic.ArtTopRow(set, w, k)
+    local line = TopLine(set, k)
+    if line and w >= line.fromW then
+        local top = TopAt(set, math.min(w, TOP_WIDEST), line.by, k)
+        if top and w > TOP_WIDEST then top = TopAt(set, w, line.by, k) end
+        if top then return top end
+    end
+    local parts, base = Logic.ArtParts(set, w, 2000), k.BORDER + k.TITLE_H / 2
+    for by = base, base + 14 do
+        local off = Buttons(parts, w, by, k)
+        if off then return { closeOffset = off, buttonsY = by, merged = false, headerH = k.HEADER_H } end
+    end
+end
+
 -- Where dbag's own parts go in a painted theme, so none of them touches the
 -- artwork. k: the window's layout sizes (BORDER, TITLE_H, PADDING, HEADER_H,
 -- SIDE_BOTTOM: how far up from the bottom the sidebar and items end) and the
 -- room the parts need (buttonsW, footerLeftW, footerRightW, textH, gap). Returns nil and a reason if something can't fit.
---   closeOffset, buttonsY: the title-bar buttons' right edge (in from the
---                window's right) and their centre (down from its top)
+--   closeOffset, buttonsY, merged, searchY, headerH: the top of the window
+--                (see Logic.ArtTopRow)
 --   footerY:     the footer text's bottom, up from the window's bottom
 --   footerLeft, footerRight: the footer text's start, in from each side
 --   extraBottom: extra window height, so the items and sidebar end clear of
 --                the frame with room for the footer below them
 function Logic.ArtLayout(set, w, h, k)
-    local parts, gap = Logic.ArtParts(set, w, h), k.gap
-    local out = {}
-    -- title-bar buttons: in the title bar, nudged down a little if the frame's
-    -- top bar is too close, and as far right as they'll go
-    local base = k.BORDER + k.TITLE_H / 2
-    for by = base, base + 14 do
-        for off = 4, w / 2, 2 do
-            local r = { w - off - k.buttonsW, by - 11, w - off, by + 11 }
-            if Clear(r, parts, gap) then out.closeOffset, out.buttonsY = off, by; break end
-        end
-        if out.closeOffset then break end
-    end
-    if not out.closeOffset then return nil, "no room for the title-bar buttons" end
+    local gap = k.gap
+    local out = Logic.ArtTopRow(set, w, k)
+    if not out then return nil, "no room for the title-bar buttons" end
     -- items and sidebar clear of the frame; then the footer, vertically
     -- centred between the top of the frame's bottom bar and the bottom of
     -- the sidebar, each side as far out as it'll go. If it doesn't fit, the
@@ -554,7 +609,7 @@ function Logic.ArtLayout(set, w, h, k)
     while extra < 300 do
         -- the extra height opens up below the items, so they stay put while
         -- the frame's bottom moves down
-        local content = { k.PADDING, k.HEADER_H, w - k.PADDING, h - k.SIDE_BOTTOM }
+        local content = { k.PADDING, out.headerH, w - k.PADDING, h - k.SIDE_BOTTOM }
         if Clear(content, Logic.ArtParts(set, w, h + extra), gap) then break end
         extra = extra + 2
     end
