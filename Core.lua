@@ -1140,6 +1140,9 @@ local function PlaceToolbar()
     main.search:ClearAllPoints()
     main.search:SetPoint("TOPRIGHT", -PADDING, TOOLBAR_Y - 3)
 end
+-- The narrowest window the usual tabs row and search box fit in side by
+-- side, so the character picker never runs into the search box (KAN-52)
+local function ToolbarMinW() return PADDING + ART_K.rowW + 12 + ART_K.searchW + PADDING end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function ArtMinW(set)
     local c = artCache[set]
@@ -1152,6 +1155,12 @@ local function PlaceForArt(set, w, h)
     local key = w .. "x" .. h
     local lay = c[key]
     if lay == nil then lay = Logic.ArtLayout(set, w, h, ART_K) or false; c[key] = lay end
+    if lay and not lay.merged and w < ToolbarMinW() then -- room for the usual tabs row and search box
+        w = ToolbarMinW()
+        key = w .. "x" .. h
+        lay = c[key]
+        if lay == nil then lay = Logic.ArtLayout(set, w, h, ART_K) or false; c[key] = lay end
+    end
     if not lay then return w, h end -- can't happen above the minimum width; keep the usual places
     main.closeButton:ClearAllPoints()
     main.closeButton:SetPoint("RIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.buttonsY)
@@ -1214,8 +1223,8 @@ local function FinishLayout(y)
         fullHeight[view] = h
     end
     local w = contentX + cols * rowH - SPACING + PADDING
-    local plainW, plainH = w, h
-    if main.art then w, h = PlaceForArt(main.art.set, w, h) end
+    local plainH = h
+    if main.art then w, h = PlaceForArt(main.art.set, w, h) else w = math.max(w, ToolbarMinW()) end
     -- too tall for the screen? Work out a wider (or smaller-slotted) layout
     -- for Refresh to try instead. The window is sized either way.
     local ui, me = UIParent:GetEffectiveScale(), main:GetEffectiveScale()
@@ -1226,13 +1235,19 @@ local function FinishLayout(y)
     fitLastH, fitRoom[1], fitRoom[2] = h, maxW, maxH
     -- what Auto-size needs: the window besides its item grid, and the room
     -- on screen at 100% scale (KAN-52)
+    -- Nothing here depends on the window's current size, so asking again
+    -- gives the same answer.
     scan.fit = {
-        counts = scan.drawn, spacing = SPACING, minH = sideH,
+        counts = scan.drawn, plus = 1, spacing = SPACING,
         perSection = SECTION_H + HEAD_GAP + SECTION_GAP,
-        chromeW = contentX + PADDING + (w - plainW), chromeH = headerH + FOOTER_H + BORDER + (h - plainH),
+        chromeW = contentX + PADDING, chromeH = FOOTER_H + BORDER + (h - plainH),
+        headerH = HEADER_H, topFor = main.art and ns.ArtTopFor or nil,
+        sideH = sideH > 0 and (sideH - headerH) or 0,
+        artMinW = main.art and (ArtMinW(main.art.set)) or 0, toolbarW = ToolbarMinW(),
         roomW = UIParent:GetWidth() - 16 - over.left - over.right,
         roomH = UIParent:GetHeight() - 16 - over.top - over.bottom,
     }
+    scan.drawn = nil -- only a layout's own sections count
     main:SetSize(w, h)
     PinTop()
     -- sidebar counts
@@ -1288,11 +1303,10 @@ local function Refresh()
     scan.drawn = {}
     contentX = PADDING + (dbagDB.sidebar and (SIDEBAR_W + SIDE_GAP) or 0)
     headerH = HEADER_H
-    if main.art then -- a painted theme may have the tabs up on the buttons' line
-        local set = main.art.set
-        -- how wide the tabs, Bags/Bank and character picker really are (the
-        -- picker follows the character's name); a change means working the
-        -- tops out again
+    -- how wide the tabs, Bags/Bank and character picker really are (the
+    -- picker follows the character's name); a change means working the
+    -- painted tops out again
+    if main.tabBox then
         local sw, pw = main.viewSwitch and main.viewSwitch:GetWidth() or 0, main.charPicker and main.charPicker:GetWidth() or 0
         local rowW = math.ceil((main.tabBox:GetWidth() + 18 + sw + 8 + pw) / 10) * 10
         if rowW ~= ART_K.rowW then
@@ -1300,7 +1314,15 @@ local function Refresh()
             for _, s in pairs(ns.ART_SETS or {}) do s._top, s._topK = nil, nil end
             for s in pairs(artCache) do artCache[s] = nil end
         end
-        local top = Logic.ArtTopRow(set, math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set))), ART_K)
+    end
+    if main.art then -- a painted theme may have the tabs up on the buttons' line
+        local set = main.art.set
+        local tw = math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set)))
+        local top = Logic.ArtTopRow(set, tw, ART_K)
+        if not (top and top.merged) and tw < ToolbarMinW() then -- widened for the tabs row, as PlaceForArt does
+            tw = ToolbarMinW()
+            top = Logic.ArtTopRow(set, tw, ART_K)
+        end
         if top then headerH = top.headerH end
         -- note it in the report (/dbag report) when the top changes
         local line = Logic.ArtTopLine(set, ART_K)
@@ -2402,6 +2424,13 @@ ns.ResetWindow = function()
     ns.ApplyTheme()
     UpdateLockIcon()
     RequestRefresh()
+end
+-- A painted theme's top at a given width: its height, and whether the tabs
+-- are up on the buttons' line (for Auto-size)
+ns.ArtTopFor = function(w)
+    local t = main.art and Logic.ArtTopRow(main.art.set, w, ART_K)
+    if t then return t.headerH, t.merged end
+    return HEADER_H, false
 end
 -- Auto-size (KAN-52): what suits this screen and these bags, from the last
 -- time the window was drawn (nil before it's been opened)

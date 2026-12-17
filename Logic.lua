@@ -800,23 +800,41 @@ end
 
 -- Auto-size (KAN-52): the columns, slot size and scale that suit this
 -- screen and what's in the bags. need = {
---   counts   = slots in each section shown, e.g. { 12, 30, 4 }
+--   counts   = items in each section shown, e.g. { 12, 30, 4 }; plus = 1
+--              when each section also shows its "+" slot
 --   roomW, roomH = the screen's room, in window units at 100% scale
---   chromeW, chromeH = the window's width and height besides the item grid
+--   chromeW  = the window's width besides its item grid
+--   chromeH  = its height besides the top (header) and the item grid
+--   headerH  = the top's height; topFor(w) = headerH, merged for a painted
+--              theme, whose tabs move up onto the buttons' line when wide
 --   perSection = height each section adds besides its rows (heading, gaps)
---   spacing  = gap between slots;  minH = the shortest the window can be
+--   spacing  = gap between slots;  sideH = the sidebar's height below the top
+--   artMinW  = a painted theme's narrowest window
+--   toolbarW = the narrowest window the usual tabs row and search box fit in
 -- }
--- Aims for a window no taller than 80% of the screen and no wider than 60%,
--- with the biggest slots that fit (up to 40), then the fewest columns (at
--- least 10). If even 28px slots won't fit, it also turns the scale down.
+-- Nothing in it depends on the window's current size, so asking again gives
+-- the same answer. Aims for a window no taller than 80% of the screen and no
+-- wider than 60%, with the biggest slots that fit (up to 40), then the fewest
+-- columns (at least 10). If even 28px slots won't fit, it takes the
+-- narrowest window that's as short as it can be, and turns the scale down.
 Logic.AUTOSIZE = { fillW = 0.6, fillH = 0.8, minCols = 10, maxCols = 24, minSize = 28, maxSize = 40 }
 function Logic.WindowSizeFor(need, cols, size)
     local sp = need.spacing or 4
-    local h = need.chromeH or 0
-    for _, n in ipairs(need.counts or {}) do
-        if n > 0 then h = h + (need.perSection or 0) + math.ceil(n / cols) * (size + sp) - sp end
+    local w = (need.chromeW or 0) + cols * (size + sp) - sp
+    w = math.max(w, need.artMinW or 0)
+    local header, merged = need.headerH or 0, false
+    if need.topFor then header, merged = need.topFor(w) end
+    if not merged and w < (need.toolbarW or 0) then
+        w = need.toolbarW -- the usual tabs row needs this much
+        if need.topFor then header = need.topFor(w) end
     end
-    return (need.chromeW or 0) + cols * (size + sp) - sp, math.max(h, need.minH or 0)
+    local h = header + (need.chromeH or 0)
+    for _, n in ipairs(need.counts or {}) do
+        local slots = n + (need.plus or 0)
+        if slots > 0 then h = h + (need.perSection or 0) + math.ceil(slots / cols) * (size + sp) - sp end
+    end
+    local side = need.sideH and need.sideH > 0 and (header + need.sideH) or 0
+    return w, math.max(h, side)
 end
 function Logic.RecommendWindow(need)
     local A = Logic.AUTOSIZE
@@ -828,13 +846,18 @@ function Logic.RecommendWindow(need)
             if h <= maxH then return { columns = cols, slotSize = size, scale = 1 } end
         end
     end
-    -- nothing fits at 100%: the widest that fits at the smallest slots, scaled down
-    local cols = A.minCols
-    while cols < A.maxCols and (Logic.WindowSizeFor(need, cols + 1, A.minSize)) <= maxW do cols = cols + 1 end
-    local w, h = Logic.WindowSizeFor(need, cols, A.minSize)
-    local scale = math.min(maxW / w, maxH / h, 1)
+    -- nothing fits at 100%: at the smallest slots, the narrowest window that
+    -- is as short as it gets (more columns stop helping once every section
+    -- is one row), then scaled down to fit
+    local best, bw, bh
+    for cols = A.minCols, A.maxCols do
+        local w, h = Logic.WindowSizeFor(need, cols, A.minSize)
+        if best and w > maxW then break end
+        if not best or h < bh - 0.5 then best, bw, bh = cols, w, h end
+    end
+    local scale = math.min(maxW / bw, maxH / bh, 1)
     scale = math.max(0.6, math.floor(scale * 20) / 20) -- the Window scale slider's steps
-    return { columns = cols, slotSize = A.minSize, scale = scale }
+    return { columns = best, slotSize = A.minSize, scale = scale }
 end
 
 -- How to buy qty ammo: whole stacks first (200, 200, 200...), then whatever

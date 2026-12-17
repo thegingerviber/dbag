@@ -145,4 +145,50 @@ describe("auto-size window (KAN-52)", function()
         local nW = L2.WindowSizeFor(Need(counts), narrow.columns, narrow.slotSize)
         assert.is_true(nW <= wW)
     end)
+
+    -- a painted theme like Tauren: below 760 wide the tabs drop to their own
+    -- row, which makes the top 45 taller and needs a 720-wide toolbar
+    local function Merge(a, b) for k, v in pairs(b or {}) do a[k] = v end return a end
+    local function Painted(counts, over)
+        return Need(counts, Merge({ chromeH = 60, headerH = 0, artMinW = 630, toolbarW = 720,
+            topFor = function(w) if w >= 760 then return 70, true end return 115, false end }, over))
+    end
+
+    it("never leaves the window narrower than the tabs row and search box need (KAN-52 overlap)", function()
+        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 })
+        for cols = 6, 24 do
+            for size = 28, 40 do
+                local w = L2.WindowSizeFor(need, cols, size)
+                local _, merged = need.topFor(w)
+                assert.is_true(merged or w >= 720, cols .. " cols at " .. size .. "px is " .. w .. " wide")
+            end
+        end
+    end)
+
+    it("gives the same answer when asked again, whatever the window looks like now", function()
+        -- the measurements no longer depend on the current size, so the
+        -- answer after applying it is the answer again
+        local counts = { 3, 1, 6, 5, 12, 9, 1, 5 }
+        local first = L2.RecommendWindow(Painted(counts))
+        local again = L2.RecommendWindow(Painted(counts))
+        assert.same(first, again)
+    end)
+
+    it("works out the top for each width it tries", function()
+        -- 8 one-row sections: only fits once wide enough for the shorter top
+        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { roomH = 700 })
+        local r = L2.RecommendWindow(need)
+        local w, h = L2.WindowSizeFor(need, r.columns, r.slotSize)
+        assert.is_true(h * r.scale <= 700 * 0.8 + 0.01)
+        assert.is_true(w * r.scale <= need.roomW * 0.6 + 0.01)
+    end)
+
+    it("when nothing fits, takes the narrowest window that's as short as it gets, not the widest", function()
+        -- every section is one row from 12 columns on: wider gains nothing
+        local need = Need({ 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5 }, { roomH = 400, plus = 1 })
+        local r = L2.RecommendWindow(need)
+        assert.equal(28, r.slotSize)
+        assert.equal(10, r.columns)
+        assert.is_true(r.scale < 1)
+    end)
 end)
