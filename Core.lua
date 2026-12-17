@@ -31,6 +31,7 @@ local PADDING = BORDER + 12           -- band + breathing room
 local SPACING = 4
 local TITLE_H = 34
 local HEADER_H = BORDER + TITLE_H + 60 -- title bar, then the tabs/search row
+local headerH = HEADER_H                -- where the items start; lower in a painted theme with the tabs up top
 local SECTION_H, SECTION_GAP, HEAD_GAP = 22, 5, 3 -- SECTION_H follows the heading size setting
 local FOOTER_H = 36
 local SIDEBAR_W, SIDE_GAP, SIDE_ROW = 136, 10, 24
@@ -1126,11 +1127,25 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3 }
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
+    searchW = 150, rowW = 540 } -- the search box; the view tabs, Bags/Bank and character picker together
+-- The tabs row and search box in their usual places, below the title bar
+local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
+local function PlaceToolbar()
+    if not main.tabBox then return end
+    main.tabBox:ClearAllPoints()
+    main.tabBox:SetPoint("TOPLEFT", PADDING, TOOLBAR_Y)
+    main.search:ClearAllPoints()
+    main.search:SetPoint("TOPRIGHT", -PADDING, TOOLBAR_Y - 3)
+end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
-local function PlaceForArt(set, w, h)
+local function ArtMinW(set)
     local c = artCache[set]
     if not c then c = { minW = set.minWidth or Logic.ArtMinWidth(set, 800, ART_K) }; artCache[set] = c end
+    return c.minW, c
+end
+local function PlaceForArt(set, w, h)
+    local _, c = ArtMinW(set)
     w = math.max(w, c.minW)
     local key = w .. "x" .. h
     local lay = c[key]
@@ -1138,6 +1153,16 @@ local function PlaceForArt(set, w, h)
     if not lay then return w, h end -- can't happen above the minimum width; keep the usual places
     main.closeButton:ClearAllPoints()
     main.closeButton:SetPoint("RIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.buttonsY)
+    -- the tabs on the buttons' line and the search box under the buttons, if
+    -- the theme has room for that (Logic.ArtTopRow)
+    if lay.merged then
+        main.tabBox:ClearAllPoints()
+        main.tabBox:SetPoint("LEFT", main, "TOPLEFT", lay.rowX, -lay.buttonsY)
+        main.search:ClearAllPoints()
+        main.search:SetPoint("TOPRIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.searchY)
+    else
+        PlaceToolbar()
+    end
     main.usedText:ClearAllPoints()
     main.usedText:SetPoint("BOTTOMLEFT", lay.footerLeft, lay.footerY)
     main.money:ClearAllPoints()
@@ -1175,7 +1200,7 @@ ArtOverhang = function()
 end
 
 local function FinishLayout(y)
-    local sideH = dbagDB.sidebar and (HEADER_H + (#SECTIONS + 1) * SIDE_ROW + 16 + FOOTER_H + BORDER
+    local sideH = dbagDB.sidebar and (headerH + (#SECTIONS + 1) * SIDE_ROW + 16 + FOOTER_H + BORDER
         + (ns.SideExtraHeight and ns.SideExtraHeight() or 0)) or 0
     -- While a filter is on, keep the height the window had showing everything,
     -- so the sidebar and tabs don't jump about; only the sections shrink.
@@ -1249,7 +1274,14 @@ local function Refresh()
     SECTION_H = math.max(22, (dbagDB.headerSize or 13) + 9)
     rowH = size + SPACING
     contentX = PADDING + (dbagDB.sidebar and (SIDEBAR_W + SIDE_GAP) or 0)
-    local y = -HEADER_H
+    headerH = HEADER_H
+    if main.art then -- a painted theme may have the tabs up on the buttons' line
+        local set = main.art.set
+        local top = Logic.ArtTopRow(set, math.max(contentX + cols * rowH - SPACING + PADDING, ArtMinW(set)), ART_K)
+        if top then headerH = top.headerH end
+    end
+    if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
+    local y = -headerH
     if main.banner then -- "view only" banner above the sections, for saved views
         main.banner:ClearAllPoints()
         main.banner:SetPoint("TOPLEFT", main, "TOPLEFT", contentX, y)
@@ -1571,7 +1603,7 @@ local function CreateMainFrame()
     pIcon:SetTexCoord(0.14, 0.86, 0.14, 0.86) -- crop the button's own pale rim
 
     -- Row 1: view tabs, sort, search; slots free under the search box
-    local rowY = -(BORDER + TITLE_H + 12)
+    local rowY = TOOLBAR_Y
     local tabBox = CreateFrame("Frame", nil, main, "BackdropTemplate")
     main.tabBox = tabBox
     tabBox:SetPoint("TOPLEFT", PADDING, rowY)
@@ -1828,6 +1860,7 @@ local function CreateMainFrame()
         -- painted theme each redraw moves them clear of the art (PlaceForArt)
         close:ClearAllPoints()
         close:SetPoint("RIGHT", titleBg, "RIGHT", -8, 0)
+        PlaceToolbar() -- a painted theme may move the tabs up again (PlaceForArt)
         main.usedText:ClearAllPoints()
         main.usedText:SetPoint("BOTTOMLEFT", PADDING, BORDER + 9)
         main.money:ClearAllPoints()
