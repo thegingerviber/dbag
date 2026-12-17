@@ -191,4 +191,16 @@ describe("auto-size window (KAN-52)", function()
         assert.equal(10, r.columns)
         assert.is_true(r.scale < 1)
     end)
+
+    it("leaves no gap down the right when the window is held wider than the grid", function()
+        -- Dave's screen: 13 columns at 31px left a gap; 14 filled it
+        for _, counts in ipairs({ { 3, 1, 6, 5, 12, 9, 1, 5 }, { 8 }, { 40, 40, 40 } }) do
+            local need = Painted(counts)
+            local r = L2.RecommendWindow(need)
+            local w = L2.WindowSizeFor(need, r.columns, r.slotSize)
+            local grid = need.chromeW + r.columns * (r.slotSize + 4) - 4
+            assert.is_true(w - grid < r.slotSize + 4 or r.columns == 24,
+                ("%d cols at %dpx leaves %d spare in a %d window"):format(r.columns, r.slotSize, w - grid, w))
+        end
+    end)
 end)

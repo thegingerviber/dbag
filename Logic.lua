@@ -836,6 +836,17 @@ function Logic.WindowSizeFor(need, cols, size)
     local side = need.sideH and need.sideH > 0 and (header + need.sideH) or 0
     return w, math.max(h, side)
 end
+-- More columns while they still fit in the window's width (it can be held
+-- wider than the grid, e.g. for the tabs row), so no gap is left down the
+-- right. More columns never make the window taller.
+local function FillWidth(need, cols, size)
+    local sp = need.spacing or 4
+    local w = Logic.WindowSizeFor(need, cols, size)
+    while cols < Logic.AUTOSIZE.maxCols and (need.chromeW or 0) + (cols + 1) * (size + sp) - sp <= w do
+        cols = cols + 1
+    end
+    return cols
+end
 function Logic.RecommendWindow(need)
     local A = Logic.AUTOSIZE
     local maxW, maxH = (need.roomW or 1024) * A.fillW, (need.roomH or 768) * A.fillH
@@ -843,7 +854,7 @@ function Logic.RecommendWindow(need)
         for cols = A.minCols, A.maxCols do
             local w, h = Logic.WindowSizeFor(need, cols, size)
             if w > maxW then break end
-            if h <= maxH then return { columns = cols, slotSize = size, scale = 1 } end
+            if h <= maxH then return { columns = FillWidth(need, cols, size), slotSize = size, scale = 1 } end
         end
     end
     -- nothing fits at 100%: at the smallest slots, the narrowest window that
@@ -857,7 +868,7 @@ function Logic.RecommendWindow(need)
     end
     local scale = math.min(maxW / bw, maxH / bh, 1)
     scale = math.max(0.6, math.floor(scale * 20) / 20) -- the Window scale slider's steps
-    return { columns = best, slotSize = A.minSize, scale = scale }
+    return { columns = FillWidth(need, best, A.minSize), slotSize = A.minSize, scale = scale }
 end
 
 -- How to buy qty ammo: whole stacks first (200, 200, 200...), then whatever
