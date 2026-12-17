@@ -225,7 +225,7 @@ local ART_SETS = {
             tl = { { 92, 123 }, { 86, 135 } }, tr = { { 92, 123 }, { 86, 135 } },
             bl = { { 97, 134 }, { 90, 141 } }, br = { { 97, 134 }, { 90, 141 } },
         },
-        minWidth = 690,
+        minWidth = 630,
         grip = { "Plate", "Crest" },
         title = { 1, 0.86, 0.6 },
         titleY = 0,
@@ -237,8 +237,8 @@ local ART_SETS = {
             { "SideLeft",   68, 191, 128, 256,  61, "LEFT",       43,    0, 1 },
             { "SideRight",  68, 191, 128, 256,  61, "RIGHT",     -43,    0, 1 },
             { "Gem",       146,  74, 256, 128, 131, "BOTTOM",      0,   84, 1 },
-            { "Crest",  256, 141, 256, 256, 250, "TOP",        0,   66, 3 }, -- elder shaman-chieftain from the new concept (KAN-48)
-            { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
+            { "Crest",  256, 141, 256, 256, 250, "TOP",        0,   82, 3 }, -- elder shaman-chieftain (KAN-48), sitting on top of the plate
+            { "Plate",  512, 171, 512, 256, 360, "TOP",        0,  -22, 2 }, -- a little smaller than the others (KAN-48)
         },
     },
     forsaken = {
