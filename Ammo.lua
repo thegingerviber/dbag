@@ -132,14 +132,30 @@ function ns.AutoBuyAmmo()
     if each > 0 then qty = math.min(qty, math.floor(GetMoney() / each)) end
     if qty <= 0 then return end
 
-    local maxEach = (GetMerchantItemMaxStack and GetMerchantItemMaxStack(i)) or stack
-    local left = qty
-    while left > 0 do
-        local n = math.min(left, maxEach)
-        BuyMerchantItem(i, n)
-        left = left - n
-    end
+    -- One stack (200) per purchase, the remainder last, one purchase at a
+    -- time: firing them all in the same instant can lose some on a busy server
+    local plan = Logic.AmmoPurchases(qty, math.min(stack, (GetMerchantItemMaxStack and GetMerchantItemMaxStack(i)) or stack))
     local name = C_Item.GetItemNameByID(id) or L["ammo"]
-    print(ns.TAG .. L["bought %d %s for %s."]:format(qty, name, GetMoneyString(math.floor(qty * each + 0.5), true)))
-    ns.Log("INFO", "bought %d of item %d", qty, id)
+    local step, done = 0, 0
+    local function Finish()
+        if done <= 0 then return end
+        print(ns.TAG .. L["bought %d %s for %s."]:format(done, name, GetMoneyString(math.floor(done * each + 0.5), true)))
+        ns.Log("INFO", "bought %d of item %d in %d purchases", done, id, step)
+    end
+    local function Next()
+        -- stop if the vendor closed, combat started, or the vendor's list changed
+        if not (MerchantFrame and MerchantFrame:IsShown()) or InCombatLockdown() then return Finish() end
+        local nowID = GetMerchantItemID and GetMerchantItemID(i)
+        if not nowID then
+            local link = GetMerchantItemLink(i)
+            nowID = link and tonumber(link:match("item:(%d+)"))
+        end
+        if nowID ~= id then return Finish() end
+        step = step + 1
+        BuyMerchantItem(i, plan[step])
+        done = done + plan[step]
+        if step < #plan then C_Timer.After(ns.AMMO_BUY_GAP, Next) else Finish() end
+    end
+    Next()
 end
+ns.AMMO_BUY_GAP = 0.3 -- seconds between purchases

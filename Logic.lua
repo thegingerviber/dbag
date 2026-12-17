@@ -777,6 +777,19 @@ function Logic.AmmoToBuy(keep, have, roomSpecial, roomAll, stack)
     return math.max(0, math.min(want, roomAll))
 end
 
+-- How to buy qty ammo: whole stacks first (200, 200, 200...), then whatever
+-- is left as the last purchase. Returns the list of purchase sizes.
+function Logic.AmmoPurchases(qty, stack)
+    stack = math.max(1, math.floor(tonumber(stack) or 200))
+    local list, left = {}, math.max(0, math.floor(tonumber(qty) or 0))
+    while left > 0 do
+        local n = math.min(left, stack)
+        list[#list + 1] = n
+        left = left - n
+    end
+    return list
+end
+
 -- Fitting the window on screen. Given the layout just drawn (cols, size,
 -- its width w and height h) and the room on screen (maxW, maxH), returns the
 -- columns and slot size to try next, or nil when it fits or can't do better.
