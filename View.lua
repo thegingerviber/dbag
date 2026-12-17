@@ -147,6 +147,7 @@ local function BuildSwitch()
     seg:SetFrameLevel(main:GetFrameLevel() + 17)
     seg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     seg:SetPoint("LEFT", main.tabBox, "RIGHT", 18, 0)
+    main.viewSwitch = seg
     seg.bags = Pill(seg, L["Bags"], function() local key = Current(); ns.ShowView(key, "bags") end)
     seg.bank = Pill(seg, L["Bank"], function() local key = Current(); ns.ShowView(key, "bank") end)
     seg.bank:SetScript("OnEnter", function(self)
@@ -171,6 +172,7 @@ local function BuildSwitch()
     picker:SetFrameLevel(main:GetFrameLevel() + 17)
     picker:SetHeight(30) -- as tall as the view tabs' box
     picker:SetPoint("LEFT", seg, "RIGHT", 8, 0)
+    main.charPicker = picker
     picker:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     picker.dot = picker:CreateTexture(nil, "ARTWORK")
     picker.dot:SetTexture(MEDIA .. "Dot")

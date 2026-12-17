@@ -32,6 +32,7 @@ local SPACING = 4
 local TITLE_H = 34
 local HEADER_H = BORDER + TITLE_H + 60 -- title bar, then the tabs/search row
 local headerH = HEADER_H                -- where the items start; lower in a painted theme with the tabs up top
+local lastTopNote
 local SECTION_H, SECTION_GAP, HEAD_GAP = 22, 5, 3 -- SECTION_H follows the heading size setting
 local FOOTER_H = 36
 local SIDEBAR_W, SIDE_GAP, SIDE_ROW = 136, 10, 24
@@ -1277,8 +1278,25 @@ local function Refresh()
     headerH = HEADER_H
     if main.art then -- a painted theme may have the tabs up on the buttons' line
         local set = main.art.set
+        -- how wide the tabs, Bags/Bank and character picker really are (the
+        -- picker follows the character's name); a change means working the
+        -- tops out again
+        local sw, pw = main.viewSwitch and main.viewSwitch:GetWidth() or 0, main.charPicker and main.charPicker:GetWidth() or 0
+        local rowW = math.ceil((main.tabBox:GetWidth() + 18 + sw + 8 + pw) / 10) * 10
+        if rowW ~= ART_K.rowW then
+            ART_K.rowW = rowW
+            for _, s in pairs(ns.ART_SETS or {}) do s._top, s._topK = nil, nil end
+            for s in pairs(artCache) do artCache[s] = nil end
+        end
         local top = Logic.ArtTopRow(set, math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set))), ART_K)
         if top then headerH = top.headerH end
+        -- note it in the report (/dbag report) when the top changes
+        local line = Logic.ArtTopLine(set, ART_K)
+        local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder),
+            math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set))), ART_K.rowW,
+            top and top.merged and ("tabs on the buttons' line, items from " .. top.headerH)
+                or (line and ("usual top; the tabs move up from width " .. line.fromW) or "usual top; no room in this theme"))
+        if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
     end
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
