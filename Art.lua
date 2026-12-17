@@ -201,16 +201,9 @@ local ART_SETS = {
             top = { "EdgeTop", 62.3, 210, 256 }, bottom = { "EdgeBottom", 62.3, 196, 256 },
             left = { "EdgeLeft", 62.3, 203, 256 }, right = { "EdgeRight", 62.3, 203, 256 },
         },
-        -- a war horn and an axe on the top bar (Dave's pick);
-        -- hidden when the window is too narrow for them (Logic.ArtAccents)
-        accent = "a",
-        accents = {
-            a = { { "AccentHorn", 256, 246, 256, 256, 140, "TOPLEFT", 209, -68.3, 1 },
-                { "AccentAxe", 256, 230, 256, 256, 139, "TOPRIGHT", -209, -79.2, 1 } },
-        },
         ornaments = {
-            { "SideLeft",   74, 117, 128, 128,  66, "LEFT",       65,    0, 1 },
-            { "SideRight",  74, 117, 128, 128,  66, "RIGHT",     -65,    0, 1 },
+            { "SideLeft", 190, 256, 256, 256, 138, "LEFT", 6.7, 0, 1 },
+            { "SideRight", 170, 256, 256, 256, 123, "RIGHT", -14.1, 0, 1 },
             { "Spike",      99,  92, 128, 128,  88, "BOTTOM",      0,   41, 1 },
             { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
             { "Plate",  512, 170, 512, 256, 420, "TOP",        0,  -22, 2 },
@@ -358,16 +351,9 @@ local ART_SETS = {
             top = { "EdgeTop", 76.0, 152, 256 }, bottom = { "EdgeBottom", 76.0, 155, 256 },
             left = { "EdgeLeft", 74.2, 211, 256 }, right = { "EdgeRight", 74.2, 211, 256 },
         },
-        -- crossed swords and a herald's trumpet on the top bar (Dave's pick);
-        -- hidden when the window is too narrow for them (Logic.ArtAccents)
-        accent = "a",
-        accents = {
-            a = { { "AccentSwords", 176, 189, 256, 256, 94, "TOPLEFT", 210, -50.3, 1 },
-                { "AccentTrumpet", 162, 188, 256, 256, 88, "TOPRIGHT", -207, -68.4, 1 } },
-        },
         ornaments = {
-            { "SideLeft",   74, 142, 128, 256,  87, "LEFT",       39,    0, 1 },
-            { "SideRight",  74, 142, 128, 256,  87, "RIGHT",     -39,    0, 1 },
+            { "SideLeft", 162, 176, 256, 256, 121, "LEFT", 31.7, 0, 1 },
+            { "SideRight", 154, 162, 256, 256, 117, "RIGHT", -33.6, 0, 1 },
             { "Gem",       177,  92, 256, 128, 208, "BOTTOM",      0,   50, 1 },
             { "Crest",  256, 141, 256, 256, 215, "TOP",        0,   56, 3 },
             { "Plate",  512, 167, 512, 256, 420, "TOP",        0,  -22, 2 },
@@ -657,32 +643,6 @@ function ns.BuildArtFrame(main, id)
         tex:SetSize(dw, dw * uh / uw)
         tex:SetPoint("CENTER", art, point, x, y)
         art[file] = tex
-    end
-
-    -- the accents on the top bar: every pair is made, the chosen one shown
-    -- while the window is wide enough for it
-    if set.accents then
-        art.accents = {}
-        for key, pair in pairs(set.accents) do
-            for _, o in ipairs(pair) do
-                local file, uw, uh, fw, fh, dw, point, x, y, sub = unpack(o)
-                local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
-                tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
-                tex:SetTexCoord(0, uw / fw, 0, uh / fh)
-                tex:SetSize(dw, dw * uh / uw)
-                tex:SetPoint("CENTER", art, point, x, y)
-                tex:Hide()
-                tex.pair = key
-                art.accents[#art.accents + 1] = tex
-            end
-        end
-        local function Show()
-            local shown = ns.Logic.ArtAccents(set, main:GetWidth())
-            for _, tex in ipairs(art.accents) do tex:SetShown(shown[1] ~= nil and tex.pair == set.accent) end
-        end
-        art:HookScript("OnSizeChanged", Show)
-        art:HookScript("OnShow", Show)
-        art.ShowAccents = Show
     end
 
     -- the window title sits on the plate
