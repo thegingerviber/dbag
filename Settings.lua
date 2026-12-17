@@ -57,6 +57,7 @@ local TIPS = {
     [L["Lock window position"]] = L["Stops the window being dragged by accident. Also the padlock on the title bar."],
     [L["Reset position"]] = L["Puts the window back in the middle of the screen."],
     [L["Reset window to defaults"]] = L["Puts this page back as dBag comes: 14 columns, 37px slots, 13pt headings, 100% scale, 97% opacity, unlocked, and the window back in its usual place. Your theme, categories, pins and other settings stay as they are."],
+    [L["Auto-size window"]] = L["Picks the columns, slot size and scale that suit your screen and what's in your bags: the biggest slots that fit, no taller than most of the screen. You can still change each one above afterwards."],
     [L["Show item level on gear"]] = L["Shows the item level in the corner of armour and weapons."],
     [L["Show BoE label on unbound gear"]] = L["Marks gear that isn't bound to you yet, so you know it can be sold or traded."],
     [L["Show empty slots after each section"]] = L["Fills each category's row with empty slots, so the sections line up."],
@@ -353,6 +354,30 @@ function Sections.Window(p, x, y)
     Button(p, L["Reset window to defaults"], x + 140, y - 2, 190, function()
         ns.ResetWindow()
         for _, r in ipairs(refreshers) do r() end -- the sliders and tick box show the new values
+    end)
+    y = y - 36
+    -- Auto-size (KAN-52): what suits this screen and what's in the bags
+    local rec = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rec:SetPoint("TOPLEFT", x, y - 4)
+    rec:SetWidth(COL_W - 10)
+    rec:SetJustifyH("LEFT")
+    local function ShowRecommendation()
+        local r = ns.WindowRecommendation and ns.WindowRecommendation()
+        if not r then
+            rec:SetText(L["Recommended for your screen: open your bags once, then come back here."])
+            return
+        end
+        rec:SetText(L["Recommended for your screen: %d columns, %dpx slots, %d%% scale"]:format(
+            r.columns, r.slotSize, math.floor(r.scale * 100 + 0.5)))
+    end
+    refreshers[#refreshers + 1] = ShowRecommendation
+    ShowRecommendation()
+    y = y - 22
+    Button(p, L["Auto-size window"], x, y - 2, 150, function()
+        if not (ns.AutoSizeWindow and ns.AutoSizeWindow()) then
+            print(ns.TAG .. L["open your bags once first, so dBag can see what's in them."])
+        end
+        for _, r in ipairs(refreshers) do r() end
     end)
     return y - 36
 end

@@ -798,6 +798,45 @@ function Logic.SlashAction(msg)
     return action, rest
 end
 
+-- Auto-size (KAN-52): the columns, slot size and scale that suit this
+-- screen and what's in the bags. need = {
+--   counts   = slots in each section shown, e.g. { 12, 30, 4 }
+--   roomW, roomH = the screen's room, in window units at 100% scale
+--   chromeW, chromeH = the window's width and height besides the item grid
+--   perSection = height each section adds besides its rows (heading, gaps)
+--   spacing  = gap between slots;  minH = the shortest the window can be
+-- }
+-- Aims for a window no taller than 80% of the screen and no wider than 60%,
+-- with the biggest slots that fit (up to 40), then the fewest columns (at
+-- least 10). If even 28px slots won't fit, it also turns the scale down.
+Logic.AUTOSIZE = { fillW = 0.6, fillH = 0.8, minCols = 10, maxCols = 24, minSize = 28, maxSize = 40 }
+function Logic.WindowSizeFor(need, cols, size)
+    local sp = need.spacing or 4
+    local h = need.chromeH or 0
+    for _, n in ipairs(need.counts or {}) do
+        if n > 0 then h = h + (need.perSection or 0) + math.ceil(n / cols) * (size + sp) - sp end
+    end
+    return (need.chromeW or 0) + cols * (size + sp) - sp, math.max(h, need.minH or 0)
+end
+function Logic.RecommendWindow(need)
+    local A = Logic.AUTOSIZE
+    local maxW, maxH = (need.roomW or 1024) * A.fillW, (need.roomH or 768) * A.fillH
+    for size = A.maxSize, A.minSize, -1 do
+        for cols = A.minCols, A.maxCols do
+            local w, h = Logic.WindowSizeFor(need, cols, size)
+            if w > maxW then break end
+            if h <= maxH then return { columns = cols, slotSize = size, scale = 1 } end
+        end
+    end
+    -- nothing fits at 100%: the widest that fits at the smallest slots, scaled down
+    local cols = A.minCols
+    while cols < A.maxCols and (Logic.WindowSizeFor(need, cols + 1, A.minSize)) <= maxW do cols = cols + 1 end
+    local w, h = Logic.WindowSizeFor(need, cols, A.minSize)
+    local scale = math.min(maxW / w, maxH / h, 1)
+    scale = math.max(0.6, math.floor(scale * 20) / 20) -- the Window scale slider's steps
+    return { columns = cols, slotSize = A.minSize, scale = scale }
+end
+
 -- How to buy qty ammo: whole stacks first (200, 200, 200...), then whatever
 -- is left as the last purchase. Returns the list of purchase sizes.
 function Logic.AmmoPurchases(qty, stack)

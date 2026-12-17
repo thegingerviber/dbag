@@ -778,6 +778,7 @@ local cols, size, rowH -- set at the start of each redraw
 -- the height of the last layout, and whether this redraw had to fit
 local fitNext, fitLastH, fitted, fitNoWiden = {}, 0, false, false
 local fitRoom = {} -- the room on screen at the last layout: width, height
+local scan = {} -- totals from the last bag scan, shared by the pieces below
 local ArtOverhang -- defined with FinishLayout
 local contentX = PADDING -- where the item grid starts (moves right when the sidebar shows)
 local needRetry, retries = false, 0
@@ -796,6 +797,7 @@ local BUTTON_SIZE = 37
 
 -- Draws a run of item buttons starting at `top`; returns rows used
 local function DrawItems(list, top, showDot)
+    if scan.drawn then scan.drawn[#scan.drawn + 1] = #list end -- for Auto-size (KAN-52)
     for i, e in ipairs(list) do
         if snap then
             local g = ns.GhostButton()
@@ -837,7 +839,6 @@ end
 
 -- The redraw is split into pieces: Lua allows a function at most 60
 -- outside variables, and one big redraw function went over that limit.
-local scan = {} -- totals from the last bag scan, shared by the pieces below
 local fullHeight = {} -- window height per view with no filter on
 
 -- Pin the window by its top-left corner, so when its height changes it grows
@@ -1213,6 +1214,7 @@ local function FinishLayout(y)
         fullHeight[view] = h
     end
     local w = contentX + cols * rowH - SPACING + PADDING
+    local plainW, plainH = w, h
     if main.art then w, h = PlaceForArt(main.art.set, w, h) end
     -- too tall for the screen? Work out a wider (or smaller-slotted) layout
     -- for Refresh to try instead. The window is sized either way.
@@ -1222,6 +1224,15 @@ local function FinishLayout(y)
     local maxH = UIParent:GetHeight() * ui / me - 16 - over.top - over.bottom
     fitNext[1], fitNext[2] = Logic.FitStep(cols, size, w, h, maxW, maxH, SPACING, 24, fitNoWiden)
     fitLastH, fitRoom[1], fitRoom[2] = h, maxW, maxH
+    -- what Auto-size needs: the window besides its item grid, and the room
+    -- on screen at 100% scale (KAN-52)
+    scan.fit = {
+        counts = scan.drawn, spacing = SPACING, minH = sideH,
+        perSection = SECTION_H + HEAD_GAP + SECTION_GAP,
+        chromeW = contentX + PADDING + (w - plainW), chromeH = headerH + FOOTER_H + BORDER + (h - plainH),
+        roomW = UIParent:GetWidth() - 16 - over.left - over.right,
+        roomH = UIParent:GetHeight() - 16 - over.top - over.bottom,
+    }
     main:SetSize(w, h)
     PinTop()
     -- sidebar counts
@@ -1274,6 +1285,7 @@ local function Refresh()
     repeat -- lays out once; again (wider, then smaller slots) if it ran off the screen
     SECTION_H = math.max(22, (dbagDB.headerSize or 13) + 9)
     rowH = size + SPACING
+    scan.drawn = {}
     contentX = PADDING + (dbagDB.sidebar and (SIDEBAR_W + SIDE_GAP) or 0)
     headerH = HEADER_H
     if main.art then -- a painted theme may have the tabs up on the buttons' line
@@ -2390,6 +2402,19 @@ ns.ResetWindow = function()
     ns.ApplyTheme()
     UpdateLockIcon()
     RequestRefresh()
+end
+-- Auto-size (KAN-52): what suits this screen and these bags, from the last
+-- time the window was drawn (nil before it's been opened)
+ns.WindowRecommendation = function()
+    return scan.fit and Logic.RecommendWindow(scan.fit)
+end
+ns.AutoSizeWindow = function()
+    local r = ns.WindowRecommendation()
+    if not r then return nil end
+    dbagDB.columns, dbagDB.slotSize, dbagDB.scale = r.columns, r.slotSize, r.scale
+    ApplyLook()
+    RequestRefresh()
+    return r
 end
 ns.ResetPosition = function()
     dbagDB.point = nil
