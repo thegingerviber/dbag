@@ -201,15 +201,12 @@ local ART_SETS = {
             top = { "EdgeTop", 62.3, 210, 256 }, bottom = { "EdgeBottom", 62.3, 196, 256 },
             left = { "EdgeLeft", 62.3, 203, 256 }, right = { "EdgeRight", 62.3, 203, 256 },
         },
-        -- small trophies on the top bar, a pair chosen with /dbag accents;
+        -- a war horn and an axe on the top bar (Dave's pick);
         -- hidden when the window is too narrow for them (Logic.ArtAccents)
+        accent = "a",
         accents = {
-            a = { { "AccentAxe", 256, 230, 256, 256, 139, "TOPLEFT", 209, -79.2, 1 },
-                { "AccentSpears", 256, 250, 256, 256, 137, "TOPRIGHT", -208, -68.3, 1 } },
-            b = { { "AccentSkull", 244, 256, 256, 256, 119, "TOPLEFT", 199, -79.2, 1 },
-                { "AccentDrum", 256, 249, 256, 256, 128, "TOPRIGHT", -203, -79.2, 1 } },
-            c = { { "AccentHorn", 256, 246, 256, 256, 140, "TOPLEFT", 209, -68.3, 1 },
-                { "AccentTrophies", 241, 256, 256, 256, 129, "TOPRIGHT", -204, -69.0, 1 } },
+            a = { { "AccentHorn", 256, 246, 256, 256, 140, "TOPLEFT", 209, -68.3, 1 },
+                { "AccentAxe", 256, 230, 256, 256, 139, "TOPRIGHT", -209, -79.2, 1 } },
         },
         ornaments = {
             { "SideLeft",   74, 117, 128, 128,  66, "LEFT",       65,    0, 1 },
@@ -363,7 +360,7 @@ local ART_SETS = {
         },
         -- crossed swords and a herald's trumpet on the top bar (Dave's pick);
         -- hidden when the window is too narrow for them (Logic.ArtAccents)
-        accent = "a", accentFixed = true,
+        accent = "a",
         accents = {
             a = { { "AccentSwords", 176, 189, 256, 256, 94, "TOPLEFT", 210, -50.3, 1 },
                 { "AccentTrumpet", 162, 188, 256, 256, 88, "TOPRIGHT", -207, -68.4, 1 } },
@@ -687,7 +684,6 @@ function ns.BuildArtFrame(main, id)
         art:HookScript("OnShow", Show)
         art.ShowAccents = Show
     end
-    if not set.accentFixed then set.accent = dbagDB and dbagDB.accents end
 
     -- the window title sits on the plate
     art.title = art:CreateFontString(nil, "OVERLAY")
@@ -699,12 +695,4 @@ function ns.BuildArtFrame(main, id)
 
     BuildGrip(main, art, set)
     return art
-end
-
--- Picks the pair of accents shown on the top bar in every theme that has them
--- ("off" for none). The window is laid out again so its buttons stay clear.
-function ns.SetAccents(key)
-    for _, set in pairs(ART_SETS) do
-        if not set.accentFixed then set.accent = key end
-    end
 end
