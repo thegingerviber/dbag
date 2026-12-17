@@ -55,7 +55,6 @@ local TIPS = {
     [L["Window scale"]] = L["Makes the whole bag window bigger or smaller, on top of the game's UI scale."],
     [L["Background opacity"]] = L["How see-through the window's background is."],
     [L["Lock window position"]] = L["Stops the window being dragged by accident. Also the padlock on the title bar."],
-    [L["Reset position"]] = L["Puts the window back in the middle of the screen."],
     [L["Reset window to defaults"]] = L["Puts this page back as dBag comes: 14 columns, 37px slots, 13pt headings, 100% scale, 97% opacity, unlocked, and the window back in its usual place. Your theme, categories, pins and other settings stay as they are."],
     [L["Auto-size window"]] = L["Picks the columns, slot size and scale that suit your screen and what's in your bags: the biggest slots that fit, no taller than most of the screen. You can still change each one above afterwards."],
     [L["Show item level on gear"]] = L["Shows the item level in the corner of armour and weapons."],
@@ -350,8 +349,8 @@ function Sections.Window(p, x, y)
     y = Slider(p, L["Background opacity"], x, y, 0.3, 1, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
         DB("bgAlpha"), Set("bgAlpha", ns.ApplyTheme))
     y = Check(p, L["Lock window position"], x, y, DB("locked"), Set("locked", ns.UpdateLockIcon))
-    Button(p, L["Reset position"], x, y - 2, 130, function() ns.ResetPosition() end)
-    Button(p, L["Reset window to defaults"], x + 140, y - 2, 190, function()
+    -- (Reset position went: this puts the window back in its place too)
+    Button(p, L["Reset window to defaults"], x, y - 2, 190, function()
         ns.ResetWindow()
         for _, r in ipairs(refreshers) do r() end -- the sliders and tick box show the new values
     end)
