@@ -2384,6 +2384,14 @@ ns.SetTheme = function(id)
 end
 ns.CacheSize = function() local n = 0 for _ in pairs(factCache) do n = n + 1 end return n end
 ns.ButtonCount = function() local n = 0 for _, t in pairs(buttons) do for _ in pairs(t) do n = n + 1 end end return n end
+ns.ResetWindow = function()
+    Logic.ResetWindow(dbagDB, defaults)
+    ns.ResetPosition()
+    ApplyLook()
+    ns.ApplyTheme()
+    UpdateLockIcon()
+    RequestRefresh()
+end
 ns.ResetPosition = function()
     dbagDB.point = nil
     main:ClearAllPoints()

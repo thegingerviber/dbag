@@ -865,6 +865,14 @@ function Logic.ArtMinWidth(set, h, k)
     return 2000
 end
 
+-- The Window settings page, back to how dBag ships it (the Reset window to
+-- defaults button). Everything else (theme, categories, pins, sorting...) is
+-- left as it is. The window's position is put back separately.
+Logic.WINDOW_KEYS = { "columns", "slotSize", "headerSize", "scale", "bgAlpha", "locked", "point" }
+function Logic.ResetWindow(db, defaults)
+    for _, k in ipairs(Logic.WINDOW_KEYS) do db[k] = defaults[k] end
+end
+
 ----------------------------------------------------------------------
 -- Settings
 ----------------------------------------------------------------------

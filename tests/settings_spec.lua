@@ -63,4 +63,24 @@ describe("settings", function()
         assert.equal(2, Logic.MigrateSettings(db, defaults, 4, themeExists))
         assert.equal(4, db.schema)
     end)
+    describe("reset window to defaults", function()
+        local shipped = { columns = 14, slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97, locked = false, point = nil,
+            theme = "hunterpack", view = "categories" }
+
+        it("puts every Window setting back", function()
+            local db = { columns = 16, slotSize = 33, headerSize = 10, scale = 1.2, bgAlpha = 0.5, locked = true,
+                point = { "CENTER", 10, 20 } }
+            Logic.ResetWindow(db, shipped)
+            assert.equal(14, db.columns); assert.equal(37, db.slotSize); assert.equal(13, db.headerSize)
+            assert.equal(1, db.scale); assert.equal(0.97, db.bgAlpha); assert.is_false(db.locked)
+            assert.is_nil(db.point)
+        end)
+
+        it("leaves everything else alone", function()
+            local db = { theme = "horde", view = "onebag", pins = { [123] = true }, autoSell = true, columns = 20 }
+            Logic.ResetWindow(db, shipped)
+            assert.equal("horde", db.theme); assert.equal("onebag", db.view)
+            assert.is_true(db.pins[123]); assert.is_true(db.autoSell)
+        end)
+    end)
 end)

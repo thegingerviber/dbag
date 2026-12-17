@@ -56,6 +56,7 @@ local TIPS = {
     [L["Background opacity"]] = L["How see-through the window's background is."],
     [L["Lock window position"]] = L["Stops the window being dragged by accident. Also the padlock on the title bar."],
     [L["Reset position"]] = L["Puts the window back in the middle of the screen."],
+    [L["Reset window to defaults"]] = L["Puts this page back as dBag comes: 14 columns, 37px slots, 13pt headings, 100% scale, 97% opacity, unlocked, and the window back in its usual place. Your theme, categories, pins and other settings stay as they are."],
     [L["Show item level on gear"]] = L["Shows the item level in the corner of armour and weapons."],
     [L["Show BoE label on unbound gear"]] = L["Marks gear that isn't bound to you yet, so you know it can be sold or traded."],
     [L["Show empty slots after each section"]] = L["Fills each category's row with empty slots, so the sections line up."],
@@ -349,6 +350,10 @@ function Sections.Window(p, x, y)
         DB("bgAlpha"), Set("bgAlpha", ns.ApplyTheme))
     y = Check(p, L["Lock window position"], x, y, DB("locked"), Set("locked", ns.UpdateLockIcon))
     Button(p, L["Reset position"], x, y - 2, 130, function() ns.ResetPosition() end)
+    Button(p, L["Reset window to defaults"], x + 140, y - 2, 190, function()
+        ns.ResetWindow()
+        for _, r in ipairs(refreshers) do r() end -- the sliders and tick box show the new values
+    end)
     return y - 36
 end
 
