@@ -213,4 +213,21 @@ describe("auto-size window (KAN-52)", function()
                 ("%d cols at %dpx leaves %d spare in a %d window"):format(r.columns, r.slotSize, w - grid, w))
         end
     end)
+
+    it("sizes for the tallest of Categories, One Bag and By Bag, whichever is showing (KAN-52)", function()
+        local views = { { counts = { 3, 1, 6, 5, 12, 9, 1, 5 }, plus = 1 },           -- Categories
+            { counts = { 16, 16, 16, 16, 16 }, plus = 0 },                              -- By Bag
+            { counts = { 66 }, plus = 0, perSection = 3 } }                             -- One Bag
+        local need = Painted({}, { views = views, searchRow = 28 })
+        local r = L2.RecommendWindow(need)
+        for i, v in ipairs(views) do
+            local one = Painted(v.counts, { plus = v.plus, perSection = v.perSection or 26, searchRow = 28 })
+            local w, h = L2.WindowSizeFor(one, r.columns, r.slotSize)
+            assert.is_true(h * r.scale <= one.roomH * 0.8 + 0.01, "view " .. i .. " too tall")
+            assert.is_true(w * r.scale <= one.roomW * 0.6 + 0.01, "view " .. i .. " too wide")
+        end
+        -- and it's the same answer whichever view's counts come first
+        local flipped = Painted({}, { views = { views[3], views[1], views[2] }, searchRow = 28 })
+        assert.same(r, L2.RecommendWindow(flipped))
+    end)
 end)

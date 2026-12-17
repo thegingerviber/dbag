@@ -797,7 +797,6 @@ local BUTTON_SIZE = 37
 
 -- Draws a run of item buttons starting at `top`; returns rows used
 local function DrawItems(list, top, showDot)
-    if scan.drawn then scan.drawn[#scan.drawn + 1] = #list end -- for Auto-size (KAN-52)
     for i, e in ipairs(list) do
         if snap then
             local g = ns.GhostButton()
@@ -1231,10 +1230,25 @@ local function FinishLayout(y)
     fitLastH, fitRoom[1], fitRoom[2] = h, maxW, maxH
     -- what Auto-size needs: the window besides its item grid, and the room
     -- on screen at 100% scale (KAN-52)
-    -- Nothing here depends on the window's current size, so asking again
-    -- gives the same answer.
+    -- Nothing here depends on the window's current size or view, so asking
+    -- again gives the same answer. All three views share the columns and
+    -- slot size, so it sizes for the tallest of them.
+    local cat, perBagN, oneN = {}, {}, 0
+    for _, def in ipairs(SECTIONS) do -- Categories, as DrawCategorySection shows them
+        local n = #groups[def.id]
+        if not (dbagDB.catHidden[def.id] or (n == 0 and dbagDB.hideEmpty)) then cat[#cat + 1] = n end
+    end
+    for _, bag in ipairs(bagList) do -- By Bag: every slot of each bag
+        local list = perBag[bag]
+        if list and #list > 0 then perBagN[#perBagN + 1] = #list end
+    end
+    for _, e in ipairs(allSlots) do -- One Bag: items, then the general bags' empty slots
+        if e.info or generalBag[e.bag] then oneN = oneN + 1 end
+    end
     scan.fit = {
-        counts = scan.drawn, plus = 1, spacing = SPACING,
+        views = { { counts = cat, plus = 1 }, { counts = perBagN, plus = 0 },
+            { counts = { oneN }, plus = 0, perSection = 2 * SPACING - SECTION_GAP } }, -- One Bag has no heading
+        spacing = SPACING,
         perSection = SECTION_H + HEAD_GAP + SECTION_GAP,
         chromeW = contentX + PADDING, chromeH = FOOTER_H + BORDER + (h - plainH),
         headerH = HEADER_H, topFor = main.art and ns.ArtTopFor or nil,
@@ -1243,7 +1257,6 @@ local function FinishLayout(y)
         roomW = UIParent:GetWidth() - 16 - over.left - over.right,
         roomH = UIParent:GetHeight() - 16 - over.top - over.bottom,
     }
-    scan.drawn = nil -- only a layout's own sections count
     main:SetSize(w, h)
     PinTop()
     -- sidebar counts
@@ -1296,7 +1309,6 @@ local function Refresh()
     repeat -- lays out once; again (wider, then smaller slots) if it ran off the screen
     SECTION_H = math.max(22, (dbagDB.headerSize or 13) + 9)
     rowH = size + SPACING
-    scan.drawn = {}
     contentX = PADDING + (dbagDB.sidebar and (SIDEBAR_W + SIDE_GAP) or 0)
     headerH = HEADER_H
     -- how wide the tabs, Bags/Bank and character picker really are (the

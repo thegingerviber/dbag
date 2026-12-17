@@ -809,6 +809,9 @@ end
 -- screen and what's in the bags. need = {
 --   counts   = items in each section shown, e.g. { 12, 30, 4 }; plus = 1
 --              when each section also shows its "+" slot
+--   views    = (optional) several of { counts, plus, perSection }, one per
+--              view (Categories, One Bag, By Bag): the window must fit the
+--              tallest, as they share the columns and slot size
 --   roomW, roomH = the screen's room, in window units at 100% scale
 --   chromeW  = the window's width besides its item grid
 --   chromeH  = its height besides the top (header) and the item grid
@@ -836,11 +839,16 @@ function Logic.WindowSizeFor(need, cols, size)
     if not merged and w < (need.toolbarW or 0) then
         header = header + (need.searchRow or 0) -- the search box goes on its own row
     end
-    local h = header + (need.chromeH or 0)
-    for _, n in ipairs(need.counts or {}) do
-        local slots = n + (need.plus or 0)
-        if slots > 0 then h = h + (need.perSection or 0) + math.ceil(slots / cols) * (size + sp) - sp end
+    local grid = 0
+    for _, v in ipairs(need.views or { need }) do
+        local plus, per, gh = v.plus or need.plus or 0, v.perSection or need.perSection or 0, 0
+        for _, n in ipairs(v.counts or {}) do
+            local slots = n + plus
+            if slots > 0 then gh = gh + per + math.ceil(slots / cols) * (size + sp) - sp end
+        end
+        grid = math.max(grid, gh)
     end
+    local h = header + (need.chromeH or 0) + grid
     local side = need.sideH and need.sideH > 0 and (header + need.sideH) or 0
     return w, math.max(h, side)
 end
