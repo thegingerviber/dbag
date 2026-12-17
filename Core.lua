@@ -1133,15 +1133,17 @@ local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H 
     searchW = 150, rowW = 540 } -- the search box; the view tabs, Bags/Bank and character picker together
 -- The tabs row and search box in their usual places, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
+local SEARCH_ROW = 28 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
 local function PlaceToolbar()
     if not main.tabBox then return end
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("TOPLEFT", PADDING, TOOLBAR_Y)
     main.search:ClearAllPoints()
-    main.search:SetPoint("TOPRIGHT", -PADDING, TOOLBAR_Y - 3)
+    main.search:SetPoint("TOPRIGHT", -PADDING, TOOLBAR_Y - 3 - (scan.searchBelow and SEARCH_ROW or 0))
 end
 -- The narrowest window the usual tabs row and search box fit in side by
--- side, so the character picker never runs into the search box (KAN-52)
+-- side; narrower, the search box goes on its own row under the tabs, so the
+-- character picker never runs into it (KAN-52)
 local function ToolbarMinW() return PADDING + ART_K.rowW + 12 + ART_K.searchW + PADDING end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function ArtMinW(set)
@@ -1155,12 +1157,6 @@ local function PlaceForArt(set, w, h)
     local key = w .. "x" .. h
     local lay = c[key]
     if lay == nil then lay = Logic.ArtLayout(set, w, h, ART_K) or false; c[key] = lay end
-    if lay and not lay.merged and w < ToolbarMinW() then -- room for the usual tabs row and search box
-        w = ToolbarMinW()
-        key = w .. "x" .. h
-        lay = c[key]
-        if lay == nil then lay = Logic.ArtLayout(set, w, h, ART_K) or false; c[key] = lay end
-    end
     if not lay then return w, h end -- can't happen above the minimum width; keep the usual places
     main.closeButton:ClearAllPoints()
     main.closeButton:SetPoint("RIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.buttonsY)
@@ -1224,7 +1220,7 @@ local function FinishLayout(y)
     end
     local w = contentX + cols * rowH - SPACING + PADDING
     local plainH = h
-    if main.art then w, h = PlaceForArt(main.art.set, w, h) else w = math.max(w, ToolbarMinW()) end
+    if main.art then w, h = PlaceForArt(main.art.set, w, h) end
     -- too tall for the screen? Work out a wider (or smaller-slotted) layout
     -- for Refresh to try instead. The window is sized either way.
     local ui, me = UIParent:GetEffectiveScale(), main:GetEffectiveScale()
@@ -1243,7 +1239,7 @@ local function FinishLayout(y)
         chromeW = contentX + PADDING, chromeH = FOOTER_H + BORDER + (h - plainH),
         headerH = HEADER_H, topFor = main.art and ns.ArtTopFor or nil,
         sideH = sideH > 0 and (sideH - headerH) or 0,
-        artMinW = main.art and (ArtMinW(main.art.set)) or 0, toolbarW = ToolbarMinW(),
+        artMinW = main.art and (ArtMinW(main.art.set)) or 0, toolbarW = ToolbarMinW(), searchRow = SEARCH_ROW,
         roomW = UIParent:GetWidth() - 16 - over.left - over.right,
         roomH = UIParent:GetHeight() - 16 - over.top - over.bottom,
     }
@@ -1319,11 +1315,8 @@ local function Refresh()
         local set = main.art.set
         local tw = math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set)))
         local top = Logic.ArtTopRow(set, tw, ART_K)
-        if not (top and top.merged) and tw < ToolbarMinW() then -- widened for the tabs row, as PlaceForArt does
-            tw = ToolbarMinW()
-            top = Logic.ArtTopRow(set, tw, ART_K)
-        end
         if top then headerH = top.headerH end
+        scan.searchBelow = not (top and top.merged) and tw < ToolbarMinW()
         -- note it in the report (/dbag report) when the top changes
         local line = Logic.ArtTopLine(set, ART_K)
         local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder),
@@ -1332,6 +1325,9 @@ local function Refresh()
                 or (line and ("usual top; the tabs move up from width " .. line.fromW) or "usual top; no room in this theme"))
         if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
     end
+    if not main.art then scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW() end
+    if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
+    if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
     if main.banner then -- "view only" banner above the sections, for saved views

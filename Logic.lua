@@ -811,6 +811,8 @@ end
 --   spacing  = gap between slots;  sideH = the sidebar's height below the top
 --   artMinW  = a painted theme's narrowest window
 --   toolbarW = the narrowest window the usual tabs row and search box fit in
+--              side by side; narrower, the search box takes its own row,
+--              searchRow high
 -- }
 -- Nothing in it depends on the window's current size, so asking again gives
 -- the same answer. Aims for a window no taller than 80% of the screen and no
@@ -825,8 +827,7 @@ function Logic.WindowSizeFor(need, cols, size)
     local header, merged = need.headerH or 0, false
     if need.topFor then header, merged = need.topFor(w) end
     if not merged and w < (need.toolbarW or 0) then
-        w = need.toolbarW -- the usual tabs row needs this much
-        if need.topFor then header = need.topFor(w) end
+        header = header + (need.searchRow or 0) -- the search box goes on its own row
     end
     local h = header + (need.chromeH or 0)
     for _, n in ipairs(need.counts or {}) do

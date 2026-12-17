@@ -154,15 +154,25 @@ describe("auto-size window (KAN-52)", function()
             topFor = function(w) if w >= 760 then return 70, true end return 115, false end }, over))
     end
 
-    it("never leaves the window narrower than the tabs row and search box need (KAN-52 overlap)", function()
-        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 })
-        for cols = 6, 24 do
-            for size = 28, 40 do
-                local w = L2.WindowSizeFor(need, cols, size)
-                local _, merged = need.topFor(w)
-                assert.is_true(merged or w >= 720, cols .. " cols at " .. size .. "px is " .. w .. " wide")
-            end
-        end
+    it("gives the search box its own row when the window is too narrow for it (KAN-52 overlap)", function()
+        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { searchRow = 28 })
+        local _, h13 = L2.WindowSizeFor(need, 13, 31) -- 13 x 35 + 160 = 611 wide: under 720
+        local plain = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { searchRow = 0 })
+        local _, p13 = L2.WindowSizeFor(plain, 13, 31)
+        assert.equal(p13 + 28, h13)
+        local w20, h20 = L2.WindowSizeFor(need, 20, 31) -- 856 wide: tabs up top, no extra row
+        local _, p20 = L2.WindowSizeFor(plain, 20, 31)
+        assert.is_true(w20 >= 760)
+        assert.equal(p20, h20)
+    end)
+
+    it("lets the window shrink with the columns (no gap down the right)", function()
+        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { searchRow = 28 })
+        -- 14 and 15 columns are both under the 720 the side-by-side toolbar needs
+        local w14 = L2.WindowSizeFor(need, 14, 31)
+        local w15 = L2.WindowSizeFor(need, 15, 31)
+        assert.is_true(w15 < 720)
+        assert.equal(35, w15 - w14)
     end)
 
     it("gives the same answer when asked again, whatever the window looks like now", function()
