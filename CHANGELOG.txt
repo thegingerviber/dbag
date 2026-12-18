@@ -10,6 +10,8 @@
 - New: Reset window to defaults button in Settings > Window
 - New: Human knight and Tauren chieftain crests
 - Changed: /dbag now opens settings; /dbag bags opens your bags
+- Changed: the tabs, buttons and search box sit in the same place on every theme, measured from the frame, so nothing jumps when you switch
+- Changed: every theme's head sits on its name plate and the name is centred
 - Changed: settings tidied up, with Categories, Shortcuts, Ammo and Camping on their own pages
 - Changed: the window fits your screen, adding columns or shrinking slots when it would run off the bottom
 - Changed: on narrow windows the search box moves to its own row under the tabs
