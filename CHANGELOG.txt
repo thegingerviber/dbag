@@ -1,12 +1,20 @@
-1.2.0
+1.3.0
+- New: every class and race theme remade, with a new crest, title plate and frame
+- New: Horde and Alliance themes (under Factions)
 - New: Categories page in settings. Hide, rename, recolour and drag categories into any order
 - New: hidden categories send their items to Miscellaneous
 - New: send old gear to Vendor automatically by quality or item level (weapons and armour only)
-- New: ammo restock at vendors, for hunters, warriors and rogues (Settings > Ammo), with a test button for the low ammo warning
+- New: ammo restock at vendors, for hunters, warriors and rogues (Settings > Ammo), buying 200 at a time, with a test button for the low ammo warning
 - New: each character remembers its own theme; new characters start on their class's theme
+- New: Auto-size window button in Settings > Window, with a recommended size for your screen
+- New: Reset window to defaults button in Settings > Window
+- New: Human knight and Tauren chieftain crests
+- Changed: /dbag now opens settings; /dbag bags opens your bags
 - Changed: settings tidied up, with Categories, Shortcuts, Ammo and Camping on their own pages
 - Changed: the window fits your screen, adding columns or shrinking slots when it would run off the bottom
+- Changed: on narrow windows the search box moves to its own row under the tabs
 - Changed: Window scale now goes up to 125%
+- Changed: Troll theme has masks on all four corners and crossed tusks at the bottom
+- Changed: Druid title plate is solid; Skyborne and Troll crests repositioned
 - Fixed: characters with the same name on one realm overwrote each other
 - Fixed: a stack dragged out of Mail to Alt, Vendor or Auction House stayed put
-- Fixed: the Orc and Undead frames' side banners

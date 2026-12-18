@@ -11,6 +11,17 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.3.0", date = "December 2026",
+        notes = {
+            "The artwork has been remade, two new styles under Factions. New characters will start with their class as the default theme. This can be changed in the settings",
+            "Customise your categories in settings: hide the ones you don't want, rename them, change their colours and drag them into whatever order suits you.",
+            "All new item quality setting to manage what goes straight to Vendor",
+            "Automatic ammo restock: dBag tops up your arrows or bullets at any vendor that sells them. Switch it on in Settings > Ammo.",
+            "/dbag now opens settings (/dbag bags opens your bags)",
+            "The new Auto-size button in Settings > Window fits the window to your screen, but you still have control",
+        },
+    },
+    {
         version = "1.2.0", date = "December 2026",
         notes = {
             "Customise your categories in settings: hide the ones you don't want, rename them, change their colours and drag them into whatever order suits you.",
