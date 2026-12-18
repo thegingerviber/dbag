@@ -107,25 +107,26 @@ describe("painted themes", function()
         end
     end) end end
 
-    it("puts the buttons, tabs and search box in the same places on every theme (Dave, 18 Dec)", function()
-        local F = Logic.ART_TOP
+    it("lays the top out the same on every theme (Dave, 18 Dec)", function()
+        local F, headerH = Logic.ART_TOP
         for id, set in pairs(SETS) do
+            local left = set.inner[1] * set.scale - set.outset
+            local right = set.inner[2] * set.scale - set.outset
             for w = set.minWidth, 1600, 30 do
                 local top = Logic.ArtTopRow(set, w, K)
                 assert.is_table(top, id .. " has no room for the top at width " .. w)
-                assert.same({ F.closeOffset, F.buttonsY, F.rowX, F.rowY, F.searchInset },
-                    { top.closeOffset, top.buttonsY, top.rowX, top.rowY, top.searchInset }, id .. " at width " .. w)
-                local below = F.rowX + K.rowW + 12 + K.searchW > w - F.searchInset
-                assert.equal(below, top.searchBelow, id .. " search row at width " .. w)
+                -- one line for the tabs and buttons, the same height on every theme
+                assert.equal(F.lineY, top.buttonsY, id)
+                assert.equal(F.lineY, top.rowY, id)
+                -- the same distance in from the frame's borders
+                assert.equal(left + F.borderGap, top.rowX, id)
+                assert.equal(right + F.borderGap, top.closeOffset, id)
+                -- the search box under the buttons, lined up with them
+                assert.equal(top.closeOffset, top.searchInset, id)
+                -- the items start at the same height on every theme
+                headerH = headerH or top.headerH
+                assert.equal(headerH, top.headerH, id .. " at width " .. w)
             end
-        end
-    end)
-
-    it("starts the items where the Blizzard theme does, a row lower when the search box needs its own", function()
-        for id, set in pairs(SETS) do
-            assert.equal(K.HEADER_H, Logic.ArtTopRow(set, 1200, K).headerH, id)
-            local narrow = Logic.ArtTopRow(set, set.minWidth, K)
-            assert.equal(K.HEADER_H + (narrow.searchBelow and 28 or 0), narrow.headerH, id)
         end
     end)
 
@@ -188,14 +189,12 @@ describe("painted themes", function()
                             assert.is_true(ok, what .. " touches the " .. tostring(hit))
                         end
                         local by = lay.buttonsY
-                        assert.is_true(by - 11 >= K.BORDER and by + 11 <= lay.rowY - 15, "buttons too low")
+                        assert.is_true(by - 11 >= K.BORDER, "buttons too high")
                         clear({ w - lay.closeOffset - K.buttonsW, by - 11, w - lay.closeOffset, by + 11 }, "title-bar buttons")
-                        clear({ lay.rowX, lay.rowY - 15, lay.rowX + K.rowW, lay.rowY + 15 }, "tabs row")
+                        clear({ lay.rowX, by - 15, lay.rowX + K.rowW, by + 15 }, "tabs row")
                         clear({ w - lay.searchInset - K.searchW, lay.searchY, w - lay.searchInset, lay.searchY + 22 }, "search box")
-                        if not lay.searchBelow then
-                            assert.is_true(lay.rowX + K.rowW + 12 <= w - lay.searchInset - K.searchW, "tabs run into the search box")
-                        end
-                        assert.equal(K.HEADER_H + (lay.searchBelow and 28 or 0), lay.headerH)
+                        assert.is_true(lay.rowX + K.rowW + 8 <= w - lay.closeOffset - K.buttonsW, "tabs run into the buttons")
+                        assert.is_true(lay.searchY >= by + 11 and lay.headerH >= lay.searchY + 22, "search box out of its line")
                         local fb, ft = H - lay.footerY, H - lay.footerY - K.textH
                         clear({ lay.footerLeft, ft, lay.footerLeft + K.footerLeftW, fb }, "slots used")
                         clear({ w - lay.footerRight - K.footerRightW, ft, w - lay.footerRight, fb }, "gold")
