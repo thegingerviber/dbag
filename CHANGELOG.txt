@@ -16,5 +16,6 @@
 - Changed: Window scale now goes up to 125%
 - Changed: Troll theme has masks on all four corners and crossed tusks at the bottom
 - Changed: Druid title plate is solid; Skyborne and Troll crests repositioned
+- Fixed: themes not saving when you change characters
 - Fixed: characters with the same name on one realm overwrote each other
 - Fixed: a stack dragged out of Mail to Alt, Vendor or Auction House stayed put
