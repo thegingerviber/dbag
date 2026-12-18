@@ -273,7 +273,7 @@ local ART_SETS = {
         inner = { 68, 68, 55, 50 },
         corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
             tl = { { 175, 57 }, { 96, 143 } }, tr = { { 175, 57 }, { 96, 143 } },
-            bl = { { 190, 52 }, { 101, 137 } }, br = { { 190, 52 }, { 101, 137 } },
+            bl = { 0, 0 }, br = { 0, 0 }, -- plain bars: the bottom masks are ornaments, so their beads can hang past the frame (KAN-49)
         },
         minWidth = 420,
         grip = { "Plate", "Crest" },
@@ -286,7 +286,10 @@ local ART_SETS = {
         ornaments = {
             { "SideLeft",   67, 164, 128, 256,  69, "LEFT",       58,    0, 1 },
             { "SideRight",  67, 164, 128, 256,  69, "RIGHT",     -58,    0, 1 },
-            { "Gem",       167, 120, 256, 128, 171, "BOTTOM",      0,   43, 1 },
+            { "Gem",       248, 176, 256, 256, 127, "BOTTOM",      0, 44.5, 1 }, -- crossed tusks (KAN-49)
+            -- the top-left mask again, upright, its face over the bottom bars' crossing (mirrored on the right)
+            { "MaskLeft",  106, 183, 128, 256, 109, "BOTTOMLEFT",  54.3, 28.7, 1 },
+            { "MaskRight", 106, 183, 128, 256, 109, "BOTTOMRIGHT", -55.3, 28.7, 1 },
             { "Crest",  256, 133, 256, 256, 215, "TOP",        0,   70, 3 }, -- higher, so his hands grip the plate's edge, clear of the name (KAN-49)
             { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
