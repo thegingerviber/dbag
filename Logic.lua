@@ -478,8 +478,8 @@ function Logic.ArtAccents(set, w)
     for _, a in ipairs(pair) do
         if math.abs(a[8]) + a[6] / 2 + ACCENT_GAP > room then return {} end
     end
-    -- the tabs line comes first (Dave, 17 Dec): no accents where they'd touch it
-    -- (guarded: working out the tabs line can ask for the accents again)
+    -- dbag's top comes first (Dave, 17 Dec): no accents where they'd touch it
+    -- (guarded: working out the top can ask for the accents again)
     local top
     if set._topK and not set._accentsBusy then
         set._accentsBusy = true
@@ -487,13 +487,13 @@ function Logic.ArtAccents(set, w)
         set._accentsBusy = nil
         if ok then top = t else error(t, 0) end
     end
-    if top and top.merged then
-        local k, by, off = set._topK, top.buttonsY, top.closeOffset
+    if top then
+        local k = set._topK
         local keep = {
-            { top.rowX, by - 15, top.rowX + k.rowW, by + 15 },                           -- tabs
-            { w - off - k.buttonsW, by - 11, w - off, by + 11 },                          -- buttons
-            { w - off - k.searchW, top.searchY, w - off, top.searchY + 22 },              -- search
-            { k.PADDING, top.headerH, w - k.PADDING, top.headerH + 1 },                   -- items start
+            { top.rowX, top.rowY - 15, top.rowX + k.rowW, top.rowY + 15 },                            -- tabs
+            { w - top.closeOffset - k.buttonsW, top.buttonsY - 11, w - top.closeOffset, top.buttonsY + 11 }, -- buttons
+            { w - top.searchInset - k.searchW, top.searchY, w - top.searchInset, top.searchY + 22 },     -- search
+            { k.PADDING, top.headerH, w - k.PADDING, top.headerH + 1 },                                 -- items start
         }
         for _, a in ipairs(pair) do
             local _, uw, uh, _, _, dw, point, x, y = unpack(a)
@@ -550,76 +550,42 @@ local function Clear(rect, parts, gap)
 end
 Logic.ClearOfArt = Clear
 
--- The top of a painted theme's window. The title sits on the plate, so the
--- title bar is free: the title-bar buttons go there, as far right as they'll
--- go, with the view tabs, Bags/Bank and character picker on the same line to
--- their left (k.rowW wide) and the search box just under the buttons.
--- Each theme gets one height for that line, the highest that fits at every
--- width from the narrowest it can fit at (fromW, at most TOP_FROM) up, accents and all, so it
--- never jumps about as the window is resized. Themes where the plate hangs
--- too low for it, and windows narrower than fromW, keep the buttons alone in
--- the title bar with the usual row of tabs and search below.
--- Returns closeOffset, buttonsY (centre, down from the top), merged, rowX
--- (where the tabs start), searchY (the search box's top) and headerH (where
--- the items and sidebar start), or nil if even the buttons don't fit.
-local TOP_WIDEST = 1600
-local TOP_FROM = 780 -- the line must fit from a usual window width up
-local function Buttons(parts, w, by, k)
-    for off = 4, w / 2, 2 do
-        if Clear({ w - off - k.buttonsW, by - 11, w - off, by + 11 }, parts, k.gap) then return off end
-    end
-end
-local function TopAt(set, w, by, k)
-    local parts, gap = Logic.ArtParts(set, w, 2000, true), k.gap -- accents give way (Logic.ArtAccents)
-    local off = Buttons(parts, w, by, k)
-    if not off then return end
-    local sy = by + 11 + 6
-    if not Clear({ w - off - k.searchW, sy, w - off, sy + 22 }, parts, gap) then return end
-    if not Clear({ k.PADDING, sy + 34, w - k.PADDING, sy + 35 }, parts, gap) then return end -- items start clear
-    for x = k.PADDING, w - off - k.buttonsW - 8 - k.rowW, 2 do
-        if Clear({ x, by - 15, x + k.rowW, by + 15 }, parts, gap) then
-            return { closeOffset = off, buttonsY = by, merged = true, rowX = x, searchY = sy, headerH = sy + 22 + 12 }
-        end
-    end
-end
-local function TopLine(set, k)
-    if set._top ~= nil then return set._top end
-    set._top, set._topK = false, k
-    local base = k.BORDER + k.TITLE_H / 2
-    for by = base, k.HEADER_H - 52 do -- lower than that and it saves nothing
-        local fromW
-        for w = 600, TOP_FROM, 10 do
-            if TopAt(set, w, by, k) then fromW = w; break end
-        end
-        local ok = fromW ~= nil
-        for w = (fromW or TOP_WIDEST) + 10, TOP_WIDEST, 10 do
-            if not TopAt(set, w, by, k) then ok = false; break end
-        end
-        if ok then set._top = { by = by, fromW = fromW }; break end
-    end
-    return set._top
-end
-Logic.ArtTopLine = TopLine
-
+-- The top of a painted theme's window: the same on every theme, so nothing
+-- moves when you switch (Dave, 18 Dec). The title sits on the plate; the
+-- title-bar buttons, the tabs row (view tabs, Bags/Bank, character picker,
+-- k.rowW wide) and the search box go in fixed places that clear every
+-- theme's art. Narrower than the tabs row and search box need side by side,
+-- the search box takes its own row under the tabs (k.searchRow high), as on
+-- the Blizzard theme. The items start where they do on the Blizzard theme.
+-- Returns closeOffset, buttonsY (the buttons' centre, down from the top),
+-- rowX, rowY (the tabs row's centre), searchInset, searchY (the search
+-- box's top), searchBelow and headerH (where the items and sidebar start),
+-- or nil if this theme's art leaves no room for them at this width (dbag
+-- then widens the window: Logic.ArtMinWidth).
+Logic.ART_TOP = { buttonsY = 50, closeOffset = 50, rowX = 50, rowY = 77, searchInset = 50 }
 function Logic.ArtTopRow(set, w, k)
-    local line = TopLine(set, k)
-    if line and w >= line.fromW then
-        local top = TopAt(set, math.min(w, TOP_WIDEST), line.by, k)
-        if top and w > TOP_WIDEST then top = TopAt(set, w, line.by, k) end
-        if top then return top end
-    end
-    local parts, base = Logic.ArtParts(set, w, 2000), k.BORDER + k.TITLE_H / 2
-    for by = base, base + 14 do
-        local off = Buttons(parts, w, by, k)
-        if off then return { closeOffset = off, buttonsY = by, merged = false, headerH = k.HEADER_H } end
-    end
+    set._topK = k
+    local F, gap, searchRow = Logic.ART_TOP, k.gap, k.searchRow or 28
+    if F.rowX + k.rowW > w - F.searchInset then return nil end -- the tabs row doesn't fit
+    local below = F.rowX + k.rowW + 12 + k.searchW > w - F.searchInset
+    local sy = F.rowY - 11 + (below and searchRow or 0)
+    local headerH = F.rowY + 15 + 12 + (below and searchRow or 0)
+    local parts = Logic.ArtParts(set, w, 2000, true) -- accents give way (Logic.ArtAccents)
+    local by, off = F.buttonsY, F.closeOffset
+    if not Clear({ w - off - k.buttonsW, by - 11, w - off, by + 11 }, parts, gap) then return nil end
+    if not Clear({ F.rowX, F.rowY - 15, F.rowX + k.rowW, F.rowY + 15 }, parts, gap) then return nil end
+    if not Clear({ w - F.searchInset - k.searchW, sy, w - F.searchInset, sy + 22 }, parts, gap) then return nil end
+    if not Clear({ k.PADDING, headerH, w - k.PADDING, headerH + 1 }, parts, gap) then return nil end -- items start clear
+    return { closeOffset = off, buttonsY = by, rowX = F.rowX, rowY = F.rowY, searchInset = F.searchInset,
+        searchY = sy, searchBelow = below, headerH = headerH }
 end
 
 -- Where dbag's own parts go in a painted theme, so none of them touches the
 -- artwork. k: the window's layout sizes (BORDER, TITLE_H, PADDING, HEADER_H,
 -- SIDE_BOTTOM: how far up from the bottom the sidebar and items end) and the
 -- room the parts need (buttonsW, footerLeftW, footerRightW, textH, gap). Returns nil and a reason if something can't fit.
---   closeOffset, buttonsY, merged, searchY, headerH: the top of the window
+--   closeOffset, buttonsY, rowX, rowY, searchInset, searchY, searchBelow,
+--                headerH: the top of the window
 --                (see Logic.ArtTopRow)
 --   footerY:     the footer text's bottom, up from the window's bottom
 --   footerLeft, footerRight: the footer text's start, in from each side
@@ -815,8 +781,9 @@ end
 --   roomW, roomH = the screen's room, in window units at 100% scale
 --   chromeW  = the window's width besides its item grid
 --   chromeH  = its height besides the top (header) and the item grid
---   headerH  = the top's height; topFor(w) = headerH, merged for a painted
---              theme, whose tabs move up onto the buttons' line when wide
+--   headerH  = the top's height; topFor(w) = headerH, counted for a painted
+--              theme (true when that height already counts the search box's
+--              own row)
 --   perSection = height each section adds besides its rows (heading, gaps)
 --   spacing  = gap between slots;  sideH = the sidebar's height below the top
 --   artMinW  = a painted theme's narrowest window
@@ -834,9 +801,9 @@ function Logic.WindowSizeFor(need, cols, size)
     local sp = need.spacing or 4
     local w = (need.chromeW or 0) + cols * (size + sp) - sp
     w = math.max(w, need.artMinW or 0)
-    local header, merged = need.headerH or 0, false
-    if need.topFor then header, merged = need.topFor(w) end
-    if not merged and w < (need.toolbarW or 0) then
+    local header, counted = need.headerH or 0, false
+    if need.topFor then header, counted = need.topFor(w) end
+    if not counted and w < (need.toolbarW or 0) then
         header = header + (need.searchRow or 0) -- the search box goes on its own row
     end
     local grid = 0

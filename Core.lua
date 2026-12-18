@@ -1129,7 +1129,8 @@ end
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
     SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
-    searchW = 150, rowW = 540 } -- the search box; the view tabs, Bags/Bank and character picker together
+    searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
+    searchRow = 28 } -- the search box's own row, in a narrow window
 -- The tabs row and search box in their usual places, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
 local SEARCH_ROW = 28 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
@@ -1156,19 +1157,15 @@ local function PlaceForArt(set, w, h)
     local key = w .. "x" .. h
     local lay = c[key]
     if lay == nil then lay = Logic.ArtLayout(set, w, h, ART_K) or false; c[key] = lay end
-    if not lay then return w, h end -- can't happen above the minimum width; keep the usual places
+    if not lay then PlaceToolbar(); return w, h end -- only with a very long tabs row; keep the usual places
+    -- the same places on every painted theme (Logic.ART_TOP), so nothing
+    -- moves when you switch
     main.closeButton:ClearAllPoints()
     main.closeButton:SetPoint("RIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.buttonsY)
-    -- the tabs on the buttons' line and the search box under the buttons, if
-    -- the theme has room for that (Logic.ArtTopRow)
-    if lay.merged then
-        main.tabBox:ClearAllPoints()
-        main.tabBox:SetPoint("LEFT", main, "TOPLEFT", lay.rowX, -lay.buttonsY)
-        main.search:ClearAllPoints()
-        main.search:SetPoint("TOPRIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.searchY)
-    else
-        PlaceToolbar()
-    end
+    main.tabBox:ClearAllPoints()
+    main.tabBox:SetPoint("LEFT", main, "TOPLEFT", lay.rowX, -lay.rowY)
+    main.search:ClearAllPoints()
+    main.search:SetPoint("TOPRIGHT", main, "TOPRIGHT", -lay.searchInset, -lay.searchY)
     main.usedText:ClearAllPoints()
     main.usedText:SetPoint("BOTTOMLEFT", lay.footerLeft, lay.footerY)
     main.money:ClearAllPoints()
@@ -1319,26 +1316,27 @@ local function Refresh()
         local rowW = math.ceil((main.tabBox:GetWidth() + 18 + sw + 8 + pw) / 10) * 10
         if rowW ~= ART_K.rowW then
             ART_K.rowW = rowW
-            for _, s in pairs(ns.ART_SETS or {}) do s._top, s._topK = nil, nil end
+            for _, s in pairs(ns.ART_SETS or {}) do s._topK = nil end
             for s in pairs(artCache) do artCache[s] = nil end
         end
     end
-    if main.art then -- a painted theme may have the tabs up on the buttons' line
+    local artTop -- a painted theme's top: the same places on every theme (Logic.ArtTopRow)
+    if main.art then
         local set = main.art.set
         local tw = math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set)))
-        local top = Logic.ArtTopRow(set, tw, ART_K)
-        if top then headerH = top.headerH end
-        scan.searchBelow = not (top and top.merged) and tw < ToolbarMinW()
+        artTop = Logic.ArtTopRow(set, tw, ART_K)
         -- note it in the report (/dbag report) when the top changes
-        local line = Logic.ArtTopLine(set, ART_K)
-        local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder),
-            math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set))), ART_K.rowW,
-            top and top.merged and ("tabs on the buttons' line, items from " .. top.headerH)
-                or (line and ("usual top; the tabs move up from width " .. line.fromW) or "usual top; no room in this theme"))
+        local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder), tw, ART_K.rowW,
+            artTop and ("items from " .. artTop.headerH .. (artTop.searchBelow and ", search on its own row" or ""))
+                or "no room for the usual top at this width")
         if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
     end
-    if not main.art then scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW() end
-    if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
+    if artTop then
+        headerH, scan.searchBelow = artTop.headerH, artTop.searchBelow -- already counts the search row
+    else
+        scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW()
+        if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
+    end
     if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
@@ -2433,11 +2431,11 @@ ns.ResetWindow = function()
     UpdateLockIcon()
     RequestRefresh()
 end
--- A painted theme's top at a given width: its height, and whether the tabs
--- are up on the buttons' line (for Auto-size)
+-- A painted theme's top at a given width: its height, which already counts
+-- the search box's own row when it needs one (for Auto-size)
 ns.ArtTopFor = function(w)
     local t = main.art and Logic.ArtTopRow(main.art.set, w, ART_K)
-    if t then return t.headerH, t.merged end
+    if t then return t.headerH, true end
     return HEADER_H, false
 end
 -- Auto-size (KAN-52): what suits this screen and these bags, from the last

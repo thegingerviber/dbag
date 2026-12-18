@@ -64,19 +64,17 @@ describe("painted themes", function()
                 assert.same({}, Logic.ArtAccents(set, set.minWidth))
             end)
 
-            it("pair " .. key .. " gives way to the tabs line", function()
+            it("pair " .. key .. " gives way to the tabs row and search box", function()
                 set.accent = key
-                Logic.ArtTopLine(set, K)
                 for w = set.minWidth, 1600, 10 do
                     local top = Logic.ArtTopRow(set, w, K)
                     local shown = Logic.ArtAccents(set, w)
-                    if top and top.merged and #shown > 0 then
+                    if top and #shown > 0 then
                         local parts = Logic.ArtParts(set, w, 2000)
-                        local by, off = top.buttonsY, top.closeOffset
-                        for _, r in ipairs({ { top.rowX, by - 15, top.rowX + K.rowW, by + 15 },
-                            { w - off - K.searchW, top.searchY, w - off, top.searchY + 22 } }) do
+                        for _, r in ipairs({ { top.rowX, top.rowY - 15, top.rowX + K.rowW, top.rowY + 15 },
+                            { w - top.searchInset - K.searchW, top.searchY, w - top.searchInset, top.searchY + 22 } }) do
                             local ok, hit = Logic.ClearOfArt(r, parts, 0)
-                            assert.is_true(ok, ("tabs line hits the %s at width %d"):format(tostring(hit), w))
+                            assert.is_true(ok, ("the tabs row or search box hits the %s at width %d"):format(tostring(hit), w))
                         end
                     end
                 end
@@ -109,25 +107,26 @@ describe("painted themes", function()
         end
     end) end end
 
-    it("gives each theme one height for the tabs line, at every width from where it fits", function()
+    it("puts the buttons, tabs and search box in the same places on every theme (Dave, 18 Dec)", function()
+        local F = Logic.ART_TOP
         for id, set in pairs(SETS) do
-            local line = Logic.ArtTopLine(set, K)
-            if line then
-                local y
-                for w = line.fromW, 1600, 30 do
-                    local top = Logic.ArtTopRow(set, w, K)
-                    assert.is_true(top.merged, id .. " falls back at width " .. w)
-                    y = y or top.buttonsY
-                    assert.equal(y, top.buttonsY, id .. " jumps at width " .. w)
-                end
+            for w = set.minWidth, 1600, 30 do
+                local top = Logic.ArtTopRow(set, w, K)
+                assert.is_table(top, id .. " has no room for the top at width " .. w)
+                assert.same({ F.closeOffset, F.buttonsY, F.rowX, F.rowY, F.searchInset },
+                    { top.closeOffset, top.buttonsY, top.rowX, top.rowY, top.searchInset }, id .. " at width " .. w)
+                local below = F.rowX + K.rowW + 12 + K.searchW > w - F.searchInset
+                assert.equal(below, top.searchBelow, id .. " search row at width " .. w)
             end
         end
     end)
 
-    it("keeps the usual header when the line is too narrow for the tabs", function()
-        local top = Logic.ArtTopRow(SETS.hunter, 520, K)
-        assert.is_false(top.merged)
-        assert.equal(K.HEADER_H, top.headerH)
+    it("starts the items where the Blizzard theme does, a row lower when the search box needs its own", function()
+        for id, set in pairs(SETS) do
+            assert.equal(K.HEADER_H, Logic.ArtTopRow(set, 1200, K).headerH, id)
+            local narrow = Logic.ArtTopRow(set, set.minWidth, K)
+            assert.equal(K.HEADER_H + (narrow.searchBelow and 28 or 0), narrow.headerH, id)
+        end
     end)
 
     it("have at least one theme to check", function()
@@ -189,16 +188,14 @@ describe("painted themes", function()
                             assert.is_true(ok, what .. " touches the " .. tostring(hit))
                         end
                         local by = lay.buttonsY
-                        assert.is_true(by - 11 >= K.BORDER and by <= (lay.merged and K.HEADER_H - 52 or K.BORDER + K.TITLE_H + 6), "buttons too low")
+                        assert.is_true(by - 11 >= K.BORDER and by + 11 <= lay.rowY - 15, "buttons too low")
                         clear({ w - lay.closeOffset - K.buttonsW, by - 11, w - lay.closeOffset, by + 11 }, "title-bar buttons")
-                        if lay.merged then
-                            clear({ lay.rowX, by - 15, lay.rowX + K.rowW, by + 15 }, "tabs row")
-                            assert.is_true(lay.rowX + K.rowW <= w - lay.closeOffset - K.buttonsW - 8, "tabs run into the buttons")
-                            clear({ w - lay.closeOffset - K.searchW, lay.searchY, w - lay.closeOffset, lay.searchY + 22 }, "search box")
-                            assert.is_true(lay.headerH < K.HEADER_H, "the merged top is no shorter")
-                        else
-                            assert.equal(K.HEADER_H, lay.headerH)
+                        clear({ lay.rowX, lay.rowY - 15, lay.rowX + K.rowW, lay.rowY + 15 }, "tabs row")
+                        clear({ w - lay.searchInset - K.searchW, lay.searchY, w - lay.searchInset, lay.searchY + 22 }, "search box")
+                        if not lay.searchBelow then
+                            assert.is_true(lay.rowX + K.rowW + 12 <= w - lay.searchInset - K.searchW, "tabs run into the search box")
                         end
+                        assert.equal(K.HEADER_H + (lay.searchBelow and 28 or 0), lay.headerH)
                         local fb, ft = H - lay.footerY, H - lay.footerY - K.textH
                         clear({ lay.footerLeft, ft, lay.footerLeft + K.footerLeftW, fb }, "slots used")
                         clear({ w - lay.footerRight - K.footerRightW, ft, w - lay.footerRight, fb }, "gold")
@@ -221,7 +218,7 @@ describe("painted themes", function()
         -- overflow the stack at 580 (found 17 Dec)
         for id, set in pairs(SETS) do
             for rowW = 460, 660, 20 do
-                for _, s in pairs(SETS) do s._top, s._topK = nil, nil end
+                for _, s in pairs(SETS) do s._topK = nil end
                 local k = {}
                 for key, v in pairs(K) do k[key] = v end
                 k.rowW = rowW
@@ -231,6 +228,6 @@ describe("painted themes", function()
                 end
             end
         end
-        for _, s in pairs(SETS) do s._top, s._topK = nil, nil end
+        for _, s in pairs(SETS) do s._topK = nil end
     end)
 end)
