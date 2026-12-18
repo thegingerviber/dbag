@@ -553,21 +553,25 @@ Logic.ClearOfArt = Clear
 -- The top of a painted theme's window, laid out the same on every theme so
 -- nothing jumps about when you switch (Dave, 18 Dec): the view tabs, Bags/Bank
 -- and character picker (k.rowW wide) on one line with the title-bar buttons,
--- the same height on every theme, and the search box on its own line under
--- the buttons. The tabs and buttons sit the same distance in from the frame's
--- left and right borders on every theme. The title sits on the plate. Too
+-- and the search box on its own line under the buttons. The line sits the
+-- same distance below the frame's top border, and the tabs and buttons the
+-- same distance in from its left and right borders, on every theme, so a
+-- frame with thin bars doesn't leave a gap. The title sits on the plate. Too
 -- narrow for the line and dbag widens the window (Logic.ArtMinWidth).
 -- Returns closeOffset, buttonsY (the line's centre, down from the top),
 -- rowX, rowY (= buttonsY), searchInset, searchY (the search box's top),
 -- searchBelow (always false: it has its own line already) and headerH (where
 -- the items and sidebar start), or nil if it doesn't fit at this width.
-Logic.ART_TOP = { lineY = 56, borderGap = 52 }
+-- bottomBand: the room between the frame's bottom border and the items, for
+-- the footer, the same on every theme (Logic.ArtLayout).
+Logic.ART_TOP = { topGap = 54, borderGap = 52, bottomBand = 40 }
 function Logic.ArtTopRow(set, w, k)
     set._topK = k
     local F, gap = Logic.ART_TOP, k.gap
     local left = set.inner[1] * set.scale - set.outset   -- the frame's borders, in from the window's edges
     local right = set.inner[2] * set.scale - set.outset
-    local rowX, off, by = left + F.borderGap, right + F.borderGap, F.lineY
+    local top = set.inner[3] * set.scale - set.outset
+    local rowX, off, by = left + F.borderGap, right + F.borderGap, top + F.topGap
     if rowX + k.rowW + 8 + k.buttonsW + off > w then return nil end -- the line doesn't fit
     local sy = by + 11 + 6
     local headerH = sy + 22 + 12
@@ -600,7 +604,10 @@ function Logic.ArtLayout(set, w, h, k)
     -- the sidebar, each side as far out as it'll go. If it doesn't fit, the
     -- window grows a little and it tries again.
     local barTop = set.inner[4] * set.scale - set.outset -- up from the window's bottom
-    local extra = 0
+    -- the same room between the bottom border and the items on every theme:
+    -- the window's bottom moves up or down to the frame (more below if the
+    -- art needs it)
+    local extra = 2 * math.floor((barTop + Logic.ART_TOP.bottomBand - k.SIDE_BOTTOM) / 2 + 0.5)
     while extra < 300 do
         -- the extra height opens up below the items, so they stay put while
         -- the frame's bottom moves down

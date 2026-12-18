@@ -247,7 +247,10 @@ local ART_SETS = {
         scale = 0.89, outset = 64,
         inner = { 62, 62, 49, 66 },
         corners = { -- a wide, short box and a narrow, tall one (tools/corner_steps.py)
-            tl = { { 184, 52 }, { 100, 182 } }, tr = { { 184, 52 }, { 100, 183 } },
+            -- the top corners as steps, measured from the picture (one 100-wide box down to 182 was
+            -- too cautious and kept the items off the skull's tip)
+            tl = { { 184, 52 }, { 100, 72 }, { 94, 92 }, { 79, 110 }, { 65, 188 } },
+            tr = { { 184, 52 }, { 100, 72 }, { 94, 92 }, { 79, 110 }, { 65, 188 } },
             bl = { { 190, 77 }, { 93, 200 } }, br = { { 190, 77 }, { 93, 202 } },
         },
         minWidth = 740,
@@ -262,8 +265,8 @@ local ART_SETS = {
             { "SideLeft",   67, 181, 128, 256,  60, "LEFT",       40,    0, 1 },
             { "SideRight",  67, 181, 128, 256,  60, "RIGHT",     -40,    0, 1 },
             { "Gem",       130,  98, 256, 128, 116, "BOTTOM",      0,   41, 1 },
-            { "Crest",     256, 136, 256, 256, 215, "TOP",        0,   56, 3 },
-            { "Plate",     512, 169, 512, 256, 420, "TOP",        0,  -22, 2 },
+            { "Crest",     256, 136, 256, 256, 215, "TOP",        0,   68, 3 },
+            { "Plate",     512, 169, 512, 256, 420, "TOP",        0,  -10, 2 },
         },
     },
     zandalari = {
@@ -290,7 +293,7 @@ local ART_SETS = {
             -- the top-left mask again, upright, its face over the bottom bars' crossing (mirrored on the right)
             { "MaskLeft",  106, 183, 128, 256, 109, "BOTTOMLEFT",  54.3, 28.7, 1 },
             { "MaskRight", 106, 183, 128, 256, 109, "BOTTOMRIGHT", -55.3, 28.7, 1 },
-            { "Crest",  256, 133, 256, 256, 215, "TOP",        0,   65, 3 }, -- his hands rest on the top of the brown plate (Dave, 18 Dec)
+            { "Crest",  256, 133, 256, 256, 215, "TOP",        0,   62, 3 }, -- his hands rest on the top of the brown plate (Dave, 18 Dec)
             { "Plate",  512, 171, 512, 256, 420, "TOP",        0,  -22, 2 },
         },
     },
