@@ -1,7 +1,10 @@
 -- The theme list: every theme sits in a group, and painted ones have art
 describe("themes", function()
     local ns = {}
-    assert(loadfile("Theme.lua"))("dbag", ns)
+    -- dCore makes one global, so keep it to this test
+    local env = setmetatable({}, { __index = _G })
+    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {})
+    setfenv(assert(loadfile("Theme.lua")), env)("dbag", ns)
     local ans = {}
     assert(loadfile("Logic.lua"))("dbag", ans)
     assert(loadfile("Art.lua"))("dbag", ans)

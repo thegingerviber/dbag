@@ -5,6 +5,7 @@
 ## Version: 1.5.3
 ## Category: Bags & Inventory
 ## X-Curse-Project-ID: 1850132
+## Dependencies: dCore
 ## SavedVariables: dbagDB, dbagInventory
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## AddonCompartmentFunc: dbag_OnCompartmentClick

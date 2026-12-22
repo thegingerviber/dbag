@@ -5,7 +5,7 @@
 std = "lua51"
 max_line_length = false        -- long tooltip and help strings are fine
 -- .lua and .luarocks hold the test tools on GitHub, not dbag code
-exclude_files = { "tests/fixtures/**", ".lua/**", ".luarocks/**", ".install/**" }
+exclude_files = { "tests/fixtures/**", ".lua/**", ".luarocks/**", ".install/**", "tests/dCore.lua" }
 
 ignore = {
     "212/self",                -- unused `self` in widget scripts
@@ -22,6 +22,7 @@ globals = {
 
 -- The parts of the WoW API dbag uses
 read_globals = {
+    "dCore", -- the shared look, its own addon
     "CLOSE", "UnitFactionGroup", "SendMailNameEditBox", "HasSendMailItem", "SendMailSubjectEditBox", "MenuUtil", "GameFontHighlight", "GameFontNormal", "GameFontDisableSmall",
     -- frames, widgets and templates
     "CreateFrame", "UIParent", "GameTooltip", "GameTooltip_Hide", "ItemRefTooltip", "Minimap",
