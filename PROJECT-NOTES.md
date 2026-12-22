@@ -12,8 +12,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - `README.md` lists what each file does and how to add a painted theme.
 
 ## Where things stand
-- **Released version:** 1.3.0 (tagged 18 December 2026)
-- **Next release:** 1.5.3, on the `release-1.5.3` branch (minimalist frame design, font choice, themed Settings, What's New and report windows)
+- **Released version:** 1.5.3 (tagged 22 December 2026)
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -89,6 +88,7 @@ Still to agree with Dave:
 ## Releasing
 1. Bump `## Version` in `dbag.toc`.
 2. Add that version to `CHANGELOG.txt` (plain text) and `WhatsNew.lua` (in-game notes). Dave approves the wording.
-3. After Dave says yes to the upload, run **Release to CurseForge** in GitHub Actions with the same version. Pushing any tag also starts an upload.
+3. Merge to `main`, and wait a few seconds before the next step, or the release can start on the old code.
+4. After Dave says yes to the upload, run **Release to CurseForge** in GitHub Actions with the same version. Pushing any tag also starts an upload.
 
 `.pkgmeta` lists the files left out of the download, including this one.
