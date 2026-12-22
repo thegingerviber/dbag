@@ -9,6 +9,7 @@
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## AddonCompartmentFunc: dbag_OnCompartmentClick
 
+Libs\dCore.lua
 Init.lua
 Theme.lua
 Logic.lua

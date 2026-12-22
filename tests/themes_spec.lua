@@ -1,6 +1,7 @@
 -- The theme list: every theme sits in a group, and painted ones have art
 describe("themes", function()
     local ns = {}
+    assert(loadfile("Libs/dCore.lua"))("dbag", ns)
     assert(loadfile("Theme.lua"))("dbag", ns)
     local ans = {}
     assert(loadfile("Logic.lua"))("dbag", ans)

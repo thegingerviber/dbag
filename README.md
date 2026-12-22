@@ -7,7 +7,8 @@ Hunter-themed bags for World of Warcraft: Forever. One window with every categor
 | File | What it does |
 |---|---|
 | `Init.lua` | Namespace, logging, error handling, performance counters |
-| `Theme.lua` | Colour themes and category colours |
+| `Libs/dCore.lua` | Colour themes shared with Dave's other addons (a copy; change it in the dcore repo) |
+| `Theme.lua` | Picks and applies the theme; category colours |
 | `Logic.lua` | Sorting rules, search keywords, sort planning, settings upgrades. No WoW API calls, so it can be tested outside the game |
 | `Art.lua` | Painted themes: each one's artwork, frame slicing and ornament layout |
 | `Inventory.lua` | Item counts and gold across your characters, low-ammo warning |
@@ -43,7 +44,7 @@ What can't be tested this way is anything on screen: layout, clicks, the bank, f
 
 1. Clean the pictures (transparent, trimmed) and save them as power-of-two TGA files in `Media/<Folder>/`.
 2. Measure the frame: `python3 tools/measure_frame.py Media/<Folder>/Frame.tga L R T B` (the slice sizes) prints its `inner` and `corners`.
-3. Add an `ART_SETS` entry in `Art.lua` (folder, frame, scale, outset, inner, corners, ornaments) and a palette in `Theme.lua` with `art = "<key>"`.
+3. Add an `ART_SETS` entry in `Art.lua` (folder, frame, scale, outset, inner, corners, ornaments) and a palette in the dcore repo's `dCore.lua` with `art = "<key>"`.
 4. Run `./run-tests.sh`. `tests/art_spec.lua` checks the new theme at many window sizes: the title-bar buttons, footer, items and sidebar must never touch the frame or an ornament. It also prints the theme's `minWidth` if the stated one is wrong.
 
 ## Troubleshooting

@@ -14,6 +14,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 ## Where things stand
 - **Released version:** 1.3.0 (tagged 18 December 2026)
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
+- **Shared look (branch `shared-theme`):** the themes moved to dCore, shared with Dave's other addons. Not tried in game yet, so not on main
 
 ## Collapsible sections: agreed with Dave, 22 December
 - Empty sections fold to their heading by themselves, and open when an item lands in them.
@@ -45,6 +46,7 @@ Still to agree with Dave:
 - `/dbag report` gives a report to copy, with version, settings and recent log.
 
 ## Quirks
+- `Libs/dCore.lua` is a copy. Change it in the dcore repo, never here.
 - Addons can't send mail in Forever. dBag fills in the letter and the player presses Send.
 - Lua allows a function at most 60 outside variables. The redraw in `Core.lua` is split up because of this.
 - Bag buttons are protected, so the window can't be freely changed in combat.
