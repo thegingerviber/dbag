@@ -11,6 +11,14 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.5.3", date = "December 2026",
+        notes = {
+            "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Look > Frame design.",
+            "Pick your font! There are five new ones plus the game's own. Find them in Settings > Look > Font.",
+            "Settings and What's New now match your theme, and the scroll bar no longer sits over the edge.",
+        },
+    },
+    {
         version = "1.3.0", date = "December 2026",
         notes = {
             "The artwork has been remade, two new styles under Factions. New characters will start with their class as the default theme. This can be changed in the settings. Fixed: themes not saving when you change characters",
@@ -56,9 +64,12 @@ local WELCOME = {
     "Themes and everything else live behind the cog, top right.",
 }
 
-local W, PAD, GAP = 420, 18, 6        -- window width, edge padding, line gap
-local MAX_BODY = 300                  -- taller than this and the notes scroll
+local W, PAD, GAP = 460, 24, 6        -- window width, edge padding, line gap
+local TOP, FOOT = 66, 58              -- the notes start and end this far in
+local MAX_BODY = 306                  -- taller than this and the notes scroll
+local MIN_H, MIN_H_FULL = 250, 360    -- short notes still leave room for the frame's ornaments
 local frame
+local Layout
 
 local function Tip(widget, title, text)
     widget:SetScript("OnEnter", function(self)
@@ -71,7 +82,7 @@ local function Tip(widget, title, text)
 end
 
 local function Build()
-    local f = CreateFrame("Frame", "dbagWhatsNewFrame", UIParent, "BackdropTemplate")
+    local f = CreateFrame("Frame", "dbagWhatsNewFrame", UIParent)
     f:SetWidth(W)
     f:SetPoint("CENTER", 0, 80)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -82,107 +93,114 @@ local function Build()
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
     table.insert(UISpecialFrames, "dbagWhatsNewFrame") -- Escape closes it
     f:Hide()
 
-    f.title = f:CreateFontString(nil, "OVERLAY")
-    f.title:SetFont(ns.HEADING_FONT, 18, "")
-    f.title:SetPoint("TOPLEFT", PAD, -PAD)
-    f.title:SetPoint("RIGHT", -36, 0)
-    f.title:SetJustifyH("LEFT")
-
-    local x = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    x:SetPoint("TOPRIGHT", -4, -4)
-
     -- the notes, in a scroll area that only scrolls when it needs to
-    f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    f.scroll:SetPoint("TOPLEFT", PAD, -50)
+    f.scroll = ns.SlimScroll(f)
+    f.scroll:SetPoint("TOPLEFT", PAD, -TOP)
+    f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 12, 0)
+    f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 12, 0)
     f.body = CreateFrame("Frame", nil, f.scroll)
-    f.body:SetWidth(W - PAD * 2 - 24)
+    f.body:SetWidth(W - PAD * 2 - 20)
     f.scroll:SetScrollChild(f.body)
-    f.lines = {}
+    f.lines, f.rules = {}, {}
 
     f.close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     f.close:SetSize(90, 22)
-    f.close:SetPoint("BOTTOMRIGHT", -PAD, PAD - 4)
+    f.close:SetPoint("BOTTOMRIGHT", -PAD, 23)
     f.close:SetText(CLOSE or L["Close"])
     f.close:SetScript("OnClick", function() f:Hide() end)
     Tip(f.close, L["Close"], L["Close this window. /dbag changes brings it back."])
-    x:SetScript("OnClick", function() f:Hide() end)
 
     f.keep = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     f.keep:SetSize(24, 24)
-    f.keep:SetPoint("BOTTOMLEFT", PAD - 4, PAD - 3)
-    f.keepLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.keep:SetPoint("BOTTOMLEFT", PAD - 4, 22)
+    f.keepLabel = ns.Text(f, "GameFontHighlightSmall")
     f.keepLabel:SetPoint("LEFT", f.keep, "RIGHT", 2, 1)
     f.keepLabel:SetText(L["Show after each update"])
     f.keep:SetScript("OnClick", function(self) dbagDB.showNotes = self:GetChecked() and true or false end)
-    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › Troubleshooting."])
+    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › Help."])
+    f.look = { title = "", paint = function(t) Layout(f, t) end }
+    ns.DressWindow(f, f.look)
     return f
 end
 
--- One line of text in the body, reused between showings
-local function Line(f, i)
-    local fs = f.lines[i]
-    if not fs then
-        fs = f.body:CreateFontString(nil, "OVERLAY")
-        fs:SetWidth(f.body:GetWidth())
-        fs:SetJustifyH("LEFT")
-        f.lines[i] = fs
+-- Writes the notes into the window; again whenever the theme or font changes
+function Layout(f, C)
+    for _, fs in ipairs(f.lines) do fs:Hide() end
+    for _, r in ipairs(f.rules) do r:Hide() end
+    local width, used, y = f.body:GetWidth(), 0, 0
+    -- one piece of text, reused between showings
+    local function Put(text, font, color, point, x, w)
+        used = used + 1
+        local fs = f.lines[used]
+        if not fs then
+            fs = f.body:CreateFontString(nil, "OVERLAY")
+            f.lines[used] = fs
+        end
+        ns.UseFont(fs, font)
+        fs:SetTextColor(unpack(color))
+        fs:SetSpacing(2)
+        fs:SetWidth(w)
+        fs:SetJustifyH(point == "TOPRIGHT" and "RIGHT" or "LEFT")
+        fs:SetText(text)
+        fs:ClearAllPoints()
+        fs:SetPoint(point, x, y)
+        fs:Show()
+        return fs:GetStringHeight()
     end
-    fs:Show()
-    return fs
+    local function Notes(notes)
+        for _, text in ipairs(notes) do
+            Put("•", GameFontHighlight, C.accent, "TOPLEFT", 0, 12)
+            y = y - Put(text, GameFontHighlight, C.text, "TOPLEFT", 12, width - 12) - GAP
+        end
+    end
+
+    if f.kind == "welcome" then
+        Notes(WELCOME)
+    else
+        for n, entry in ipairs(f.entries) do
+            if n > 1 then y = y - 8 end
+            Put(entry.date, GameFontDisableSmall, C.muted, "TOPRIGHT", 0, width / 2)
+            y = y - Put(L["Version %s"]:format(entry.version), GameFontNormal, C.accent, "TOPLEFT", 0, width / 2) - 5
+            local rule = f.rules[n]
+            if not rule then
+                rule = f.body:CreateTexture(nil, "ARTWORK")
+                rule:SetHeight(1)
+                f.rules[n] = rule
+            end
+            rule:ClearAllPoints()
+            rule:SetPoint("TOPLEFT", 0, y)
+            rule:SetPoint("TOPRIGHT", 0, y)
+            rule:SetColorTexture(C.trim[1], C.trim[2], C.trim[3], 0.35)
+            rule:Show()
+            y = y - 9
+            Notes(entry.notes)
+        end
+        f.keep:SetChecked(dbagDB.showNotes ~= false)
+    end
+    f.keep:SetShown(f.kind ~= "welcome")
+    f.keepLabel:SetShown(f.kind ~= "welcome")
+    f.keepLabel:SetTextColor(unpack(C.text))
+    f.scroll.bar:Paint(C)
+
+    local bodyH = math.ceil(-y)
+    f.body:SetHeight(bodyH)
+    local full = f.art and not f.art.set.mini
+    local shown = math.max(math.min(bodyH, MAX_BODY), (full and MIN_H_FULL or MIN_H) - TOP - FOOT)
+    f.scroll:SetSize(f.body:GetWidth(), shown)
+    f:SetHeight(TOP + shown + FOOT)
 end
 
 -- kind: "welcome" or "notes"; entries: changelog entries, newest first
 local function Fill(kind, entries)
     frame = frame or Build()
-    local f, C = frame, ns.Theme()
-    f:SetBackdropColor(C.panel[1], C.panel[2], C.panel[3], 0.98)
-    f:SetBackdropBorderColor(unpack(C.trim))
-    f.title:SetTextColor(unpack(C.accent))
-    for _, fs in ipairs(f.lines) do fs:Hide() end
-
-    local i, y = 0, 0
-    local function Add(text, font, color, gapAbove)
-        i = i + 1
-        local fs = Line(f, i)
-        fs:SetFontObject(font)
-        fs:SetTextColor(unpack(color))
-        fs:SetText(text)
-        y = y - (gapAbove or 0)
-        fs:ClearAllPoints()
-        fs:SetPoint("TOPLEFT", 0, y)
-        y = y - fs:GetStringHeight() - GAP
-    end
-
-    if kind == "welcome" then
-        f.title:SetText(L["Welcome to dBag"])
-        for _, text in ipairs(WELCOME) do Add("• " .. text, GameFontHighlight, C.text) end
-        f.keep:Hide(); f.keepLabel:Hide()
-    else
-        f.title:SetText(L["What's new in dBag %s"]:format(entries[1].version))
-        for n, entry in ipairs(entries) do
-            if #entries > 1 or n > 1 then
-                Add(L["Version %s"]:format(entry.version), GameFontNormal, C.accent, n > 1 and 8 or 0)
-            end
-            Add(entry.date, GameFontDisableSmall, C.muted)
-            if n == 1 then Add(L["New in this update"], GameFontNormal, C.accent, 4) end
-            for _, text in ipairs(entry.notes) do Add("• " .. text, GameFontHighlight, C.text) end
-        end
-        f.keep:SetChecked(dbagDB.showNotes ~= false)
-        f.keep:Show(); f.keepLabel:Show()
-    end
-
-    local bodyH = -y
-    f.body:SetHeight(bodyH)
-    local shown = math.min(bodyH, MAX_BODY)
-    f.scroll:SetSize(f.body:GetWidth() + (bodyH > MAX_BODY and 24 or 0), shown)
-    f.scroll.ScrollBar:SetShown(bodyH > MAX_BODY)
-    f:SetHeight(50 + shown + 50)
-    f:Show()
-    f:Raise()
+    frame.kind, frame.entries = kind, entries
+    frame.look.title = kind == "welcome" and L["Welcome to dBag"] or L["What's New"]
+    frame.scroll.bar:SetValue(0)
+    if frame:IsShown() then frame.Dress() else frame:Show() end
+    frame:Raise()
 end
 
 -- From the slash command or the settings button: the last few releases

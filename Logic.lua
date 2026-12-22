@@ -567,7 +567,7 @@ Logic.ClearOfArt = Clear
 Logic.ART_TOP = { topGap = 54, borderGap = 52, bottomBand = 40 }
 function Logic.ArtTopRow(set, w, k)
     set._topK = k
-    local F, gap = Logic.ART_TOP, k.gap
+    local F, gap = set.top or Logic.ART_TOP, k.gap -- the slim frames keep their own distances
     local left = set.inner[1] * set.scale - set.outset   -- the frame's borders, in from the window's edges
     local right = set.inner[2] * set.scale - set.outset
     local top = set.inner[3] * set.scale - set.outset
@@ -607,7 +607,7 @@ function Logic.ArtLayout(set, w, h, k)
     -- the same room between the bottom border and the items on every theme:
     -- the window's bottom moves up or down to the frame (more below if the
     -- art needs it)
-    local extra = 2 * math.floor((barTop + Logic.ART_TOP.bottomBand - k.SIDE_BOTTOM) / 2 + 0.5)
+    local extra = 2 * math.floor((barTop + (set.top or Logic.ART_TOP).bottomBand - k.SIDE_BOTTOM) / 2 + 0.5)
     while extra < 300 do
         -- the extra height opens up below the items, so they stay put while
         -- the frame's bottom moves down

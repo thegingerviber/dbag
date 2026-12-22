@@ -11,7 +11,7 @@ local PAD, COL_W, COL_GAP, ROW = 22, 290, 18, 30
 -- Blizzard's Options > AddOns pages keep the compact two-column layout.
 -- These are set before a page is built.
 local wide, skipHeading = false, false
-local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 500
+local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 504
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local Logic = ns.Logic
 
@@ -24,7 +24,7 @@ local painters = {}    -- re-colour the window when the theme changes
 local function Heading(parent, text, x, y)
     if skipHeading then skipHeading = false; return y end -- the page's own title already says it
     local fs = parent:CreateFontString(nil, "OVERLAY")
-    fs:SetFont(ns.HEADING_FONT, 16, "")
+    ns.Heading(fs, 16)
     fs:SetPoint("TOPLEFT", x, y)
     fs:SetText(text)
     local line = parent:CreateTexture(nil, "ARTWORK")
@@ -45,7 +45,9 @@ local TIPS = {
     [L["Sell gear below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
     [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level."],
     [L["Keep"]] = L["How much to top up to. Fill my quiver / pouch fills it to the brim (or one stack, with no quiver). It never buys more than fits in your bags."],
-    [L["Theme"]] = L["The look of the bag window: Blizzard's own, or a painted frame for a class or race. Each character keeps its own."],
+    [L["Theme"]] = L["The look of dBag's windows: Blizzard's own, or a painted frame for a class or race. Each character keeps its own."],
+    [L["Frame design"]] = L["Full is the big painted frame. Minimalist is a slim border with the crest and title in a header strip. For all your characters. The Blizzard theme doesn't use it."],
+    [L["Font"]] = L["The lettering in dBag's windows. Game font follows the game, or an addon that changes its fonts. The first name is for headings, the second for everything else."],
     [L["Opens in"]] = L["Which view the bags open in. You can switch any time with the tabs at the top."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
     [L["Low ammo warning"]] = L["Warns you on screen when your arrows or bullets drop below this. Set to Off for no warning."],
@@ -83,7 +85,7 @@ local function Check(parent, label, x, y, get, set, tip)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     cb:SetSize(24, 24)
     cb:SetPoint("TOPLEFT", x - 3, y + 2)
-    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local fs = ns.Text(cb, "GameFontHighlight")
     fs:SetPoint("LEFT", cb, "RIGHT", 4, 1)
     fs:SetWidth(COL_W - 40)
     fs:SetJustifyH("LEFT")
@@ -94,23 +96,23 @@ local function Check(parent, label, x, y, get, set, tip)
     refreshers[#refreshers + 1] = function() cb:SetChecked(get()) end
     local hint = wide and (tip or TIPS[label])
     if hint then
-        local h = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        local h = ns.Text(cb, "GameFontHighlightSmall")
         h:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
         h:SetWidth(COL_W - 40)
         h:SetJustifyH("LEFT")
         h:SetSpacing(2)
         h:SetText(hint)
         painters[#painters + 1] = function(t) h:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
-        return y - ROW - math.ceil(h:GetStringHeight()) - 2
+        return y - ROW - math.ceil(ns.TallestText(h)) - 2
     end
     return y - ROW + 4
 end
 
 local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local fs = ns.Text(parent, "GameFontHighlight")
     fs:SetPoint("TOPLEFT", x, y)
     fs:SetText(label)
-    local val = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local val = ns.Text(parent, "GameFontNormal")
     val:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + COL_W - 14, y)
     val:SetJustifyH("RIGHT")
 
@@ -154,11 +156,13 @@ end
 local function FlatButton(parent, label, w)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = ns.Text(b, "GameFontHighlightSmall")
     fs:SetPoint("CENTER")
     b:SetFontString(fs)
     b:SetText(label)
-    b:SetSize(w or math.ceil(fs:GetStringWidth()) + 28, 24)
+    local function Fit() b:SetSize(w or math.ceil(fs:GetStringWidth()) + 28, 24) end
+    Fit()
+    ns.OnFont(Fit)
     b:SetPushedTextOffset(1, -1)
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetPoint("TOPLEFT", 1, -1)
@@ -193,7 +197,7 @@ end
 -- if this client doesn't have it, falls back to a button that cycles choices.
 local lastDropdown -- the control the last Dropdown call made, for greying it out
 local function Dropdown(parent, label, x, y, options, get, set)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local fs = ns.Text(parent, "GameFontHighlight")
     fs:SetPoint("TOPLEFT", x, y)
     fs:SetText(label)
     local function TextFor(v)
@@ -280,6 +284,28 @@ function Sections.Look(p, x, y)
         ns.ApplyTheme()
         for _, pt in ipairs(painters) do pt(ns.Theme()) end
     end)
+    y = Dropdown(p, L["Frame design"], x, y, {
+        { value = "full", text = L["Full"] }, { value = "mini", text = L["Minimalist"] },
+    }, DB("frameDesign"), function(v)
+        dbagDB.frameDesign = v
+        ns.ApplyTheme()
+        ns.Refresh()
+    end)
+    local designDD = lastDropdown
+    refreshers[#refreshers + 1] = function() -- greyed out on the Blizzard look, which has no painted frame
+        local on = ns.Theme().art ~= nil
+        if designDD.SetEnabled then designDD:SetEnabled(on) end
+        designDD:SetAlpha(on and 1 or 0.45)
+    end
+    local fontOptions, group = {}, nil
+    for _, f in ipairs(ns.FONTS) do
+        if f.group and f.group ~= group then group = f.group; fontOptions[#fontOptions + 1] = { header = L[group] } end
+        fontOptions[#fontOptions + 1] = { value = f.id, text = f.name }
+    end
+    y = Dropdown(p, L["Font"], x, y, fontOptions, function() return ns.Font().id end, function(v)
+        dbagDB.font = v
+        ns.ApplyFonts()
+    end)
     local viewOptions = {}
     for _, v in ipairs(ns.VIEWS) do viewOptions[#viewOptions + 1] = { value = v.id, text = v.label } end
     y = Dropdown(p, L["Opens in"], x, y, viewOptions, DB("view"), function(v) ns.SetView(v) end)
@@ -314,7 +340,7 @@ function Sections.Characters(p, x, y)
     refreshers[#refreshers + 1] = FillMailOptions -- runs before the dropdown's own refresher
     y = Dropdown(p, L["Mail to Alt sends to"], x, y, mailOptions, function() return dbagDB.mailTo or "" end,
         function(v) dbagDB.mailTo = v; ns.Refresh() end)
-    local mailLabel = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local mailLabel = ns.Text(p, "GameFontHighlightSmall")
     mailLabel:SetPoint("TOPLEFT", x, wide and y - 4 or y + 6)
     mailLabel:SetText(L["or type a name"])
     local mailBox = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
@@ -356,7 +382,7 @@ function Sections.Window(p, x, y)
     end)
     y = y - 36
     -- Auto-size (KAN-52): what suits this screen and what's in the bags
-    local rec = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local rec = ns.Text(p, "GameFontHighlightSmall")
     rec:SetPoint("TOPLEFT", x, y - 4)
     rec:SetWidth(COL_W - 10)
     rec:SetJustifyH("LEFT")
@@ -393,14 +419,6 @@ function Sections.Icons(p, x, y)
     return y
 end
 
-function Sections.Sorting(p, x, y)
-    y = Heading(p, L["Sorting"], x, y)
-    y = Check(p, L["Hide empty sections"], x, y, DB("hideEmpty"), Set("hideEmpty"),
-        L["To move an item into a hidden section, drop it on the section's name in the sidebar. With the sidebar off, empty sections appear while you hold an item."])
-    Button(p, L["Reset manual sorting"], x, y - 2, 170, function() StaticPopup_Show("DBAG_CLEAR_ASSIGN") end)
-    return y - 40
-end
-
 function Sections.Shortcuts(p, x, y)
     y = Heading(p, L["Item shortcuts"], x, y)
     -- a choice of click for each action; picking one that's in use turns
@@ -420,7 +438,7 @@ function Sections.Shortcuts(p, x, y)
                 ns.Refresh()
             end) + 6
     end
-    local keys = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local keys = ns.Text(p, "GameFontHighlightSmall")
     keys:SetPoint("TOPLEFT", x + 2, y + 2)
     keys:SetWidth(COL_W - 14)
     keys:SetJustifyH("LEFT")
@@ -680,6 +698,7 @@ function Sections.Categories(p, x, y)
         box:SetScript("OnEnterPressed", SaveName)
         box:SetScript("OnEditFocusLost", SaveName)
         box:SetScript("OnEscapePressed", function(self) self:SetText(def.title); self:ClearFocus() end)
+        ns.UseBoxFont(box)
         AddTip(box, L["Name"], L["Click to rename this category. Clear it to go back to the usual name."])
 
         -- drag handle: three short lines; hold and drag to reorder
@@ -730,10 +749,18 @@ function Sections.Categories(p, x, y)
     end
     refreshers[#refreshers + 1] = Layout
     Layout()
-    y = y - ROW_H * #ns.SECTIONS - 8
-    Button(p, L["Reset categories"], x, y, 150, function() StaticPopup_Show("DBAG_RESET_CATEGORIES") end,
+    y = y - ROW_H * #ns.SECTIONS - 2
+    -- Tooltip only (no hint line under it): the settings window has no room
+    -- to spare below the category list.
+    local w = wide
+    wide = false
+    y = Check(p, L["Hide empty sections"], x, y, DB("hideEmpty"), Set("hideEmpty"),
+        L["To move an item into a hidden section, drop it on the section's name in the sidebar. With the sidebar off, empty sections appear while you hold an item."])
+    wide = w
+    Button(p, L["Reset categories"], x, y - 2, 150, function() StaticPopup_Show("DBAG_RESET_CATEGORIES") end,
         L["Puts every category's colour, name, order and visibility back to how dBag came."])
-    return y - 36
+    Button(p, L["Reset manual sorting"], x + 156, y - 2, 170, function() StaticPopup_Show("DBAG_CLEAR_ASSIGN") end)
+    return y - 38
 end
 
 function Sections.Troubleshooting(p, x, y)
@@ -760,7 +787,6 @@ local WINDOW_PAGES = {
     { name = L["Window"], sections = { "Window" } },
     { name = L["Item icons"], sections = { "Icons" } },
     { name = L["Categories"], sections = { "Categories" } },
-    { name = L["Sorting"], sections = { "Sorting" } },
     { name = L["Shortcuts"], sections = { "Shortcuts" } },
     { name = L["Ammo"], sections = { "Ammo" }, ammoOnly = true },
     { name = L["Mail and bank"], sections = { "Characters" } },
@@ -773,7 +799,7 @@ local function Build()
     for i = #WINDOW_PAGES, 1, -1 do -- the Ammo page: only classes that use bows and guns
         if WINDOW_PAGES[i].ammoOnly and not UsesAmmo() then table.remove(WINDOW_PAGES, i) end
     end
-    panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent, "BackdropTemplate")
+    panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent)
     panel:SetSize(WIN_W, WIN_H)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
@@ -783,33 +809,19 @@ local function Build()
     panel:RegisterForDrag("LeftButton")
     panel:SetScript("OnDragStart", panel.StartMoving)
     panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-    panel:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 4 })
-    local outer = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    outer:SetPoint("TOPLEFT", -2, 2)
-    outer:SetPoint("BOTTOMRIGHT", 2, -2)
-    outer:SetFrameLevel(panel:GetFrameLevel())
-    outer:SetBackdrop({ edgeFile = WHITE, edgeSize = 2 })
-    outer:SetBackdropBorderColor(0, 0, 0, 1)
     table.insert(UISpecialFrames, "dbagSettingsFrame")
 
-    local title = panel:CreateFontString(nil, "OVERLAY")
-    title:SetFont(ns.HEADING_FONT, 22, "")
-    title:SetPoint("TOPLEFT", PAD, -18)
-    title:SetText(L["dBag Settings"])
-    local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+    local sub = ns.Text(panel, "GameFontNormalSmall")
+    sub:SetPoint("TOPLEFT", PAD + 2, -54)
     sub:SetText(L["Changes apply straight away"])
-    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -6, -6)
-    close:SetScript("OnClick", function() panel:Hide() end) -- the template's default only closes Blizzard-managed windows
 
     -- the page list down the left
     local nav = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    nav:SetPoint("TOPLEFT", PAD, -70)
+    nav:SetPoint("TOPLEFT", PAD, -74)
     nav:SetPoint("BOTTOMLEFT", PAD, PAD)
     nav:SetWidth(NAV_W)
     nav:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    local version = nav:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local version = ns.Text(nav, "GameFontHighlightSmall")
     version:SetPoint("BOTTOMLEFT", 10, 8)
     version:SetText("v" .. (ns.VERSION or ""))
 
@@ -821,10 +833,10 @@ local function Build()
         if not pages[i] then -- built the first time it's opened
             local def = WINDOW_PAGES[i]
             local f = CreateFrame("Frame", nil, panel)
-            f:SetPoint("TOPLEFT", CONTENT_X, -70)
+            f:SetPoint("TOPLEFT", CONTENT_X, -74)
             f:SetPoint("BOTTOMRIGHT", -PAD, PAD)
             local head = f:CreateFontString(nil, "OVERLAY")
-            head:SetFont(ns.HEADING_FONT, 18, "")
+            ns.Heading(head, 18)
             head:SetPoint("TOPLEFT", 0, 0)
             head:SetText(def.name)
             local line = f:CreateTexture(nil, "ARTWORK")
@@ -850,7 +862,7 @@ local function Build()
         local b = CreateFrame("Button", nil, nav)
         b:SetSize(NAV_W - 2, 26)
         b:SetPoint("TOPLEFT", 1, -6 - (i - 1) * 28)
-        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        local fs = ns.Text(b, "GameFontHighlight")
         fs:SetPoint("LEFT", 14, 0)
         fs:SetText(def.name)
         local sel = b:CreateTexture(nil, "BACKGROUND")
@@ -874,9 +886,6 @@ local function Build()
     end
 
     painters[#painters + 1] = function(t)
-        panel:SetBackdropColor(t.panel[1], t.panel[2], t.panel[3], 0.98)
-        panel:SetBackdropBorderColor(unpack(t.trim))
-        title:SetTextColor(unpack(t.text))
         sub:SetTextColor(unpack(t.accent))
         nav:SetBackdropColor(0, 0, 0, 0.25)
         nav:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
@@ -888,6 +897,7 @@ local function Build()
         local i = dbagDB.settingsPage
         ShowPage((type(i) == "number" and WINDOW_PAGES[i]) and i or 1)
     end)
+    ns.DressWindow(panel, { title = L["dBag Settings"], edge = 4 })
     panel:Hide()
 end
 
@@ -921,7 +931,7 @@ end
 local PAGES = {
     { name = "dBag", left = { "Look" }, right = { "Characters", "Ammo" }, open = true },
     { name = L["Window and icons"], left = { "Window" }, right = { "Icons" } },
-    { name = L["Sorting and shortcuts"], left = { "Sorting", "Vendor", "Camping" }, right = { "Shortcuts" } },
+    { name = L["Selling, camping and shortcuts"], left = { "Vendor", "Camping" }, right = { "Shortcuts" } },
     { name = L["Categories"], left = { "Categories" } },
     { name = L["Troubleshooting"], left = { "Troubleshooting" } },
 }

@@ -19,9 +19,6 @@ local ipairs, pairs, wipe, select, math, debugprofilestop = ipairs, pairs, wipe,
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
--- Headings use the game's own clean font (Friz Quadrata), like the rest of
--- the window: it stays sharp at small sizes
-local HEADING_FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up" -- the default Backpack's portrait
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
@@ -39,7 +36,9 @@ local SIDEBAR_W, SIDE_GAP, SIDE_ROW = 136, 10, 24
 
 local defaults = {
     schema = ns.SCHEMA,
-    theme = "hunterpack", view = "categories",
+    theme = "hunterpack", frameDesign = "full", -- "full" or "mini" (minimalist), for the painted themes
+    font = "game", -- one of ns.FONTS (Fonts.lua)
+    view = "categories",
     columns = 14, slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97,
     point = nil, locked = false,
     showIlvl = true, showUpgrade = true, showBoe = true,
@@ -659,13 +658,13 @@ local function CreateSection(id, opts)
     f.icon:SetPoint("CENTER", f.badgeBack)
 
     f.title = f:CreateFontString(nil, "OVERLAY")
-    f.title:SetFont(HEADING_FONT, 13, "")
+    ns.Heading(f.title, 13)
     f.title:SetShadowColor(0, 0, 0, 1)
     f.title:SetShadowOffset(1, -1)
     f.title:SetPoint("LEFT", f.badgeBack, "RIGHT", 7, 0)
-    f.count = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.count = ns.Text(f, "GameFontHighlightSmall")
     f.count:SetPoint("LEFT", f.title, "RIGHT", 6, 0)
-    f.extra = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.extra = ns.Text(f, "GameFontHighlightSmall")
     f.extra:SetPoint("RIGHT", f, "TOPRIGHT", -6, -SECTION_H / 2)
 
     if id == "vendor" then
@@ -697,7 +696,7 @@ local function CreateSection(id, opts)
         plus:RegisterForClicks("LeftButtonUp")
         plus:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         plus:SetBackdropColor(0, 0, 0, 0.35)
-        plus.label = plus:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        plus.label = ns.Text(plus, "GameFontHighlightLarge")
         plus.label:SetPoint("CENTER", 0, 1)
         plus.label:SetText("+")
         plus:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
@@ -719,7 +718,7 @@ local function CreateSection(id, opts)
         self.paintKey = key
         -- heading size (set in settings): the header grows with its text
         local hs, mid = dbagDB.headerSize or 13, -SECTION_H / 2
-        self.title:SetFont(HEADING_FONT, hs, "")
+        ns.Heading(self.title, hs)
         self.stripe:SetHeight(SECTION_H)
         self.bar:SetSize(3, SECTION_H)
         self.badgeBack:SetSize(SECTION_H - 2, SECTION_H - 2)
@@ -1326,7 +1325,7 @@ local function Refresh()
         local tw = math.max(contentX + cols * rowH - SPACING + PADDING, (ArtMinW(set)))
         artTop = Logic.ArtTopRow(set, tw, ART_K)
         -- note it in the report (/dbag report) when the top changes
-        local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder), tw, ART_K.rowW,
+        local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder) .. (set.mini and " (minimalist)" or ""), tw, ART_K.rowW,
             artTop and ("items from " .. artTop.headerH .. (artTop.searchBelow and ", search on its own row" or ""))
                 or "no room for the usual top at this width")
         if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
@@ -1605,7 +1604,7 @@ local function CreateMainFrame()
     titleShadow:SetColorTexture(0, 0, 0, 1)
 
     main.title = main:CreateFontString(nil, "OVERLAY")
-    main.title:SetFont(HEADING_FONT, 17, "")
+    ns.Heading(main.title, 17)
     main.title:SetPoint("LEFT", titleBg, "LEFT", 58, 0)
 
     -- Controls that must sit above everything, including Blizzard's window
@@ -1676,7 +1675,7 @@ local function CreateMainFrame()
         tab:SetPoint("LEFT", 4 + (i - 1) * 84, 0)
         tab.bg = tab:CreateTexture(nil, "BACKGROUND")
         tab.bg:SetAllPoints()
-        tab.text = tab:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        tab.text = ns.Text(tab, "GameFontHighlightSmall")
         tab.text:SetPoint("CENTER")
         tab.text:SetText(v.label)
         ns.FlatHighlight(tab)
@@ -1708,6 +1707,8 @@ local function CreateMainFrame()
     search:SetSize(150, 22)
     search:SetFrameLevel(main:GetFrameLevel() + 17) -- in front of the painted frame's quiver
     search:SetPoint("TOPRIGHT", -PADDING, rowY - 3)
+    ns.UseBoxFont(search)
+    if search.Instructions then ns.UseBoxFont(search.Instructions) end
     search:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Search"])
@@ -1770,10 +1771,10 @@ local function CreateMainFrame()
         row.dot = Disc(row:CreateTexture(nil, "ARTWORK", nil, 2))
         row.dot:SetSize(9, 9)
         row.dot:SetPoint("CENTER", row.ring)
-        row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.label = ns.Text(row, "GameFontHighlightSmall")
         row.label:SetPoint("LEFT", row.ring, "RIGHT", 7, 0)
         row.label:SetText(def.title)
-        row.count = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.count = ns.Text(row, "GameFontHighlightSmall")
         row.count:SetPoint("RIGHT", -6, 0)
         ns.FlatHighlight(row)
         local id = def.id ~= "all" and def.id or nil
@@ -1814,7 +1815,7 @@ local function CreateMainFrame()
     footLine:SetHeight(1)
     footLine:SetPoint("BOTTOMLEFT", PADDING, FOOTER_H)
     footLine:SetPoint("BOTTOMRIGHT", -PADDING, FOOTER_H)
-    main.usedText = chrome:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    main.usedText = ns.Text(chrome, "GameFontHighlightSmall")
     main.usedText:SetShadowColor(0, 0, 0, 1)
     main.usedText:SetShadowOffset(1, -1)
     main.usedText:SetPoint("BOTTOMLEFT", PADDING, BORDER + 9)
@@ -1826,7 +1827,7 @@ local function CreateMainFrame()
     local usedBg = main.usedBar:CreateTexture(nil, "BACKGROUND")
     usedBg:SetAllPoints()
     usedBg:SetColorTexture(0, 0, 0, 0.6)
-    main.specialText = chrome:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    main.specialText = ns.Text(chrome, "GameFontHighlightSmall")
     main.specialText:SetShadowColor(0, 0, 0, 1)
     main.specialText:SetShadowOffset(1, -1)
     main.specialText:SetPoint("LEFT", main.usedBar, "RIGHT", 8, 0)
@@ -1836,7 +1837,7 @@ local function CreateMainFrame()
     spaceHover:SetPoint("BOTTOMRIGHT", main.specialText, "BOTTOMRIGHT", 4, -4)
     spaceHover:SetScript("OnEnter", function(self) ns.SpaceTooltip(self) end)
     spaceHover:SetScript("OnLeave", GameTooltip_Hide)
-    main.money = chrome:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    main.money = ns.Text(chrome, "GameFontHighlightSmall")
     main.money:SetShadowColor(0, 0, 0, 1)
     main.money:SetShadowOffset(1, -1)
     main.money:SetPoint("BOTTOMRIGHT", -PADDING, BORDER + 9)
@@ -1892,11 +1893,12 @@ local function CreateMainFrame()
         -- a painted theme: build its frame the first time, show only that one
         local art
         if th.art and ns.BuildArtFrame then
-            art = main.arts[th.art]
+            local key = ns.ArtKey(th.art) -- the full or minimalist frame
+            art = main.arts[key]
             if not art then
-                local ok, built = pcall(ns.BuildArtFrame, main, th.art)
-                if ok and built then main.arts[th.art] = built; art = built
-                else Log("ERROR", "painted frame %s failed: %s", tostring(th.art), tostring(built)) end
+                local ok, built = pcall(ns.BuildArtFrame, main, key)
+                if ok and built then main.arts[key] = built; art = built
+                else Log("ERROR", "painted frame %s failed: %s", tostring(key), tostring(built)) end
             end
         end
         for _, a in pairs(main.arts) do a:SetShown(a == art) end
@@ -2322,13 +2324,16 @@ end
 ----------------------------------------------------------------------
 -- Shared with Settings.lua and Diagnostics.lua
 ----------------------------------------------------------------------
-ns.SECTIONS, ns.HEADING_FONT, ns.VIEWS = SECTIONS, HEADING_FONT, VIEWS
+ns.SECTIONS, ns.VIEWS = SECTIONS, VIEWS
 ns.UpdateTitle = function()
     local src = snap and snap.src or source
     local who = snap and snap.rec.name or UnitName("player")
     local text = (src == "bank" and L["%s's Bank"] or L["%s's Bags"]):format(who)
     main.title:SetText(text)
-    for _, a in pairs(main.arts or {}) do a.title:SetText(text) end
+    for _, a in pairs(main.arts or {}) do
+        a.title:SetText(text)
+        if a.Fit then a.Fit() end -- the etching beside a slim frame's title
+    end
     if main.native and main.native.SetTitle then main.native:SetTitle(text) end
 end
 ns.SetSource = function(id)

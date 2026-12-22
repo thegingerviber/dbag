@@ -557,9 +557,78 @@ local ART_SETS = {
 }
 ns.ART_SETS = ART_SETS
 
+-- The minimalist frame design (Settings > Look > Frame design): the same
+-- theme with a slim border, its crest at the left of an etched header strip
+-- with the title beside it, and a small clasp in the middle of each side.
+-- Every theme's slim art is the same size and shape, so only these differ,
+-- in texture pixels (two to a window unit):
+--   corner: how far in the corner pieces reach (across, down)
+--   clasp:  the clasp's picture size (w, h) and its file's height
+--   header: how long the header strip is before it repeats
+--   etch:   the etching's picture size (w, h)
+--   crest:  the bottom of the crest in its picture, so it sits on the header
+local MINI = {
+    druid = {            corner = { 36, 37 }, clasp = { 142, 47, 64 }, header = 356.1, etch = { 512, 60 }, crest = 141 },
+    factionalliance = {  corner = { 35, 35 }, clasp = { 141, 47, 64 }, header = 289.4, etch = { 512, 105 }, crest = 141 },
+    factionhorde = {     corner = { 35, 35 }, clasp = { 161, 44, 64 }, header = 280.3, etch = { 512, 80 }, crest = 139 },
+    forsaken = {         corner = { 35, 35 }, clasp = { 169, 61, 64 }, header = 384.8, etch = { 512, 62 }, crest = 135 },
+    gnomeregan = {       corner = { 47, 37 }, clasp = { 114, 43, 64 }, header = 283.4, etch = { 512, 123 }, crest = 142 },
+    horde = {            corner = { 41, 42 }, clasp = { 140, 50, 64 }, header = 274.8, etch = { 512, 80 }, crest = 141 },
+    hunter = {           corner = { 40, 38 }, clasp = { 166, 50, 64 }, header = 356.6, etch = { 512, 55 }, crest = 138 },
+    ironforge = {        corner = { 35, 35 }, clasp = { 172, 58, 64 }, header = 396.2, etch = { 512, 84 }, crest = 141 },
+    kaldorei = {         corner = { 35, 35 }, clasp = { 167, 47, 64 }, header = 380, etch = { 512, 73 }, crest = 138 },
+    mage = {             corner = { 35, 35 }, clasp = { 151, 67, 128 }, header = 315.4, etch = { 512, 97 }, crest = 141 },
+    mulgore = {          corner = { 35, 35 }, clasp = { 133, 44, 64 }, header = 402.5, etch = { 512, 79 }, crest = 141 },
+    paladin = {          corner = { 35, 35 }, clasp = { 130, 53, 64 }, header = 380.2, etch = { 512, 98 }, crest = 128 },
+    priest = {           corner = { 35, 35 }, clasp = { 146, 44, 64 }, header = 329.1, etch = { 512, 84 }, crest = 141 },
+    rogue = {            corner = { 35, 35 }, clasp = { 161, 53, 64 }, header = 303.7, etch = { 512, 58 }, crest = 128 },
+    shaman = {           corner = { 37, 37 }, clasp = { 121, 37, 64 }, header = 361.5, etch = { 512, 66 }, crest = 140 },
+    skyborne = {         corner = { 35, 35 }, clasp = { 137, 47, 64 }, header = 317.5, etch = { 512, 68 }, crest = 141 },
+    stormwind = {        corner = { 35, 35 }, clasp = { 147, 45, 64 }, header = 262.4, etch = { 512, 87 }, crest = 135 },
+    warlock = {          corner = { 35, 35 }, clasp = { 158, 44, 64 }, header = 256, etch = { 512, 72 }, crest = 131 },
+    warrior = {          corner = { 35, 35 }, clasp = { 149, 43, 64 }, header = 263.5, etch = { 512, 76 }, crest = 139 },
+    zandalari = {        corner = { 38, 37 }, clasp = { 163, 55, 64 }, header = 330, etch = { 512, 75 }, crest = 131 },
+}
+local MINI_HEADER = { top = 5, bottom = 45 } -- the header strip, down from the window's top
+local MINI_CREST_W, MINI_CLASP_H = 132, 19
+for id, m in pairs(MINI) do
+    local full = ART_SETS[id]
+    local crestH = MINI_CREST_W * m.crest / 256
+    local cw, ch, cf = unpack(m.clasp)
+    local claspW = math.min(MINI_CLASP_H * cw / ch, 64)
+    ART_SETS[id .. "_mini"] = {
+        folder = full.folder, mini = m,
+        frame = { 256, 256, 256, 256, 124, 124, 124, 124 }, picture = "MiniFrame",
+        scale = 0.5, outset = 10,
+        inner = { 35, 35, 35, 35 },
+        corners = { tl = m.corner, tr = m.corner, bl = m.corner, br = m.corner },
+        top = { topGap = 60.5, borderGap = 14.5, bottomBand = 40 }, -- whole pixels, in line with the sidebar and items: the tabs start under the header, and sit closer to the slim sides
+        title = full.title,
+        tiles = {
+            whole = true, -- a whole number of repeats, so each end meets its corner
+            top = { "MiniTop", 240, 124, 128 }, bottom = { "MiniBottom", 240, 124, 128 },
+            left = { "MiniLeft", 240, 124, 128 }, right = { "MiniRight", 240, 124, 128 },
+        },
+        ornaments = {
+            { "MiniClasp", cw, ch, 256, cf, claspW, "TOP", 0, -10, 1 },
+            { "MiniClasp", cw, ch, 256, cf, claspW, "BOTTOM", 0, 10, 1 },
+            { "MiniClaspSide", ch, cw, cf, 256, claspW * ch / cw, "LEFT", 10, 0, 1 },
+            { "MiniClaspSide", ch, cw, cf, 256, claspW * ch / cw, "RIGHT", -10, 0, 1 },
+            { "Crest", 256, m.crest, 256, 256, MINI_CREST_W, "TOPLEFT", 20 + MINI_CREST_W / 2, crestH / 2 - MINI_HEADER.bottom - 8, 3 },
+        },
+    }
+end
+
+-- Which frame a theme uses: its painted one, or the slim one when the
+-- minimalist design is chosen
+function ns.ArtKey(id)
+    if id and dbagDB and dbagDB.frameDesign == "mini" and ART_SETS[id .. "_mini"] then return id .. "_mini" end
+    return id
+end
+
 -- The frame's 9-slice: corners keep their size, edges stretch between them
 local function BuildSlices(art, set)
-    local path = MEDIA .. set.folder .. "\\Frame"
+    local path = MEDIA .. set.folder .. "\\" .. (set.picture or "Frame")
     local TW, TH, PW, PH, SL, SR, ST, SB = unpack(set.frame)
     local D = set.scale
     local L, R, T, B = SL * D, SR * D, ST * D, SB * D
@@ -604,6 +673,7 @@ local function BuildSlices(art, set)
             for _, e in ipairs(art.tiles) do
                 local i = e.tile
                 local n = math.max(((i.across and (w - L - R)) or (h - T - B)) / i.period, 0.01)
+                if tiles.whole then n = math.max(1, math.floor(n + 0.5)) end
                 if i.across then e:SetTexCoord(0, n, 0, i.used) else e:SetTexCoord(0, i.used, 0, n) end
             end
         end
@@ -612,21 +682,20 @@ local function BuildSlices(art, set)
     end
 end
 
--- The top piece and title plate also move the window. Blizzard's StartMoving
+-- The top piece and title plate (or the slim frame's crest) also move the window. Blizzard's StartMoving
 -- snaps the window when a drag starts outside it (these sit above it), so
 -- this moves it by hand.
-local function BuildGrip(main, art, set)
-    local plate, top = art[set.grip[1]], art[set.grip[2]]
+local function BuildGrip(main, art, plate, top, inset, free)
     if not (plate and top) then return end
     local grip = CreateFrame("Frame", nil, art)
-    grip:SetPoint("BOTTOMLEFT", plate, "BOTTOMLEFT", 30, 0)
-    grip:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", -30, 0)
+    grip:SetPoint("BOTTOMLEFT", plate, "BOTTOMLEFT", inset, 0)
+    grip:SetPoint("BOTTOMRIGHT", plate, "BOTTOMRIGHT", -inset, 0)
     grip:SetPoint("TOP", top, "TOP", 0, -10)
     grip:SetFrameLevel(art:GetFrameLevel() + 1)
     grip:EnableMouse(true)
     grip:RegisterForDrag("LeftButton")
     grip:SetScript("OnDragStart", function(self)
-        if dbagDB.locked then return end
+        if dbagDB.locked and not free then return end -- the lock is the bag window's
         local scale = main:GetEffectiveScale()
         local cx, cy = GetCursorPosition()
         local sx, sy, l, t = cx / scale, cy / scale, main:GetLeft(), main:GetTop()
@@ -642,9 +711,63 @@ local function BuildGrip(main, art, set)
     end)
 end
 
+-- The slim frame's header: a dark strip across the top with the title beside
+-- the crest, and an etching in the middle, under the clasp. Where the title
+-- comes close, both ends of the etching stop early by the same amount and
+-- fade out, so it stays centred. It hides when there's no room.
+local function BuildMiniHeader(main, art, set, crest)
+    local m, H = set.mini, MINI_HEADER
+    local path = MEDIA .. set.folder .. "\\"
+    local height = H.bottom - H.top
+    local strip = art:CreateTexture(nil, "BACKGROUND", nil, 1)
+    strip:SetTexture(path .. "MiniHeader", "REPEAT", "CLAMP")
+    strip:SetPoint("TOPLEFT", set.outset, -set.outset - H.top)
+    strip:SetPoint("TOPRIGHT", -set.outset, -set.outset - H.top)
+    strip:SetHeight(height)
+    local uMid, vMax = m.etch[1] / 1024, m.etch[2] / 128
+    local etchH = math.min(32, 340 * m.etch[2] / m.etch[1])
+    local fullHalf = etchH * m.etch[1] / m.etch[2] / 2
+    local pieces = {} -- left and right of the middle: a solid inner piece, and an outer one that can fade
+    for i = 1, 4 do
+        local tex = art:CreateTexture(nil, "BACKGROUND", nil, 2)
+        tex:SetTexture(path .. "MiniEtch")
+        pieces[i] = { tex = tex, side = i <= 2 and -1 or 1, outer = i % 2 == 0 }
+    end
+    local solid, clear = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 0)
+    local middle = -(H.top + H.bottom) / 2
+    local titleX = crest and 10 + MINI_CREST_W + 10 or 22 -- with no crest, in line with the window's contents
+    ns.Heading(art.title, 17)
+    art.title:SetPoint("LEFT", art, "TOPLEFT", set.outset + titleX, -set.outset + middle)
+    art.Fit = function()
+        local w = main:GetWidth()
+        strip:SetTexCoord(0, w / (m.header / 2), 0, height * 2 / 128)
+        local half = math.min(fullHalf, w / 2 - (titleX + art.title:GetStringWidth() + 10))
+        local shown = half >= 30
+        local tip = half < fullHalf and clear or solid
+        for _, p in ipairs(pieces) do
+            local tex, side = p.tex, p.side
+            tex:SetShown(shown)
+            if shown then
+                local from, to = p.outer and half / 2 or 0, p.outer and half or half / 2 -- out from the middle
+                local u0, u1 = uMid + side * uMid * from / fullHalf, uMid + side * uMid * to / fullHalf
+                tex:SetSize(half / 2, etchH)
+                tex:ClearAllPoints()
+                tex:SetPoint(side < 0 and "RIGHT" or "LEFT", art, "TOP", side * from, -set.outset + middle)
+                tex:SetTexCoord(math.min(u0, u1), math.max(u0, u1), 0, vMax)
+                local far = p.outer and tip or solid
+                tex:SetGradient("HORIZONTAL", side < 0 and far or solid, side < 0 and solid or far)
+            end
+        end
+    end
+    art:HookScript("OnSizeChanged", art.Fit)
+    art:HookScript("OnShow", art.Fit)
+end
+
 -- Builds one set's frame (hidden). The returned frame carries the set's
 -- settings as art.set, its ornaments by file name and its title as art.title.
-function ns.BuildArtFrame(main, id)
+-- `mover` is the window the title plate drags, when that isn't `main` itself: one
+-- of dbag's smaller windows, which have the title and header but no crest.
+function ns.BuildArtFrame(main, id, mover)
     local set = ART_SETS[id]
     if not set then return nil end
     local art = CreateFrame("Frame", nil, main)
@@ -655,14 +778,17 @@ function ns.BuildArtFrame(main, id)
     art.set = set
 
     BuildSlices(art, set)
+    local crest = mover == nil
     for _, o in ipairs(set.ornaments) do
         local file, uw, uh, fw, fh, dw, point, x, y, sub = unpack(o)
-        local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
-        tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
-        tex:SetTexCoord(0, uw / fw, 0, uh / fh)
-        tex:SetSize(dw, dw * uh / uw)
-        tex:SetPoint("CENTER", art, point, x, y)
-        art[file] = tex
+        if crest or file ~= "Crest" then
+            local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
+            tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
+            tex:SetTexCoord(0, uw / fw, 0, uh / fh)
+            tex:SetSize(dw, dw * uh / uw)
+            tex:SetPoint("CENTER", art, point, x, y)
+            art[file] = tex
+        end
     end
 
     -- the accents on the top bar: every pair is made, the chosen one shown
@@ -693,12 +819,16 @@ function ns.BuildArtFrame(main, id)
 
     -- the window title sits on the plate
     art.title = art:CreateFontString(nil, "OVERLAY")
-    art.title:SetFont(ns.HEADING_FONT or STANDARD_TEXT_FONT, 15, "")
+    ns.Heading(art.title, 15)
     art.title:SetShadowColor(0, 0, 0, 1)
     art.title:SetShadowOffset(1, -1)
     art.title:SetTextColor(unpack(set.title))
-    art.title:SetPoint("CENTER", art[set.grip[1]], "CENTER", 0, set.titleY or 1)
-
-    BuildGrip(main, art, set)
+    if set.mini then
+        BuildMiniHeader(main, art, set, crest)
+        BuildGrip(mover or main, art, art.Crest, art.Crest, 10, mover ~= nil)
+    else
+        art.title:SetPoint("CENTER", art[set.grip[1]], "CENTER", 0, set.titleY or 1)
+        BuildGrip(mover or main, art, art[set.grip[1]], art[set.grip[2]] or art[set.grip[1]], 30, mover ~= nil)
+    end
     return art
 end
