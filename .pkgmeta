@@ -13,4 +13,5 @@ ignore:
   - .luacheckrc
   - .github
   - README.md
+  - PROJECT-NOTES.md
   - CHANGELOG.txt

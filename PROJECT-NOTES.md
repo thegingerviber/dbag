@@ -1,0 +1,90 @@
+# dBag project notes
+
+Read this at the start of any work on dBag, and update it at the end. It holds what's particular to dBag; how we work in general lives in the skills. This repo is public, so never put passwords, keys or private details here.
+
+Last updated: 22 December 2026
+
+## What it is
+One bag window for World of Warcraft: Forever, with each category as its own section. Three views (Categories, One Bag, By Bag), plus sorting, search, the bank, other characters' bags, selling, mailing to alts, ammo restock and painted themes.
+
+- Shown as **dBag**. The folder, saved settings and `/dbag` command stay lowercase.
+- Kept separate from other addons, including Auctionator.
+- `README.md` lists what each file does and how to add a painted theme.
+
+## Where things stand
+- **Released version:** 1.3.0 (tagged 18 December 2026)
+- **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
+
+## Collapsible sections: agreed with Dave, 22 December
+- Empty sections fold to their heading by themselves, and open when an item lands in them.
+- Clicking a heading folds or opens any section. One that Dave folds himself stays shut.
+- Items can still be dropped on a folded heading.
+- Folded sections are remembered after logging out.
+- Plain Blizzard look for the concept, no theme styling.
+
+Still to agree with Dave:
+- The smallest size item squares may shrink to.
+- Whether the window should scroll when it's too tall, and how the scroll bar looks.
+- How folding works with Hide empty sections. That setting is on by default and removes empty sections completely, so players wouldn't see them fold.
+
+## Known bugs
+**Item squares shrink when Window scale reaches 100%** (Major, found 22 December in 1.3.0)
+- **Steps:** turn off Hide empty sections with several sections empty, press Auto-size, set Slot size to 37, then raise Window scale to 100%.
+- **What happens:** the squares grow at each step, then shrink at 100%.
+- **Cause (from the code, and it fits what Dave saw):** two features fight. `Logic.RecommendWindow` (Auto-size) had saved 28px slots at 75%. At 100% the window is too tall for the screen, so `Logic.FitStep` shrinks the slots, down to 24px.
+- An empty section still takes a heading and a full row, about 67px at the default size.
+- **Suspected, not seen in game:** when the sidebar is what makes the window too tall, shrinking the slots can't help, but `FitStep` does it anyway.
+- **Workaround, confirmed by Dave:** turn on Hide empty sections, then set 37px and 100%.
+
+## Running the checks
+`./run-tests.sh` runs luacheck and busted (setup is in `README.md`). GitHub runs them on every push.
+
+- `Logic.lua` makes no game calls, so put new decisions there and test them.
+- `tests/forever.lua` stands in for the game. It only holds functions confirmed to exist in Forever. Add one only after it's been seen working in game.
+- Layout, clicks, the bank and frame layering need checking in game.
+- `/dbag report` gives a report to copy, with version, settings and recent log.
+
+## Quirks
+- Addons can't send mail in Forever. dBag fills in the letter and the player presses Send.
+- Lua allows a function at most 60 outside variables. The redraw in `Core.lua` is split up because of this.
+- Bag buttons are protected, so the window can't be freely changed in combat.
+- Blizzard's item buttons keep a fixed frame level, so dBag sets it itself or clicks go to the wrong thing.
+- All three views share the same columns and slot size.
+- The width of the tabs row follows the character's name, so long names can change the layout.
+- `HasSendMailItem`, `GetMerchantItemID`, `C_Item.GetItemFamily`, `C_Item.DoesItemExistByID`, `MenuUtil` and `UnitGUID` aren't confirmed in Forever. dBag must work without them.
+
+## Past bugs to recheck
+**Window and layout**
+- [ ] The window draws on every painted theme (a calculation error once stopped it drawing)
+- [ ] No endless loop on any theme, with short and long character names (Horde and Alliance did this)
+- [ ] Picking up an item doesn't make the window jump or bring back every empty section
+- [ ] The character picker never overlaps the search box in a narrow window
+- [ ] Auto-size gives the same answer when pressed twice, and in every view
+- [ ] The panel reaches the frame on every side, with no gap showing the world behind (Druid)
+
+**Items**
+- [ ] A split stack dropped in Categories stays split
+- [ ] A stack dragged out of Mail to Alt, Vendor or Auction House moves out
+- [ ] Marking one stack for mail, vendor or auction doesn't mark every stack of that item
+
+**Opening, characters and mail**
+- [ ] Blizzard's backpack button opens dBag every time
+- [ ] The bank doesn't jump around
+- [ ] Each character keeps its own theme when switching
+- [ ] Two characters with the same name don't overwrite each other
+- [ ] Each alt button in Mail to Alt picks the right alt
+- [ ] Clicking Letter always works, even with an unsent letter open
+
+## Decisions
+- Feedback comes through CurseForge comments only. The in-game links were removed on 3 December.
+- `/dbag` opens settings and `/dbag bags` opens the bags.
+- On painted themes, the buttons, tabs and search box stay in the same place on every theme. The Blizzard theme keeps its own layout.
+- Names are centred on their plates, and heads rest on top of the plate.
+- With the sidebar showing, items are dropped on its category names to reach hidden sections.
+
+## Releasing
+1. Bump `## Version` in `dbag.toc`.
+2. Add that version to `CHANGELOG.txt` (plain text) and `WhatsNew.lua` (in-game notes). Dave approves the wording.
+3. After Dave says yes to the upload, run **Release to CurseForge** in GitHub Actions with the same version. Pushing any tag also starts an upload.
+
+`.pkgmeta` lists the files left out of the download, including this one.
