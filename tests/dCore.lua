@@ -7,6 +7,8 @@
 -- anything an addon may already use.
 -- It never reads or changes saved settings; the addon passes in a theme id.
 
+local ADDON = ...
+
 dCore = { VERSION = "0.2.0" } -- must match ## Version in dCore.toc
 local dCore = dCore
 
@@ -93,11 +95,85 @@ function dCore.Find(text)
 end
 
 ----------------------------------------------------------------------
--- A plain themed panel for any frame: a see-through background and a thin
--- border just outside it. Returns an object with :Paint(theme).
+-- The very thin painted border: small corners, and bars that repeat between
+-- them. The pictures come from dBag's Minimalist frames, made by
+-- tools/make-borders.py. Sizes are in window units.
 ----------------------------------------------------------------------
-function dCore.Panel(frame, alpha)
-    local panel = { edges = {} }
+local BORDER = {
+    corner = 7.2,  -- each corner piece
+    band = 6,      -- the bar pictures; the bar you see is about 4 of this
+    out = 5,       -- how far the whole border reaches outside the frame
+    period = 36,   -- how long a bar runs before its pattern repeats
+}
+dCore.BORDER = BORDER
+local BORDERS = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Borders\\"
+
+local function PaintedBorder(frame)
+    local border = { corners = {}, bars = {} }
+    local C, B, O = BORDER.corner, BORDER.band, BORDER.out
+    for _, spec in ipairs({ { "TOPLEFT", -O, O, 0, 0 }, { "TOPRIGHT", O, O, 0.5, 0 },
+        { "BOTTOMLEFT", -O, -O, 0, 0.5 }, { "BOTTOMRIGHT", O, -O, 0.5, 0.5 } }) do
+        local point, x, y, u, v = unpack(spec)
+        local t = frame:CreateTexture(nil, "BORDER", nil, 1) -- over the ends of the bars
+        t:SetSize(C, C)
+        t:SetPoint(point, frame, point, x, y)
+        t.u, t.v = u, v
+        border.corners[#border.corners + 1] = t
+    end
+    -- from corner to corner: which side of the picture it uses, 0 or 0.5
+    local function Bar(across, half, p1, x1, y1, p2, x2, y2)
+        local t = frame:CreateTexture(nil, "BORDER")
+        t:SetPoint(p1, frame, p1, x1, y1)
+        t:SetPoint(p2, frame, p2, x2, y2)
+        if across then t:SetHeight(B) else t:SetWidth(B) end
+        t.across, t.half = across, half
+        border.bars[#border.bars + 1] = t
+    end
+    -- the bars start 1 inside each corner's piece, so rounding to whole
+    -- pixels can't leave a gap between them
+    local I = C - O - 1
+    Bar(true, 0, "TOPLEFT", I, O, "TOPRIGHT", -I, O)
+    Bar(true, 0.5, "BOTTOMLEFT", I, -O, "BOTTOMRIGHT", -I, -O)
+    Bar(false, 0, "TOPLEFT", -O, -I, "BOTTOMLEFT", -O, I)
+    Bar(false, 0.5, "TOPRIGHT", O, -I, "BOTTOMRIGHT", O, I)
+
+    -- a whole number of repeats, so the pattern meets both corners
+    function border:Fit()
+        local w, h = frame:GetSize()
+        for _, t in ipairs(self.bars) do
+            local n = math.max(1, math.floor(((t.across and w or h) - 2 * I) / BORDER.period + 0.5))
+            if t.across then t:SetTexCoord(0, n, t.half, t.half + 0.5)
+            else t:SetTexCoord(t.half, t.half + 0.5, 0, n) end
+        end
+    end
+    function border:Paint(art)
+        for _, t in ipairs(self.corners) do
+            t:SetTexture(BORDERS .. art .. "-corners")
+            t:SetTexCoord(t.u, t.u + 0.5, t.v, t.v + 0.5)
+        end
+        for _, t in ipairs(self.bars) do
+            t:SetTexture(BORDERS .. art .. (t.across and "-across" or "-down"),
+                t.across and "REPEAT" or "CLAMP", t.across and "CLAMP" or "REPEAT")
+        end
+        self:Fit()
+    end
+    function border:SetShown(shown)
+        for _, t in ipairs(self.corners) do t:SetShown(shown) end
+        for _, t in ipairs(self.bars) do t:SetShown(shown) end
+    end
+    frame:HookScript("OnSizeChanged", function() border:Fit() end)
+    return border
+end
+
+----------------------------------------------------------------------
+-- A themed panel for any frame: a see-through background and a border just
+-- outside it. Returns an object with :Paint(theme) and :SetShown(shown).
+-- painted = true gives the theme's very thin painted border, which reaches
+-- dCore.BORDER.out outside the frame; without it, or on the Blizzard theme,
+-- it's a plain line.
+----------------------------------------------------------------------
+function dCore.Panel(frame, alpha, painted)
+    local panel = { edges = {}, shown = true, border = painted and PaintedBorder(frame) or nil }
     local function Texture(layer)
         local t = frame:CreateTexture(nil, layer)
         t:SetTexture(WHITE)
@@ -120,6 +196,15 @@ function dCore.Panel(frame, alpha)
         local p, e = theme.panel, theme.trim
         self.bg:SetVertexColor(p[1], p[2], p[3], alpha or 1)
         for _, t in ipairs(self.edges) do t:SetVertexColor(e[1], e[2], e[3], 0.8) end
+        self.art = self.border and theme.art
+        if self.art then self.border:Paint(self.art) end
+        self:SetShown(self.shown)
+    end
+    function panel:SetShown(shown)
+        self.shown = shown and true or false
+        self.bg:SetShown(self.shown)
+        for _, t in ipairs(self.edges) do t:SetShown(self.shown and not self.art) end
+        if self.border then self.border:SetShown(self.shown and self.art and true or false) end
     end
     return panel
 end
