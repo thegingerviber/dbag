@@ -108,12 +108,16 @@ describe("painted themes", function()
     end) end end
 
     it("lays the top out the same on every theme, measured from the frame's borders (Dave, 18 Dec)", function()
-        local F, below = Logic.ART_TOP
+        -- the minimalist frames share their own distances (set.top), so each
+        -- design is the same across all its themes
+        local belowBy = {}
         for id, set in pairs(SETS) do
+            local F, design = set.top or Logic.ART_TOP, set.mini and "mini" or "full"
+            assert.equal(set.mini ~= nil, set.top ~= nil, id .. ": only the minimalist frames have their own distances")
             local left = set.inner[1] * set.scale - set.outset
             local right = set.inner[2] * set.scale - set.outset
             local topB = set.inner[3] * set.scale - set.outset
-            for w = set.minWidth, 1600, 30 do
+            for w = set.minWidth or Logic.ArtMinWidth(set, 800, K), 1600, 30 do
                 local top = Logic.ArtTopRow(set, w, K)
                 assert.is_table(top, id .. " has no room for the top at width " .. w)
                 -- one line for the tabs and buttons, the same distance below the top border
@@ -125,19 +129,26 @@ describe("painted themes", function()
                 -- the search box under the buttons, lined up with them
                 assert.equal(top.closeOffset, top.searchInset, id)
                 -- the items start the same distance below the line on every theme
-                below = below or (top.headerH - top.buttonsY)
-                assert.is_true(math.abs(below - (top.headerH - top.buttonsY)) < 0.01, id .. " at width " .. w)
+                belowBy[design] = belowBy[design] or (top.headerH - top.buttonsY)
+                assert.is_true(math.abs(belowBy[design] - (top.headerH - top.buttonsY)) < 0.01, id .. " at width " .. w)
             end
         end
     end)
 
     it("leaves the same room under the items for the footer on every theme, unless the art needs more", function()
-        local F = Logic.ART_TOP
         for id, set in pairs(SETS) do
+            local F = set.top or Logic.ART_TOP
             local lay = Logic.ArtLayout(set, 1000, 800, K)
             local barTop = set.inner[4] * set.scale - set.outset
             local room = K.SIDE_BOTTOM + lay.extraBottom - barTop
             assert.is_true(room >= F.bottomBand - 1, id .. " leaves only " .. room)
+        end
+    end)
+
+    it("come in both designs, full and minimalist", function()
+        for id, set in pairs(SETS) do
+            if set.mini then assert.is_table(SETS[(id:gsub("_mini$", ""))], id .. " has no full frame")
+            else assert.is_table(SETS[id .. "_mini"], id .. " has no minimalist frame") end
         end
     end)
 
@@ -183,7 +194,14 @@ describe("painted themes", function()
 
             local minW = Logic.ArtMinWidth(set, 800, K)
             it("states its narrowest window correctly (minWidth = " .. minW .. ")", function()
-                assert.equal(minW, set.minWidth)
+                if set.mini then
+                    -- worked out as dBag runs, so there's no number to go stale;
+                    -- a slim frame must never need a wider window than the full one
+                    assert.is_nil(set.minWidth)
+                    assert.is_true(minW <= SETS[(id:gsub("_mini$", ""))].minWidth, "wider than the full frame")
+                else
+                    assert.equal(minW, set.minWidth)
+                end
             end)
             it("fits a normal-sized bag window (narrowest " .. minW .. ")", function()
                 assert.is_true(minW <= 1000, "needs a window at least " .. minW .. " wide")

@@ -13,6 +13,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 
 ## Where things stand
 - **Released version:** 1.3.0 (tagged 18 December 2026)
+- **Next release:** 1.5.3, on the `release-1.5.3` branch (minimalist frame design, font choice, themed Settings, What's New and report windows)
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -45,6 +46,8 @@ Still to agree with Dave:
 - `/dbag report` gives a report to copy, with version, settings and recent log.
 
 ## Quirks
+- Never give an edit box its own `GetFontObject()`: it copies itself without end and WoW closes with STACK_OVERFLOW. Use `ns.UseBoxFont`. `tests/fonts_spec.lua` checks for it.
+- WoW saves crash reports in its `Errors` folder. They include the Lua stack, so read them first.
 - Addons can't send mail in Forever. dBag fills in the letter and the player presses Send.
 - Lua allows a function at most 60 outside variables. The redraw in `Core.lua` is split up because of this.
 - Bag buttons are protected, so the window can't be freely changed in combat.
@@ -55,6 +58,7 @@ Still to agree with Dave:
 
 ## Past bugs to recheck
 **Window and layout**
+- [ ] WoW loads with dBag on, with each font chosen (the search box once crashed the game at login)
 - [ ] The window draws on every painted theme (a calculation error once stopped it drawing)
 - [ ] No endless loop on any theme, with short and long character names (Horde and Alliance did this)
 - [ ] Picking up an item doesn't make the window jump or bring back every empty section
