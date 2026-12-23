@@ -16,6 +16,7 @@ FOLDERS = {"hunter": "Hunter", "rogue": "Rogue", "paladin": "Paladin", "warrior"
            "horde": "FactionHorde", "alliance": "FactionAlliance", "stormwind": "Stormwind", "ironforge": "Ironforge",
            "gnomeregan": "Gnomeregan", "kaldorei": "Kaldorei", "horde-orc": "Horde", "mulgore": "Mulgore",
            "forsaken": "Forsaken", "zandalari": "Zandalari", "skyborne": "Skyborne"}
+COGS = {"rogue": "ironforge", "warrior": "stormwind"}  # drew a lockpick and a hammer for settings: these sheets' cogs instead
 CELL, FIT = 32, 30
 
 
@@ -52,6 +53,9 @@ def main(src, media):
         sheet = tidy(name, Image.open(Path(src) / f"{name}.png").convert("L"))
         w, h = sheet.width // 4, sheet.height // 2
         out = Image.new("L", (CELL * 4, CELL * 2), 0)
+        if name in COGS:
+            cog = (3 * w, 0, 4 * w, h)
+            sheet.paste(Image.open(Path(src) / f"{COGS[name]}.png").convert("L").crop(cog), cog)
         for i in range(8):
             cell = sheet.crop((i % 4 * w, i // 4 * h, (i % 4 + 1) * w, (i // 4 + 1) * h))
             icon = letter if i == 5 else trimmed(cell)
