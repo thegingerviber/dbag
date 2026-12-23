@@ -1,6 +1,6 @@
--- dBag buttons: on a painted theme they're filled with the theme's own colour,
--- with its metal edge and light text. The Blizzard theme keeps the game's red
--- ones. Each button is still the game's own underneath, so clicks, greying out
+-- dBag buttons: a theme with its own button art gets painted buttons. Other
+-- painted themes fill them with the theme's own colour, with its metal edge and
+-- light text. The Blizzard theme keeps the game's red ones. Each button is still the game's own underneath, so clicks, greying out
 -- and tooltips work as before; only what's drawn changes.
 
 local ADDON, ns = ...
@@ -18,6 +18,21 @@ local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter
 function ns.IconSet(th)
     local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
     return set and ns.ICON_SETS[set.folder] and MEDIA .. set.folder .. "\\Icons" or nil
+end
+
+-- Themes with painted buttons: Media\<Folder>\Buttons.tga, 256 x 128, holding a
+-- long button for words and a square one for symbols (tools/cut_buttons.py makes
+-- it, and prints cap: how wide the long one's fixed ends are in the file).
+ns.BUTTON_ART = { Hunter = { cap = 36 } }
+local ART_W, ART_H = 256, 128
+local LONG = { x = 4, y = 4, w = 248, h = 48 }
+local SQUARE = { x = 4, y = 64, w = 48, h = 48 }
+
+-- The theme's painted buttons: the file and its cap, or nil
+function ns.ButtonArt(th)
+    local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
+    local art = set and ns.BUTTON_ART[set.folder]
+    if art then return MEDIA .. set.folder .. "\\Buttons", art.cap end
 end
 
 -- One label style for every painted button: the game's button text, recoloured
@@ -43,11 +58,11 @@ function ns.ButtonFace(b, opts)
     end
     local normal, over, off = b:GetNormalFontObject(), b:GetHighlightFontObject(), b:GetDisabledFontObject()
 
-    local own = {}
+    local flat = {} -- the plain filled look
     local function Piece(layer, sub)
         local t = b:CreateTexture(nil, layer, nil, sub)
         t:SetTexture(WHITE)
-        own[#own + 1] = t
+        flat[#flat + 1] = t
         return t
     end
     local fill = Piece("BACKGROUND", 1)
@@ -70,6 +85,49 @@ function ns.ButtonFace(b, opts)
     glow:SetPoint("TOPLEFT", 1, -1)
     glow:SetPoint("BOTTOMRIGHT", -1, 1)
     glow:SetVertexColor(1, 1, 1, 0.14)
+
+    -- The painted look. Words sit on the long button, whose ends keep their shape
+    -- while its middle stretches; a symbol on its own sits on the square one.
+    local face, shine, cap = {}, {}, nil -- shine: the same again, lit up under the mouse
+    for i = 1, icon and 1 or 3 do
+        face[i] = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+        shine[i] = b:CreateTexture(nil, "HIGHLIGHT")
+        shine[i]:SetBlendMode("ADD")
+        shine[i]:SetAlpha(0.3)
+    end
+    for _, set in ipairs({ face, shine }) do
+        if icon then
+            set[1]:SetAllPoints()
+        else
+            set[1]:SetPoint("TOPLEFT")
+            set[1]:SetPoint("BOTTOMLEFT")
+            set[3]:SetPoint("TOPRIGHT")
+            set[3]:SetPoint("BOTTOMRIGHT")
+            set[2]:SetPoint("TOPLEFT", set[1], "TOPRIGHT")
+            set[2]:SetPoint("BOTTOMRIGHT", set[3], "BOTTOMLEFT")
+        end
+    end
+    local function Ends() -- as wide as the button's height asks for
+        if icon or not cap then return end
+        local w = math.min(b:GetHeight() * cap / LONG.h, b:GetWidth() / 2)
+        for _, set in ipairs({ face, shine }) do
+            set[1]:SetWidth(w)
+            set[3]:SetWidth(w)
+        end
+    end
+    local function Paint(file)
+        local from = icon and SQUARE or LONG
+        local cuts = icon and { 0, from.w } or { 0, cap, from.w - cap, from.w }
+        for _, set in ipairs({ face, shine }) do
+            for i, t in ipairs(set) do
+                t:SetTexture(file)
+                t:SetTexCoord((from.x + cuts[i]) / ART_W, (from.x + cuts[i + 1]) / ART_W,
+                    from.y / ART_H, (from.y + from.h) / ART_H)
+            end
+        end
+        Ends()
+    end
+    b:HookScript("OnSizeChanged", Ends)
 
     local beside -- the symbol beside a button's words
     if symbol and not icon then
@@ -111,6 +169,8 @@ function ns.ButtonFace(b, opts)
         local th = ns.Theme()
         if th.native then return end
         local top, bottom = ns.Logic.ButtonShades(th.dark, pressed)
+        local shade = pressed and 0.7 or 1
+        for _, t in ipairs(face) do t:SetVertexColor(shade, shade, shade) end
         fill:SetGradient("VERTICAL", CreateColor(bottom[1], bottom[2], bottom[3], 1), CreateColor(top[1], top[2], top[3], 1))
     end
     local function Press(on)
@@ -133,7 +193,14 @@ function ns.ButtonFace(b, opts)
     ns.Themed(function(th)
         local painted = not th.native
         for _, r in ipairs(red) do r:SetAlpha(painted and 0 or 1) end
-        for _, t in ipairs(own) do t:SetShown(painted) end
+        local file
+        file, cap = ns.ButtonArt(th)
+        if file then Paint(file) end
+        for _, t in ipairs(flat) do t:SetShown(painted and not file) end
+        for i = 1, #face do
+            face[i]:SetShown(file ~= nil)
+            shine[i]:SetShown(file ~= nil)
+        end
         for _, e in ipairs(edges) do e:SetVertexColor(th.trim[1], th.trim[2], th.trim[3], 1) end
         if icon then
             local c = painted and th.text or gold

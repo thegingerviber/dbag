@@ -63,11 +63,10 @@ local function Load(extra)
     return game, ns, errors
 end
 
--- Chooses the alt from the picking strip's drop-down
+-- Chooses the alt in the Send to alts window
 local function Choose(game)
-    for _, f in ipairs(game.frames) do if f.arrow and f.badge then f:Click() end end
     for _, f in ipairs({ unpack(game.frames) }) do
-        if f.tick and f:IsShown() and f.alt and f.alt.key == "Alt-Forever#1" then f:Click() end
+        if f.text and f.line and not f.tick and f:IsShown() and f.alt and f.alt.key == "Alt-Forever#1" then f:Click() end
     end
     game.RunTimers()
 end
@@ -159,6 +158,31 @@ describe("the bag window with everything loaded", function()
         for _, t in ipairs(h.parts) do assert.is_true(t:IsShown()) end
         h:Set(nil)
         for _, t in ipairs(h.parts) do assert.is_false(t:IsShown()) end
+        assert.same({}, errors)
+    end)
+
+    it("shows names, then your picks, and closing the window keeps them", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); ns.StartPicking(); game.RunTimers()
+        local alt, choosing = ns.PickingFor()
+        assert.is_nil(alt); assert.is_true(choosing)
+        Choose(game)
+        alt, choosing = ns.PickingFor()
+        assert.equal("Alt-Forever#1", alt.key); assert.is_false(choosing)
+        for _, f in ipairs(game.frames) do if f.dim and f.slot == 3 then f:Click() end end
+        ns.ChangeAlt(); game.RunTimers()
+        alt, choosing = ns.PickingFor()
+        assert.equal("Alt-Forever#1", alt.key); assert.is_true(choosing)
+        local window
+        for _, f in ipairs(game.frames) do if f.done and f.head then window = f end end
+        -- a mailbox opening doesn't interrupt; closing the window finishes
+        game.Event("MAIL_SHOW"); game.RunTimers()
+        assert.is_true(ns.Picking()); assert.is_true(window:IsShown())
+        window:Hide(); window:GetScript("OnHide")(window)
+        assert.is_false(ns.Picking()); assert.is_false(window:IsShown())
+        assert.equal("Alt-Forever#1", ns.MailWho(0, 3, CLOTH))
+        ns.MailHeaderClick(); assert.is_true(window:IsShown())
+        game.Event("MAIL_CLOSED"); assert.is_false(window:IsShown())
         assert.same({}, errors)
     end)
 

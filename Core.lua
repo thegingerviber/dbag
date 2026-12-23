@@ -674,7 +674,7 @@ local function CreateSection(id, opts)
 
     if id == "vendor" then
         local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        sell:SetSize(62, 18)
+        sell:SetSize(78, 20)
         sell:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         sell:SetText(L["Sell"])
         sell:SetScript("OnClick", function() ns.SellVendor() end)
@@ -686,7 +686,7 @@ local function CreateSection(id, opts)
 
     if id == "mail" then
         local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        send:SetSize(62, 18)
+        send:SetSize(78, 20)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         send:SetScript("OnClick", function() ns.MailHeaderClick() end)
         ns.ButtonFace(send, { symbol = "Letter" })
@@ -1361,7 +1361,6 @@ local function Refresh()
         main.bankBar:SetPoint("TOPRIGHT", main, "TOPRIGHT", -PADDING, y)
         y = y - main.bankBar:GetHeight() - SECTION_GAP
     end
-    if ns.Picking() then y = ns.PlacePickStrip(contentX, y, cols * rowH - SPACING) - SECTION_GAP end
     local t = ns.Theme()
 
     if view == "onebag" then
@@ -1741,7 +1740,7 @@ local function CreateMainFrame()
     letter:SetPoint("RIGHT", search, "LEFT", -8, 0)
     letter:SetFrameLevel(main:GetFrameLevel() + 17)
     letter:SetScript("OnClick", function() ns.TogglePicking() end)
-    TooltipOn(letter, L["Send to alts"], L["Click an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
+    TooltipOn(letter, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
     ns.BuildMailPick(main)
 
     -- in the title bar with the lock and cog, the same size as them

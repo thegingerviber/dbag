@@ -1,9 +1,9 @@
 -- dBag: picking items for your alts, in three ways. The letter button beside
--- the search box opens a strip above your items with a drop-down of your alts:
--- choose one, then click what they should get. For just one or two items, the
+-- the search box opens a window beside your bags (MailPost.lua): choose an alt
+-- there, then click what they should get. For just one or two items, the
 -- shortcut (Alt+right-click) opens a short list of alts, or drag the item onto
 -- an alt's name in the sidebar. Mail.lua keeps the list of what's waiting,
--- MailPost.lua shows it at a mailbox.
+-- MailPost.lua shows it, here and at a mailbox.
 --
 -- Bag buttons belong to Blizzard's protected code, so dBag never changes
 -- what clicking one does. While you're picking, each item has a clear cover
@@ -16,9 +16,10 @@ local C_Container = C_Container
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local DOT = "Interface\\AddOns\\dbag\\Media\\Dot"
 
-local main, strip
+local main
 local picking = false
 local current           -- the alt you're picking for (their key)
+local choosing = false  -- the window is showing every name to choose from
 local covers = {}
 local before = {}       -- the marks as they were when you started picking
 
@@ -135,7 +136,7 @@ local function CoverTip(self)
     if not Pickable(info) then
         GameTooltip:AddLine(L["Soulbound, so it can't be posted."], 1, 0.4, 0.4, true)
     elseif not current then
-        GameTooltip:AddLine(L["Choose an alt above first."], 1, 0.82, 0, true)
+        GameTooltip:AddLine(L["Choose who it's for first."], 1, 0.82, 0, true)
     elseif who and who == current then
         GameTooltip:AddLine(L["Click to take it off their list."], 0.5, 0.85, 1, true)
     else
@@ -149,11 +150,8 @@ local function CoverClick(self)
     local info = C_Container.GetContainerItemInfo(self.bag, self.slot)
     if not Pickable(info) or info.isLocked or not current then return end
     local key = self.bag .. ":" .. self.slot
-    if not Logic.PickMail(ns.Marks(), key, info.itemID, current) then
-        -- changed your mind: a stack you'd put in Auction House or Vendor goes back there
-        local was = ns.MarkBeforePicking(key, info.itemID)
-        if was and was.to ~= "mail" then ns.Marks()[key] = was end
-    end
+    if not Logic.PickMail(ns.Marks(), key, info.itemID, current) then ns.RestoreMark(key, info.itemID) end
+    choosing = false
     ns.Refresh()
     if ns.RefreshPost then ns.RefreshPost() end
     CoverTip(self)
@@ -194,68 +192,6 @@ function ns.HidePickCovers()
 end
 
 ----------------------------------------------------------------------
--- The strip of alts
-----------------------------------------------------------------------
-local GAP, PAD, BTN_H = 6, 8, 24
-
--- Lays the strip out across the items' width; returns the y below it. One
--- line, however many alts you have: the question, the drop-down, what to do
--- next, and Done. A narrow window leaves out the question, then the reminder.
-function ns.PlacePickStrip(x, y, width)
-    local alts = ns.MailAltList()
-    local found
-    for _, a in ipairs(alts) do if a.key == current then found = a end end
-    if not found then current = nil end -- never guess who it's for
-
-    local th, dd = ns.Theme(), strip.dd
-    local bg = Logic.MixColor(th.panel, th.dark, 0.38)
-    strip:SetBackdropColor(bg[1], bg[2], bg[3], 1)
-    strip:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 1)
-    strip.ask:SetText(found and L["Items for"] or L["Who is it for?"])
-    strip.ask:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
-    strip.tip:SetText(#alts == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
-        or found and L["Click their items, then press Done"] or "")
-    strip.tip:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-
-    local fit = Logic.PickStripLayout(width - 2 * PAD - strip.done:GetWidth() - GAP,
-        math.ceil(strip.ask:GetStringWidth()), GAP, #alts > 0)
-    strip.ask:SetShown(fit.ask)
-    dd:SetShown(fit.dd > 0)
-    dd:SetWidth(math.max(fit.dd, 1))
-    dd:ClearAllPoints()
-    dd:SetPoint("TOPLEFT", PAD + fit.ddX, -PAD)
-    strip.tip:SetShown(fit.tip > 0)
-    strip.tip:SetWidth(math.max(fit.tip, 1))
-    strip.tip:ClearAllPoints()
-    strip.tip:SetPoint("LEFT", strip, "LEFT", PAD + fit.tipX, 0)
-
-    dd.alt = found
-    if found then
-        local r, g, b = ns.ClassRGB(found.class)
-        dd.badge:SetClass(found.class)
-        dd.text:SetText(found.name)
-        dd.text:SetTextColor(r, g, b)
-        dd:SetBackdropBorderColor(r, g, b, 1)
-    else
-        dd.badge:Hide()
-        dd.text:SetText(L["Choose an alt"])
-        dd.text:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-        dd:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 1)
-    end
-    dd.text:SetPoint("LEFT", found and 28 or 9, 0)
-    dd.arrow:SetVertexColor(th.trim[1], th.trim[2], th.trim[3])
-
-    local h = BTN_H
-    if fit.tip > 0 then h = math.max(h, math.ceil(strip.tip:GetStringHeight() or 0)) end
-    h = h + 2 * PAD
-    strip:ClearAllPoints()
-    strip:SetPoint("TOPLEFT", main, "TOPLEFT", x, y)
-    strip:SetSize(width, h)
-    strip:Show()
-    return y - h
-end
-
-----------------------------------------------------------------------
 -- Starting and stopping
 ----------------------------------------------------------------------
 function ns.Picking() return picking end
@@ -266,15 +202,43 @@ function ns.MarkBeforePicking(key, itemID)
     if m and m.id == itemID then return m end
 end
 
+-- Taken off the list again: a stack you'd put in Auction House or Vendor
+-- before you started picking goes back there
+function ns.RestoreMark(key, itemID)
+    local was = picking and ns.MarkBeforePicking(key, itemID)
+    if was and was.to ~= "mail" then ns.Marks()[key] = was end
+end
+
+-- The alt being picked for (as in ns.MailAltList), and whether the window
+-- should show every name to choose from
+function ns.PickingFor()
+    local alt
+    for _, a in ipairs(ns.MailAltList()) do if a.key == current then alt = a end end
+    if not alt then current = nil end -- never guess who it's for
+    return alt, choosing or not alt
+end
+
+function ns.ChooseAlt(key)
+    current, choosing = key, false
+    ns.Refresh() -- the items light up, ready to click
+    ns.RefreshPost()
+end
+
+function ns.ChangeAlt()
+    choosing = true
+    ns.RefreshPost()
+end
+
 function ns.StartPicking()
     if picking then return end
     if InCombatLockdown() then print(TAG .. L["not in combat."]) return end
     main:Show()
     ns.SetSource("bags") -- your own bags, not the bank or an alt's
     ns.HideWho()
-    picking, current = true, nil
+    picking, current, choosing = true, nil, true
     wipe(before)
     for key, m in pairs(ns.Marks()) do before[key] = { id = m.id, to = m.to, who = m.who } end
+    ns.ShowPost()
     ns.Refresh()
 end
 
@@ -282,19 +246,23 @@ function ns.StopPicking()
     if not picking then return end
     picking = false
     ns.HidePickCovers()
-    strip:Hide()
+    ns.HidePost()
     ns.HideWho()
     GameTooltip:Hide()
     ns.Refresh()
 end
 
--- You've finished: say what's waiting, or at a mailbox show the list
-function ns.DonePicking()
+-- You've finished: say what's waiting, or at a mailbox show the list.
+-- closed: you closed the window, so don't open it again
+function ns.DonePicking(closed)
     if not picking then return end
     ns.StopPicking()
     local groups = ns.MailQueue()
     if #groups == 0 then return end
-    if ns.MailOpen() then ns.ShowPost() return end
+    if ns.MailOpen() then
+        if not closed then ns.ShowPost() end
+        return
+    end
     local stacks, alts, nobody = Logic.MailWaiting(groups)
     if stacks > 0 then
         print(TAG .. L["%s waiting for %s. Visit a mailbox to send them."]:format(
@@ -310,11 +278,10 @@ function ns.TogglePicking()
 end
 
 ----------------------------------------------------------------------
--- The list of alts: under the strip's drop-down, or at the mouse for one item.
--- Then dropping an item on an alt's name.
+-- One item at a time: the short list of alts, and dropping on a name
 ----------------------------------------------------------------------
 local WHO_W, WHO_ROW = 190, 24
-local who -- the list's frame. who.choosing: it's the drop-down's
+local who -- the list's frame
 
 function ns.HideWho() if who then who:Hide() end end
 
@@ -332,11 +299,6 @@ end
 
 local function WhoClick(self)
     who:Hide()
-    if who.choosing then
-        current = self.alt.key
-        ns.Refresh()
-        return
-    end
     local info = C_Container.GetContainerItemInfo(who.bag, who.slot)
     if not info or info.itemID ~= who.itemID then return end -- it's moved since
     if self.alt then MarkFor(who.bag, who.slot, who.itemID, self.alt)
@@ -359,8 +321,6 @@ local function WhoRow(i)
     r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
     r.tick:SetSize(18, 18)
     r.tick:SetPoint("RIGHT", -2, 0)
-    r.count = ns.Text(r, "GameFontHighlightSmall")
-    r.count:SetPoint("RIGHT", -6, 0)
     r.line = r:CreateTexture(nil, "ARTWORK") -- above "Take it off the list"
     r.line:SetHeight(1)
     r.line:SetPoint("TOPLEFT")
@@ -374,8 +334,7 @@ local function WhoRow(i)
             GameTooltip:AddLine(L["It stays in your bags."], nil, nil, nil, true)
         else
             GameTooltip:SetText(self.alt.name, 1, 1, 1)
-            GameTooltip:AddLine(who.choosing and L["Click, then click the items they should get."]
-                or L["Click to send them this stack. It waits until you reach a mailbox."], nil, nil, nil, true)
+            GameTooltip:AddLine(L["Click to send them this stack. It waits until you reach a mailbox."], nil, nil, nil, true)
             if not self.alt.known then
                 GameTooltip:AddLine(L["Log in on them once before you post: dBag needs to learn their surname."], 1, 0.7, 0.28, true)
             end
@@ -406,19 +365,17 @@ local function BuildWho()
     end)
     who:SetScript("OnEvent", function(self)
         if self.at == GetTime() or self:IsMouseOver() then return end -- not the click that opened it
-        if self.choosing and strip.dd:IsMouseOver() then return end -- the drop-down closes it itself
         self:Hide()
     end)
 end
 
 -- Fills the list. ticked: the alt this item is already for ("" when nobody's
--- been picked), which also offers taking it off; counts: stacks by alt
-local function FillWho(width, ticked, counts)
-    local th, top, n = ns.Theme(), who.choosing and 4 or 26, 0
-    who:SetWidth(width)
+-- been picked), which also offers taking it off
+local function FillWho(ticked)
+    local th, top, n = ns.Theme(), 26, 0
+    who:SetWidth(WHO_W)
     who:SetBackdropColor(th.panel[1], th.panel[2], th.panel[3], 1)
     who:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 1)
-    who.title:SetShown(not who.choosing)
     who.title:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
     local function Add(alt)
         n = n + 1
@@ -428,7 +385,6 @@ local function FillWho(width, ticked, counts)
         r:SetPoint("TOPRIGHT", -4, -top - (n - 1) * WHO_ROW)
         r.alt = alt
         r.tick:SetShown(alt ~= nil and alt.key == ticked)
-        r.count:SetText(alt and counts and counts[alt.key] or "")
         r.line:SetShown(alt == nil)
         r.line:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.35)
         if alt then
@@ -449,37 +405,21 @@ local function FillWho(width, ticked, counts)
     who:ClearAllPoints()
 end
 
-local function OpenWho()
-    GameTooltip:Hide()
-    who.at = GetTime()
-    who:Show()
-end
-
 -- Opens the list for one stack, at the mouse. Returns false when there's
 -- nobody to choose between, so the caller can do without it.
 function ns.AskWho(bag, slot, info)
     if not Pickable(info) or ns.IsBankBag(bag) or not ns.AsksWho() then return false end
     if not who then BuildWho() end
     if who:IsShown() and who.bag == bag and who.slot == slot then who:Hide() return true end
-    who.choosing, who.bag, who.slot, who.itemID = false, bag, slot, info.itemID
-    FillWho(WHO_W, ns.MailWho(bag, slot, info.itemID))
+    who.bag, who.slot, who.itemID = bag, slot, info.itemID
+    FillWho(ns.MailWho(bag, slot, info.itemID))
     local x, y = GetCursorPosition()
     local scale = who:GetEffectiveScale()
     who:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 4, y / scale - 4)
-    OpenWho()
+    GameTooltip:Hide()
+    who.at = GetTime()
+    who:Show()
     return true
-end
-
--- The strip's drop-down: opens the list under it, or closes it again
-local function ToggleChoose(self)
-    if not who then BuildWho() end
-    if who:IsShown() then who:Hide() return end
-    who.choosing, who.bag, who.slot = true, nil, nil
-    local counts = {}
-    for _, g in ipairs(ns.MailQueue()) do counts[g.id] = #g.items end
-    FillWho(math.max(self:GetWidth(), WHO_W), nil, counts)
-    who:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -1)
-    OpenWho()
 end
 
 -- Dropping the item you're holding on an alt's name. Returns false if you
@@ -507,57 +447,8 @@ end
 
 function ns.BuildMailPick(window)
     main = window
-    strip = CreateFrame("Frame", nil, main, "BackdropTemplate")
-    strip:SetFrameLevel(main:GetFrameLevel() + 11)
-    strip:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    strip.done = CreateFrame("Button", nil, strip, "UIPanelButtonTemplate")
-    strip.done:SetSize(76, 22)
-    strip.done:SetPoint("TOPRIGHT", -PAD, -PAD - 1)
-    strip.done:SetText(L["Done"])
-    ns.ButtonFace(strip.done, { symbol = "Done" })
-    strip.done:SetScript("OnClick", ns.DonePicking)
-    strip.done:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["Done"], 1, 1, 1)
-        GameTooltip:AddLine(L["Moves what you picked to Mail to Alt. It's kept until you reach a mailbox."], nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    strip.done:SetScript("OnLeave", GameTooltip_Hide)
-    strip.ask = ns.Text(strip, "GameFontHighlight")
-    strip.ask:SetPoint("LEFT", strip, "TOPLEFT", PAD, -PAD - BTN_H / 2)
-    strip.tip = ns.Text(strip, "GameFontHighlightSmall")
-    strip.tip:SetJustifyH("LEFT")
-
-    local dd = CreateFrame("Button", nil, strip, "BackdropTemplate")
-    dd:SetHeight(BTN_H)
-    dd:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    dd:SetBackdropColor(0, 0, 0, 0.5)
-    dd.badge = ns.ClassBadge(dd, 16)
-    dd.badge:SetPoint("LEFT", 5, 0)
-    dd.text = ns.Text(dd, "GameFontHighlightSmall")
-    dd.text:SetPoint("RIGHT", -22, 0)
-    dd.text:SetJustifyH("LEFT")
-    dd.text:SetWordWrap(false)
-    dd.arrow = dd:CreateTexture(nil, "ARTWORK")
-    dd.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
-    dd.arrow:SetSize(12, 12)
-    dd.arrow:SetPoint("RIGHT", -6, -3)
-    ns.FlatHighlight(dd)
-    dd:SetScript("OnClick", ToggleChoose)
-    dd:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(self.alt and self.alt.name or L["Choose an alt"], 1, 1, 1)
-        GameTooltip:AddLine(self.alt and L["Now click the items they should get. They move to Mail to Alt when you press Done. Click here to choose someone else."]
-            or L["Click to see your alts, then click the items they should get."], nil, nil, nil, true)
-        if self.alt and not self.alt.known then
-            GameTooltip:AddLine(L["Log in on them once before you post: dBag needs to learn their surname."], 1, 0.7, 0.28, true)
-        end
-        GameTooltip:Show()
-    end)
-    dd:SetScript("OnLeave", GameTooltip_Hide)
-    strip.dd = dd
-    strip:Hide()
+    ns.bagWindow = window -- MailPost.lua opens beside it
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_REGEN_DISABLED") -- a fight's starting: give the items back
-    f:SetScript("OnEvent", function() ns.StopPicking() end)
+    f:SetScript("OnEvent", function(_, event) if event == "PLAYER_REGEN_DISABLED" then ns.StopPicking() end end)
 end

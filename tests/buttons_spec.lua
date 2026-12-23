@@ -17,6 +17,9 @@ local function Thing(kind)
         SetTexCoord = function(self, ...) self.coord = { ... } end,
         GetFontString = function(self) return self.words end,
         SetPoint = function(self, _, x) self.x = x end,
+        GetHeight = function(self) return self.h or 20 end,
+        GetWidth = function(self) return self.w or 100 end,
+        SetWidth = function(self, w) self.w = w end,
         GetRegions = function(self) return unpack(self.regions) end,
         GetNormalFontObject = function(self) return self.normal end,
         GetHighlightFontObject = function(self) return self.over end,
@@ -29,7 +32,7 @@ local function Thing(kind)
         HookScript = function(self, name, fn) self.scripts[name] = fn end,
         Run = function(self, name) self.scripts[name](self) end,
     }
-    for _, k in ipairs({ "SetAllPoints", "ClearAllPoints", "SetSize", "SetHeight", "SetWidth", "CopyFontObject" }) do m[k] = function() end end
+    for _, k in ipairs({ "SetAllPoints", "ClearAllPoints", "SetSize", "SetHeight", "SetBlendMode", "CopyFontObject" }) do m[k] = function() end end
     return setmetatable(t, { __index = m })
 end
 
@@ -54,9 +57,17 @@ local function RedButton()
     return b, b.regions[1], b.regions[3]
 end
 
+-- How bright a colour looks, for checking words against what's behind them
+local function Light(c)
+    local v = {}
+    for i = 1, 3 do v[i] = c[i] <= 0.03928 and c[i] / 12.92 or ((c[i] + 0.055) / 1.055) ^ 2.4 end
+    return 0.2126 * v[1] + 0.7152 * v[2] + 0.0722 * v[3]
+end
+
 describe("themed buttons", function()
     it("hide the red art on a painted theme, and bring it back on Blizzard's", function()
         local ns, Theme = Setup()
+        Theme("roguekit")
         local b, red, words = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
@@ -84,7 +95,8 @@ describe("themed buttons", function()
     end)
 
     it("darken while pressed, and not when greyed out", function()
-        local ns = Setup()
+        local ns, Theme = Setup()
+        Theme("roguekit")
         local b = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
@@ -153,13 +165,71 @@ describe("themed buttons", function()
         assert.equal(11, found)
     end)
 
+    it("are painted on a theme with button art, and filled on the others", function()
+        local ns, Theme = Setup()
+        local b = RedButton()
+        ns.ButtonFace(b)
+        local function Art()
+            local out = {}
+            for _, t in ipairs(b.regions) do
+                if t.file and t.file:find("Hunter\\Buttons", 1, true) then out[#out + 1] = t end
+            end
+            return out
+        end
+        local art = Art()
+        assert.equal(6, #art) -- two ends and a middle, and the same lit up
+        assert.is_false(b.regions[4].shown)
+        for _, t in ipairs(art) do assert.is_true(t.shown) end
+        assert.equal(15, art[1].w) -- 36 of 48, on a button 20 high
+        b.h = 24; b:Run("OnSizeChanged"); assert.equal(18, art[1].w)
+        b:Run("OnMouseDown"); assert.equal(0.7, art[1].color[1])
+        b:Run("OnMouseUp"); assert.equal(1, art[1].color[1])
+        for _, id in ipairs({ "kaldorei", "blizzard" }) do
+            Theme(id)
+            for _, t in ipairs(art) do assert.is_false(t.shown) end
+            assert.equal(id == "kaldorei", b.regions[4].shown)
+        end
+        Theme("hunterpack")
+        assert.is_true(art[1].shown)
+    end)
+
+    it("use the square art behind a symbol on its own", function()
+        local ns = Setup()
+        local b, icon = Thing("Button"), Thing("Texture")
+        b.regions = { icon }
+        ns.ButtonFace(b, { icon = icon, symbol = "Gear" })
+        local n = 0
+        for _, t in ipairs(b.regions) do
+            if t.file and t.file:find("Hunter\\Buttons", 1, true) then
+                n = n + 1
+                assert.same({ 4 / 256, 52 / 256, 64 / 128, 112 / 128 }, t.coord)
+            end
+        end
+        assert.equal(2, n)
+    end)
+
+    it("have a buttons file for every painted set, dark enough for the words", function()
+        local ns = Setup()
+        for folder, art in pairs(ns.BUTTON_ART) do
+            local f = assert(io.open("Media/" .. folder .. "/Buttons.tga", "rb"), folder)
+            local data = f:read("*a")
+            f:close()
+            assert.equal(18 + 256 * 128 * 4, #data)
+            assert.is_true(art.cap > 0 and art.cap < 124)
+            local theme
+            for _, th in ipairs(ns.THEMES) do if ns.ButtonArt(th) and ns.ART_SETS[th.art].folder == folder then theme = th end end
+            for _, at in ipairs({ { 128, 28 }, { 28, 88 } }) do -- the middle of each button; the file starts at the bottom row
+                local i = 18 + ((127 - at[2]) * 256 + at[1]) * 4
+                local blue, green, red, alpha = data:byte(i + 1, i + 4)
+                assert.equal(255, alpha)
+                local ratio = (Light(theme.text) + 0.05) / (Light({ red / 255, green / 255, blue / 255 }) + 0.05)
+                assert.is_true(ratio >= 4.5, folder .. " contrast " .. ratio)
+            end
+        end
+    end)
+
     it("have words that stand out on every painted theme", function()
         local ns, logic = Themes(), Logic()
-        local function Light(c)
-            local v = {}
-            for i = 1, 3 do v[i] = c[i] <= 0.03928 and c[i] / 12.92 or ((c[i] + 0.055) / 1.055) ^ 2.4 end
-            return 0.2126 * v[1] + 0.7152 * v[2] + 0.0722 * v[3]
-        end
         for _, th in ipairs(ns.THEMES) do
             if not th.native then
                 local top = logic.ButtonShades(th.dark)
