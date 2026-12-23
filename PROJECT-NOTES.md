@@ -17,7 +17,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - **In progress:** post for your alts, on the `mail-queue` branch (built on `settings-cleanup`). Phase: **Concept**, waiting for Dave to try it in game
 - Both are merged on `settings-and-mail`, the build to test on Dave's PC. Its version stays at 1.7.1 for test installs: Dave wants the number raised only for a release
 - **In progress:** themed buttons, on `strap-buttons` (built on `alts-button`). Dave found flat ones and ChatGPT's bright painted ones stood out too much, so every painted theme's buttons are cut from its own header band: run `tools/strap_buttons.py Media` after changing or adding a theme's `MiniHeader.tga`. The symbols on them are ChatGPT's: a 4 x 2 sheet, `tools/cut_icons.py`
-- **In progress:** the "Send to alts" window (MailPost.lua), which sits beside the bags while you pick and beside the mail window at a mailbox, on `alts-popup`, built on `themed-mail`. It replaced the picking strip inside the bags. Phase: **Full build**. Mock-up approved by Dave on 23 December; waiting for Dave to try it in game
+- **In progress:** the "Send to alts" window (MailPost.lua), which sits beside the bags while you pick and beside the mail window at a mailbox, on `alts-popup`, built on `themed-mail`. It replaced the picking strip inside the bags. Phase: **Full build**. One list: the alt being picked for is lit, "+ Add another alt" goes back to the names, and Send now shows whenever a mailbox is open. On `alts-button`; waiting for Dave to try it in game
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December

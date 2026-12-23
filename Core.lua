@@ -1330,6 +1330,7 @@ local function Refresh()
         scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW()
         if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
     end
+    ns.PaintMailCount()
     if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
@@ -1752,6 +1753,8 @@ local function CreateMainFrame()
     send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
     GoldIcon(send, "Letter", 36) -- a whole number of stitches on the Hunter art
     send:SetScript("OnClick", function() ns.SendToAlts() end)
+    send.count = send:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall") -- stacks waiting
+    send.count:SetPoint("BOTTOMRIGHT", 1, -1)
     main.sendToAlts = send
     TooltipOn(send, L["Send to alts"], L["Pick items to post to your other characters."])
     main.sortButton = sort

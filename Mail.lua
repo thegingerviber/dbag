@@ -239,13 +239,13 @@ f:SetScript("OnEvent", function(_, event, a, b)
         mailOpen = true
         if dbagDB and dbagDB.openAtVendor and ns.ShowBags then ns.ShowBags() end
         if ns.Refresh then ns.Refresh() end
-        -- still picking? It opens when you press Done
-        if ns.ShowPost and #ns.MailQueue() > 0 and not ns.Picking() then ns.ShowPost() end
+        if ns.Picking() then ns.RefreshPost() -- it's open already, beside your bags: add the Send now buttons
+        elseif #ns.MailQueue() > 0 then ns.ShowPost() end
     elseif event == "MAIL_CLOSED" then
         if not mailOpen then return end -- the game can say this twice
         mailOpen, post = false, nil
         for k in pairs(results) do results[k] = nil end
-        if ns.HidePost and not ns.Picking() then ns.HidePost() end
+        if ns.Picking() then ns.RefreshPost() else ns.HidePost() end
         if ns.Refresh then ns.Refresh() end
     elseif event == "BAG_UPDATE_DELAYED" then
         if mailOpen or (ns.Picking and ns.Picking()) then Changed() end

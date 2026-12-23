@@ -1,19 +1,21 @@
--- dBag: the "Send to alts" window. While you pick, it sits beside your bags:
--- choose an alt, then click what they should get, and your picks build up in
--- the list. At a mailbox it opens beside the mail window, with a Send now
--- button for each alt. Picking is in MailPick.lua, sending in Mail.lua.
+-- dBag: the "Send to alts" window, one list of your alts and what each is
+-- getting. It sits beside your bags while you pick: choose an alt, then click
+-- items, and the alt you're picking for is lit up. At a mailbox it opens beside
+-- the mail window, and each alt has a Send now button; you can still pick more.
+-- Picking is in MailPick.lua, sending in Mail.lua.
 
 local _, ns = ...
 local L, Logic = ns.L, ns.Logic
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
-local W, SIDE, TOP, FOOT = 360, 24, 64, 26
+local W, SIDE, TOP, FOOT = 360, 24, 64, 36 -- clear of every theme's artwork (tests/art_spec.lua)
 local MIN_H, MAX_H = 220, 520             -- as tall as it needs to be, between these; then it scrolls
 local BODY_W = W - 2 * SIDE - 14          -- less the scroll bar
 local ICON, ICON_GAP, ROW_PAD = 30, 4, 9
 local PER_ROW = math.floor((BODY_W - 2 * ROW_PAD + ICON_GAP) / (ICON + ICON_GAP))
 local CHOOSE_H = 30                       -- a name in the list of alts
-local PICK_HEAD, PICK_FOOT = 76, 32       -- while picking: who it's for above the list, Done below it
+local ADD_H = 28                          -- "+ Add another alt", below the list
+local PICK_FOOT = 32                      -- while picking: Done, below everything
 
 local frame, opts
 local rows, names = {}, {}
@@ -70,15 +72,12 @@ local function Row(i)
     r.info:SetPoint("TOPLEFT", ROW_PAD, -31)
     r.info:SetWidth(BODY_W - 2 * ROW_PAD)
     r.info:SetJustifyH("LEFT")
-    -- while picking, click an alt in the list to pick for them
-    r:SetScript("OnClick", function(self)
-        if self.alt and ns.Picking() then ns.ChooseAlt(self.alt) end
-    end)
+    r:SetScript("OnClick", function(self) if self.alt then GameTooltip:Hide(); ns.PickFor(self.alt) end end)
     r:SetScript("OnEnter", function(self)
-        if not (self.alt and ns.Picking()) then return end
+        if not self.alt then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.name:GetText(), 1, 1, 1)
-        GameTooltip:AddLine(L["Click to pick more items for them."], nil, nil, nil, true)
+        GameTooltip:AddLine(self.on and L["Click items in your bags to add them."] or L["Click to pick items for them."], nil, nil, nil, true)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -134,43 +133,59 @@ local function AddSent(groups)
     end
 end
 
+-- The alt you're picking for is on the list before they have any items, in
+-- the same order as the list of names
+local function AddCurrent(groups, alt)
+    local place = {}
+    for i, a in ipairs(ns.MailAltList()) do place[a.key] = i end
+    local at = #groups + 1
+    for i, g in ipairs(groups) do
+        if g.id == alt.key then return end
+        if at > i and (place[g.id] or math.huge) > place[alt.key] then at = i end
+    end
+    table.insert(groups, at, { id = alt.key, name = alt.name, class = alt.class, known = alt.known, items = {}, new = true })
+end
+
 -- Draws the alts and their items; returns the height used. current: the alt
--- being picked for, or nil at a mailbox, where each alt has a Send now button
-local function FillGroups(groups, th, picking, current)
+-- being picked for, or nil. mailbox: each alt has a Send now button
+local function FillGroups(groups, th, mailbox, current)
     local y, busy = 0, ns.MailBusy()
     for i, g in ipairs(groups) do
         local r = Row(i)
         local cr, cg, cb = ns.ClassRGB(g.class)
-        local on = picking and current and g.id == current
+        local on = current and g.id == current
+        r.on = on
+        local send = mailbox and not (g.sent or g.none or g.new)
+        local line, can
         r.alt = not g.none and g.class and g.id or nil
         r:SetBackdropColor(on and cr * 0.16 or 0, on and cg * 0.16 or 0, on and cb * 0.16 or 0, on and 0.9 or 0.3)
-        r:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
+        if on then r:SetBackdropBorderColor(cr, cg, cb, 1) else r:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35) end
         r.stripe:SetColorTexture(cr, cg, cb)
         r.badge:SetClass(g.class)
         r.name:SetText(g.none and L["Not picked yet"] or g.name)
         r.name:SetTextColor(cr, cg, cb)
-        r.name:SetWidth(BODY_W - ROW_PAD - 26 - ((picking or g.sent or g.none) and 34 or 122))
-        r.count:SetShown(picking)
+        r.name:SetWidth(BODY_W - ROW_PAD - 26 - (send and 122 or 34))
+        r.count:SetShown(not mailbox and not g.new)
         r.count:SetText(#g.items)
         r.count:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-        r.info:SetShown(not picking)
-        r.send:SetShown(not picking and not g.sent and not g.none)
+        if g.sent then line = TICK .. GOOD .. L["Sent:"] .. "|r " .. g.sent
+        elseif g.new and g.known then line = L["Now click items in your bags"]
+        elseif mailbox or g.none or not g.known then line, can = Status(g) end
+        r.info:SetShown(line ~= nil)
+        r.send:SetShown(send)
+        if send then
+            r.send.id = g.id
+            r.send:SetText(L["Send now"])
+            r.send:SetEnabled(can and not busy and true or false)
+            r.send.tip = busy and L["One moment: a letter is on its way."]
+                or not g.known and L["Log in on them once, so dBag learns their surname."]
+                or L["Posts these items to them. Postage applies."]
+        end
         local h = 31
-        if not picking then
+        if line then
             local ink = ns.MailResult(g.id) == "busy" and th.accent or th.muted
+            r.info:SetText(line)
             r.info:SetTextColor(ink[1], ink[2], ink[3])
-            if g.sent then
-                r.info:SetText(TICK .. GOOD .. L["Sent:"] .. "|r " .. g.sent)
-            else
-                local line, can = Status(g)
-                r.info:SetText(line)
-                r.send.id = g.id
-                r.send:SetText(L["Send now"])
-                r.send:SetEnabled(can and not busy and true or false)
-                r.send.tip = busy and L["One moment: a letter is on its way."]
-                    or not g.known and L["Log in on them once, so dBag learns their surname."]
-                    or L["Posts these items to them. A letter holds 12 stacks, so more than that goes as several letters. Postage applies."]
-            end
             h = h + math.max(12, math.ceil(r.info:GetStringHeight() or 0)) + 6 -- a long message takes two lines
         end
         for k, it in ipairs(g.items) do
@@ -211,7 +226,6 @@ local function NameRow(i)
     r.badge:SetPoint("LEFT", 6, 0)
     r.text = ns.Text(r, "GameFontHighlight")
     r.text:SetPoint("LEFT", 36, 0)
-    r.text:SetPoint("RIGHT", -30, 0)
     r.text:SetJustifyH("LEFT")
     r.text:SetWordWrap(false)
     r.count = ns.Text(r, "GameFontHighlightSmall")
@@ -246,7 +260,9 @@ local function FillNames(alts, groups, th, current)
         r.badge:SetClass(a.class)
         r.text:SetText(a.name)
         r.text:SetTextColor(cr, cg, cb)
-        r.count:SetText(counts[a.key] or "")
+        -- better to hear it now than at the mailbox
+        r.count:SetText(not a.known and WARN .. L["Log in on them once first"] .. "|r" or counts[a.key] or "")
+        r.text:SetWidth(BODY_W - 36 - (a.known and 30 or 16 + math.ceil(r.count:GetStringWidth() or 0)))
         r.bg:SetColorTexture(cr, cg, cb, a.key == current and 0.16 or 0)
         r.line:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.14)
         r:Show()
@@ -258,72 +274,64 @@ end
 ----------------------------------------------------------------------
 -- The window
 ----------------------------------------------------------------------
-local function PaintHead(alt, th)
-    local head = frame.head
-    head:SetShown(alt ~= nil)
-    if not alt then return end
-    local r, g, b = ns.ClassRGB(alt.class)
-    head.alt = alt
-    head:SetBackdropColor(r * 0.16, g * 0.16, b * 0.16, 1)
-    head:SetBackdropBorderColor(r, g, b, 1)
-    head.badge:SetClass(alt.class)
-    head.name:SetText(alt.name)
-    head.name:SetTextColor(r, g, b)
-    head.small:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-    head.change:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
-    head.so:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
-end
-
 local function Fill()
-    local picking = ns.Picking()
+    local picking, mailbox = ns.Picking(), ns.MailOpen()
     local alt, choosing = ns.PickingFor()
-    choosing = picking and choosing
+    if not picking then alt, choosing = nil, false end
     local title = choosing and L["Who is it for?"] or L["Send to alts"]
     if opts.title ~= title then
         opts.title = title
         return frame.Dress() -- repaints the frame, and calls this again
     end
 
-    local th, groups = ns.Theme(), ns.MailQueue()
-    if not picking then AddSent(groups) end
+    local th, groups, all = ns.Theme(), ns.MailQueue(), ns.MailAltList()
+    local stacks, alts = Logic.MailWaiting(groups)
     local y, empty
+    frame.add:Hide()
     if choosing then
-        local alts = ns.MailAltList()
         for _, r in ipairs(rows) do r:Hide() end
-        y = FillNames(alts, groups, th, alt and alt.key)
-        empty = #alts == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
+        y = FillNames(all, groups, th, alt and alt.key)
+        empty = #all == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
     else
         for _, r in ipairs(names) do r:Hide() end
-        y = FillGroups(groups, th, picking, alt and alt.key)
-        empty = #groups == 0 and (picking and L["Nothing yet. Click items in your bags."]
-            or L["Nothing's waiting. Use the envelope button at the top of your bags to pick items for your alts."])
+        AddSent(groups)
+        if alt then AddCurrent(groups, alt) end
+        y = FillGroups(groups, th, mailbox, alt and alt.key)
+        -- another alt, while there's one that isn't on the list
+        local listed, more = {}, false
+        for _, g in ipairs(groups) do listed[g.id] = true end
+        for _, a in ipairs(all) do more = more or not listed[a.key] end
+        if more then
+            y = y + (y > 0 and 7 or 0)
+            frame.add:SetPoint("TOPLEFT", 0, -y)
+            frame.add.text:SetText(#groups > 0 and L["+ Add another alt"] or L["+ Choose an alt"])
+            frame.add.text:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
+            frame.add:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
+            frame.add:Show()
+            y = y + ADD_H
+        end
     end
-    PaintHead(picking and not choosing and alt or nil, th)
 
-    local stacks, alts = Logic.MailWaiting(groups)
     local foot = picking and (not choosing or stacks > 0)
     frame.done:SetShown(foot)
     frame.total:SetShown(foot)
-    frame.total:SetText(stacks == 0 and "" or L["%s for %s"]:format(stacks == 1 and L["1 stack"] or L["%d stacks"]:format(stacks),
-        alts == 1 and L["1 alt"] or L["%d alts"]:format(alts)))
+    local waiting = stacks == 0 and "" or L["%s for %s"]:format(stacks == 1 and L["1 stack"] or L["%d stacks"]:format(stacks),
+        alts == 1 and L["1 alt"] or L["%d alts"]:format(alts))
+    if stacks > 0 and not mailbox then waiting = waiting .. "\n" .. L["Visit a mailbox to send"] end
+    frame.total:SetText(waiting)
     frame.total:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
 
-    local top = TOP + (picking and not choosing and PICK_HEAD or 0)
     local below = FOOT + (foot and PICK_FOOT or 0)
     frame.empty:SetShown(empty and true or false)
     if empty then
         frame.empty:SetText(empty)
         frame.empty:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-        frame.empty:ClearAllPoints()
-        frame.empty:SetPoint("TOPLEFT", SIDE, -top - 4)
         y = math.ceil(frame.empty:GetStringHeight() or 0) + 8
     end
-    local h = math.min(math.max(top + y + below, MIN_H), MAX_H)
+    local h = math.min(math.max(TOP + y + below, MIN_H), MAX_H)
     frame:SetHeight(h)
     frame.body:SetHeight(math.max(y, 1))
-    frame.scroll:ClearAllPoints()
-    frame.scroll:SetPoint("TOPLEFT", SIDE, -top)
-    frame.scroll:SetSize(BODY_W, h - top - below)
+    frame.scroll:SetHeight(h - TOP - below)
 end
 
 -- Holds the window by its top left corner, so it grows and shrinks downwards
@@ -334,9 +342,9 @@ local function HoldTop()
     frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
 end
 
--- Beside your bags while you pick, or beside the mail window; or where you
+-- Beside the mail window at a mailbox, otherwise beside your bags; or where you
 -- last dragged it to (one place for each)
-local function PointKey() return ns.Picking() and "pickPoint" or "postPoint" end
+local function PointKey() return ns.MailOpen() and "postPoint" or "pickPoint" end
 local function Place()
     frame:SetHeight(MAX_H) -- a spot saved from another corner was saved at this height
     frame:ClearAllPoints()
@@ -344,7 +352,7 @@ local function Place()
     if p then
         frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
         HoldTop()
-    elseif ns.Picking() and bags then
+    elseif not ns.MailOpen() and bags then
         -- to the right, or the left when there's no room
         local art = bags.art
         local gap = art and not art.set.mini and 76 or 24 -- the full frames stick out further
@@ -356,37 +364,22 @@ local function Place()
     else frame:SetPoint("CENTER"); HoldTop() end
 end
 
-local function BuildHead(f)
-    local head = CreateFrame("Button", nil, f, "BackdropTemplate")
-    head:SetPoint("TOPLEFT", SIDE, -TOP)
-    head:SetSize(BODY_W, 48)
-    head:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 2 })
-    head.small = ns.Text(head, "GameFontHighlightSmall")
-    head.small:SetPoint("TOPLEFT", 9, -6)
-    head.small:SetText(L["Picking for"])
-    head.badge = ns.ClassBadge(head, 18)
-    head.badge:SetPoint("BOTTOMLEFT", 9, 7)
-    head.change = ns.Text(head, "GameFontHighlightSmall")
-    head.change:SetPoint("BOTTOMRIGHT", -9, 10)
-    head.change:SetText(L["Change"])
-    head.name = ns.Text(head, "GameFontNormal")
-    head.name:SetPoint("BOTTOMLEFT", 35, 9)
-    head.name:SetPoint("RIGHT", head.change, "LEFT", -6, 0)
-    head.name:SetJustifyH("LEFT")
-    head.name:SetWordWrap(false)
-    head.so = ns.Text(head, "GameFontHighlightSmall")
-    head.so:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -9)
-    head.so:SetText(L["Selected so far"])
-    ns.FlatHighlight(head)
-    head:SetScript("OnClick", function() GameTooltip:Hide(); ns.ChangeAlt() end)
-    head:SetScript("OnEnter", function(self)
+local function BuildAdd(body)
+    local add = CreateFrame("Button", nil, body, "BackdropTemplate")
+    add:SetSize(BODY_W, ADD_H)
+    add:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    add:SetBackdropColor(0, 0, 0, 0.3)
+    add.text = ns.Text(add, "GameFontHighlight")
+    add.text:SetPoint("CENTER")
+    ns.FlatHighlight(add)
+    add:SetScript("OnClick", function() GameTooltip:Hide(); ns.ChangeAlt() end)
+    add:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.alt.name, 1, 1, 1)
-        GameTooltip:AddLine(L["Now click the items they should get. Click here to choose someone else."], nil, nil, nil, true)
+        GameTooltip:SetText(L["Pick items for someone else."], 1, 1, 1)
         GameTooltip:Show()
     end)
-    head:SetScript("OnLeave", GameTooltip_Hide)
-    return head
+    add:SetScript("OnLeave", GameTooltip_Hide)
+    return add
 end
 
 local function Build()
@@ -411,7 +404,6 @@ local function Build()
     end)
     f:Hide()
     table.insert(UISpecialFrames, "dbagPostFrame") -- Escape closes it
-    f.head = BuildHead(f)
     f.scroll = ns.SlimScroll(f)
     f.scroll:SetPoint("TOPLEFT", SIDE, -TOP)
     f.scroll:SetSize(BODY_W, MAX_H - TOP - FOOT)
@@ -420,11 +412,14 @@ local function Build()
     f.body = CreateFrame("Frame", nil, f.scroll)
     f.body:SetSize(BODY_W, 1)
     f.scroll:SetScrollChild(f.body)
+    f.add = BuildAdd(f.body)
     f.empty = ns.Text(f, "GameFontHighlight")
+    f.empty:SetPoint("TOPLEFT", SIDE, -TOP - 4)
     f.empty:SetWidth(BODY_W)
     f.empty:SetJustifyH("LEFT")
     f.total = ns.Text(f, "GameFontHighlightSmall")
-    f.total:SetPoint("BOTTOMLEFT", SIDE, FOOT + 5)
+    f.total:SetPoint("LEFT", f, "BOTTOMLEFT", SIDE, FOOT + 11) -- level with Done
+    f.total:SetJustifyH("LEFT")
     f.done = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     f.done:SetSize(82, 22)
     f.done:SetPoint("BOTTOMRIGHT", -SIDE - 14, FOOT)
@@ -434,7 +429,7 @@ local function Build()
     f.done:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(L["Done"], 1, 1, 1)
-        GameTooltip:AddLine(L["Moves what you picked to Mail to Alt. It's kept until you reach a mailbox."], nil, nil, nil, true)
+        GameTooltip:AddLine(L["Your picks are kept until you send them."], nil, nil, nil, true)
         GameTooltip:Show()
     end)
     f.done:SetScript("OnLeave", GameTooltip_Hide)

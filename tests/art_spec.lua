@@ -258,4 +258,18 @@ describe("painted themes", function()
         end
         for _, s in pairs(SETS) do s._topK = nil end
     end)
+
+    -- The Send to alts window (MailPost.lua's sizes). Full designs are drawn at
+    -- 0.55 there and minimalist ones at full size (ns.DressWindow, Window.lua).
+    for id, set in pairs(SETS) do it(id .. " stays clear of the Send to alts window", function()
+        local W, SIDE, TOP, FOOT = 360, 24, 64, 36
+        local k = set.mini and 1 or 0.55
+        for h = 220, 520, 20 do
+            for _, p in ipairs(Logic.ArtParts(set, W / k, h / k, true)) do
+                local x = math.min(W - SIDE, p[3] * k) - math.max(SIDE, p[1] * k)
+                local y = math.min(h - FOOT, p[4] * k) - math.max(TOP, p[2] * k)
+                assert.is_false(x > 0.5 and y > 0.5, p.name .. " touches it at height " .. h)
+            end
+        end
+    end) end
 end)

@@ -19,7 +19,8 @@ local function Setup(items, opts, inv, db)
     local game = forever.Game(opts)
     game.env.dbagInventory = inv or Alts()
     game.env.dbagDB = db or { mailTo = "", assign = {} }
-    local ns = { SafeCall = function(_, fn, ...) return fn(...) end, CLASS_THEMES = {} }
+    local ns = { SafeCall = function(_, fn, ...) return fn(...) end, CLASS_THEMES = {},
+        Picking = function() return false end, ShowPost = function() end, HidePost = function() end }
     forever.Load(game, "Inventory.lua", ns)
     forever.Load(game, "Selling.lua", ns)
     forever.Load(game, "Mail.lua", ns)

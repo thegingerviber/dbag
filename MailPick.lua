@@ -217,14 +217,15 @@ local function CoverTip(self)
         GameTooltip:AddLine(L["Click to take it off their list."], 0.5, 0.85, 1, true)
     else
         local rec = current and ns.CharacterRecord(current)
-        if rec then GameTooltip:AddLine(L["Click to send it to %s."]:format(Logic.FullName(rec, current)), 0.5, 0.85, 1, true) end
+        if rec then GameTooltip:AddLine((who and who ~= "" and L["Click to send it to %s instead."] or L["Click to send it to %s."])
+            :format(Logic.FullName(rec, current)), 0.5, 0.85, 1, true) end
     end
     GameTooltip:Show()
 end
 
 local function CoverClick(self)
     local info = C_Container.GetContainerItemInfo(self.bag, self.slot)
-    if not Pickable(info) or info.isLocked or not current then return end
+    if not Pickable(info) or info.isLocked or not current or ns.MailBusy() then return end
     local key = self.bag .. ":" .. self.slot
     if not Logic.PickMail(ns.Marks(), key, info.itemID, current) then ns.RestoreMark(key, info.itemID) end
     choosing = false
@@ -300,7 +301,15 @@ function ns.ChooseAlt(key)
     ns.RefreshPost()
 end
 
+-- Clicking an alt in the window, picking already or not
+function ns.PickFor(key)
+    if not picking then ns.StartPicking() end
+    if picking then ns.ChooseAlt(key) end -- not in combat
+end
+
+-- Back to the names, for someone else
 function ns.ChangeAlt()
+    if not picking then return ns.StartPicking() end
     choosing = true
     ns.RefreshPost()
 end
@@ -311,7 +320,8 @@ function ns.StartPicking()
     main:Show()
     ns.SetSource("bags") -- your own bags, not the bank or an alt's
     ns.HideWho()
-    picking, current, choosing = true, nil, true
+    local alts = ns.MailAltList()
+    picking, current, choosing = true, #alts == 1 and alts[1].key or nil, #alts ~= 1 -- only one alt: it's for them
     wipe(before)
     for key, m in pairs(ns.Marks()) do before[key] = { id = m.id, to = m.to, who = m.who } end
     ns.ShowPost()
@@ -347,6 +357,12 @@ function ns.DonePicking(closed)
     if nobody > 0 then
         print(TAG .. L["%s in Mail to Alt with no alt chosen yet."]:format(nobody == 1 and L["1 stack"] or L["%d stacks"]:format(nobody)))
     end
+end
+
+-- How many stacks are waiting, on the Send to alts button
+function ns.PaintMailCount()
+    local n = Logic.MailWaiting(ns.MailQueue())
+    main.sendToAlts.count:SetText(n > 0 and n or "")
 end
 
 -- The Send to alts button at the top of your bags: starts picking, or
