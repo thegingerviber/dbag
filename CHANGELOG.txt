@@ -1,3 +1,8 @@
+1.5.4
+- Fixed: scrolling the mouse wheel over a slider in settings no longer changes it, including Sell gear below item level
+- Fixed: settings reopen on the page you left, even after switching to a class without the Ammo page
+- Fixed: a half-typed name is no longer saved as your Mail to Alt recipient. Press Enter to save it
+
 1.5.3
 - New: minimalist frame design for every painted theme, with a slim border, crest and title header. The full frames are still the default (Settings > Look > Frame design)
 - New: choose your font, with five new ones plus the game's own (Settings > Look > Font)

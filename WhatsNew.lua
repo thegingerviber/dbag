@@ -11,6 +11,13 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.5.4", date = "December 2026",
+        notes = {
+            "Settings fixes: the mouse wheel no longer changes sliders by accident, and settings reopen on the page you left.",
+            "Typing a name for Mail to Alt? Press Enter to save it. Half-typed names are no longer kept.",
+        },
+    },
+    {
         version = "1.5.3", date = "December 2026",
         notes = {
             "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Look > Frame design.",

@@ -970,6 +970,17 @@ function Logic.ResetWindow(db, defaults)
     for _, k in ipairs(Logic.WINDOW_KEYS) do db[k] = defaults[k] end
 end
 
+-- Which settings page to open on: the last one used, saved by the name of its
+-- first section. Some classes have no Ammo page, so a page's number isn't the
+-- same for every character. Versions before 1.5.4 saved the number.
+function Logic.PageIndex(pages, saved)
+    if type(saved) == "number" then return pages[saved] and saved or 1 end
+    for i, page in ipairs(pages) do
+        if page.sections[1] == saved then return i end
+    end
+    return 1
+end
+
 ----------------------------------------------------------------------
 -- Settings
 ----------------------------------------------------------------------

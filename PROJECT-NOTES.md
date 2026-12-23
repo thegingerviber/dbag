@@ -2,7 +2,7 @@
 
 Read this at the start of any work on dBag, and update it at the end. It holds what's particular to dBag; how we work in general lives in the skills. This repo is public, so never put passwords, keys or private details here.
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 ## What it is
 One bag window for World of Warcraft: Forever, with each category as its own section. Three views (Categories, One Bag, By Bag), plus sorting, search, the bank, other characters' bags, selling, mailing to alts, ammo restock and painted themes.
@@ -13,6 +13,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 
 ## Where things stand
 - **Released version:** 1.5.3 (tagged 22 December 2026)
+- **In progress:** settings menu clean-up, on the `settings-cleanup` branch as 1.5.4. The three fixes are done; new Window, Selling and General pages are waiting for Dave to approve mock-ups
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -64,6 +65,11 @@ Still to agree with Dave:
 - [ ] The character picker never overlaps the search box in a narrow window
 - [ ] Auto-size gives the same answer when pressed twice, and in every view
 - [ ] The panel reaches the frame on every side, with no gap showing the world behind (Druid)
+
+**Settings**
+- [ ] The mouse wheel over a slider changes nothing (it could change what Auto-sell sells)
+- [ ] Settings reopen on the same page after switching between a class with the Ammo page and one without
+- [ ] A half-typed Mail to Alt name isn't saved by clicking away
 
 **Items**
 - [ ] A split stack dropped in Categories stays split

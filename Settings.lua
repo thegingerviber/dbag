@@ -132,8 +132,8 @@ local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
     s:SetMinMaxValues(minV, maxV)
     s:SetValueStep(step)
     s:SetObeyStepOnDrag(true)
-    s:EnableMouseWheel(true)
-    s:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * step) end)
+    -- No mouse wheel: scrolling with the pointer over a slider changed it
+    -- without the player noticing, and one of these decides what gets sold.
     s:SetScript("OnValueChanged", function(self, v)
         v = math.floor(v / step + 0.5) * step
         val:SetText(fmt(v))
@@ -359,9 +359,11 @@ function Sections.Characters(p, x, y)
         ns.Refresh()
     end
     mailBox:SetScript("OnEnterPressed", SaveMail)
-    mailBox:SetScript("OnEditFocusLost", SaveMail)
+    -- Only Enter saves. Clicking away drops what was typed: half a name could
+    -- be a real player, and the letter would go to them.
+    mailBox:SetScript("OnEditFocusLost", function(self) self:SetText("") end)
     mailBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-    AddTip(mailBox, L["or type a name"], L["For an alt dBag hasn't seen yet: log in on them once with dBag and they'll be in the list."])
+    AddTip(mailBox, L["or type a name"], L["Type the whole name, then press Enter to save it. For an alt dBag hasn't seen yet: log in on them once with dBag and they'll be in the list."])
     return y - 30
 end
 
@@ -829,7 +831,7 @@ local function Build()
     local pages, navButtons, current = {}, {}, nil
     local function ShowPage(i)
         current = i
-        dbagDB.settingsPage = i
+        dbagDB.settingsPage = WINDOW_PAGES[i].sections[1] -- by name: page numbers differ between classes
         if not pages[i] then -- built the first time it's opened
             local def = WINDOW_PAGES[i]
             local f = CreateFrame("Frame", nil, panel)
@@ -894,8 +896,7 @@ local function Build()
     end
 
     panel:SetScript("OnShow", function()
-        local i = dbagDB.settingsPage
-        ShowPage((type(i) == "number" and WINDOW_PAGES[i]) and i or 1)
+        ShowPage(Logic.PageIndex(WINDOW_PAGES, dbagDB.settingsPage))
     end)
     ns.DressWindow(panel, { title = L["dBag Settings"], edge = 4 })
     panel:Hide()
