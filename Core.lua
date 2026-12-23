@@ -781,6 +781,7 @@ local function Entry(bag, slot, info, f, cat)
 end
 
 local cols, size, rowH -- set at the start of each redraw
+local drawn = {}       -- the last redraw's real columns and slot size
 -- Fitting on screen: the next columns/slot size to try (from FinishLayout),
 -- the height of the last layout, and whether this redraw had to fit
 local fitNext, fitLastH, fitted, fitNoWiden = {}, 0, false, false
@@ -1048,7 +1049,7 @@ local function ScanBags()
                 end
                 if cat == "vendor" then
                     vendorValue = vendorValue + f.sell * count
-                    if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot, info.itemID } end
+                    if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot, info.itemID, quality = info.quality, gear = Logic.IsGear(f) } end
                 end
             else
                 e = Entry(bag, slot, nil, nil, nil)
@@ -1411,6 +1412,10 @@ local function Refresh()
     end
     until not again
     main.fitted = fitted
+    -- what was drawn, and for which settings (ns.ShownSize)
+    drawn.cols, drawn.size = cols, size
+    drawn.forCols, drawn.forSize, drawn.forScale = dbagDB.columns, dbagDB.slotSize, dbagDB.scale
+    if ns.OnRedraw then ns.OnRedraw() end
 
     local st, ms = ns.stats, debugprofilestop() - t0
     st.refreshes, st.lastMs, st.totalMs = st.refreshes + 1, ms, st.totalMs + ms
@@ -2157,9 +2162,15 @@ end
 function handlers.MERCHANT_SHOW()
     if dbagDB.openAtVendor or dbagDB.autoSell then Show() end
     RequestRefresh()
-    if dbagDB.autoSell then C_Timer.After(0.3, function() SafeCall("auto-sell", ns.SellVendor) end) end
-    -- after selling, and once the vendor's list has loaded
-    if ns.AutoBuyAmmo then C_Timer.After(0.8, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
+    -- after any selling, and once the vendor's list has loaded
+    local function BuyAmmo()
+        if ns.AutoBuyAmmo then C_Timer.After(0.5, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
+    end
+    C_Timer.After(0.3, function()
+        if not dbagDB.autoSell then return BuyAmmo() end
+        if not (MerchantFrame and MerchantFrame:IsShown()) then return end -- walked away already
+        SafeCall("auto-sell", ns.SellVendor, BuyAmmo)
+    end)
 end
 
 function handlers.PLAYER_ENTERING_WORLD()
@@ -2452,7 +2463,54 @@ ns.SetTheme = function(id)
 end
 ns.CacheSize = function() local n = 0 for _ in pairs(factCache) do n = n + 1 end return n end
 ns.ButtonCount = function() local n = 0 for _, t in pairs(buttons) do for _ in pairs(t) do n = n + 1 end end return n end
+ns.BagsOpen = function() return main ~= nil and main:IsShown() end
+-- Undo for Auto-size and Reset: the Window settings from just before
+local undo
+ns.CanUndoWindow = function() return undo ~= nil end
+ns.UndoWindow = function()
+    if not undo then return end
+    for _, k in ipairs(Logic.WINDOW_KEYS) do dbagDB[k] = undo[k] end
+    undo = nil
+    local pt = dbagDB.point
+    if pt then
+        main:ClearAllPoints()
+        main:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+    else
+        ns.ResetPosition()
+    end
+    ApplyLook()
+    UpdateLockIcon()
+    ns.Refresh()
+end
+-- The columns and slot size the bags are really drawn at, which can differ
+-- from the settings when the window wouldn't fit the screen. nil when the
+-- bags haven't been drawn since the settings last changed.
+ns.ShownSize = function()
+    if drawn.forCols ~= dbagDB.columns or drawn.forSize ~= dbagDB.slotSize or drawn.forScale ~= dbagDB.scale then return nil end
+    return drawn.cols, drawn.size
+end
+-- Is this item still in the Vendor section? (checked before each sale)
+ns.InVendor = function(bag, slot, info)
+    return Categorize(bag, slot, info, Facts(info.hyperlink)) == "vendor"
+end
+-- Names of the gear in your bags that the Selling rules send to Vendor,
+-- leaving out anything placed by hand
+ns.VendorMatches = function()
+    local names = {}
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            local f = info and info.hyperlink and Facts(info.hyperlink)
+            if f and not dbagDB.assign[info.itemID] and not dbagDB.slotAssign[bag .. ":" .. slot]
+                and Logic.VendorByRule(info, f, VendorRule()) then
+                names[#names + 1] = info.hyperlink:match("%[(.-)%]") or C_Item.GetItemNameByID(info.itemID) or "?"
+            end
+        end
+    end
+    return names
+end
 ns.ResetWindow = function()
+    undo = Logic.WindowSnapshot(dbagDB)
     Logic.ResetWindow(dbagDB, defaults)
     ns.ResetPosition()
     ApplyLook()
@@ -2475,6 +2533,7 @@ end
 ns.AutoSizeWindow = function()
     local r = ns.WindowRecommendation()
     if not r then return nil end
+    undo = Logic.WindowSnapshot(dbagDB)
     dbagDB.columns, dbagDB.slotSize, dbagDB.scale = r.columns, r.slotSize, r.scale
     ApplyLook()
     RequestRefresh()

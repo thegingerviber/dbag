@@ -109,6 +109,40 @@ function Logic.VendorByRule(info, f, rule)
     return false
 end
 
+-- The order to sell in: grey junk, then everything else, then gear from the
+-- lowest quality up. Buyback only keeps the last 12 sales, so what you'd most
+-- want back is sold last. list: { bag, slot, itemID, quality = n, gear = bool }
+function Logic.SellOrder(list)
+    local out = {}
+    for i, e in ipairs(list) do
+        local q = e.quality or 1
+        out[i] = { e = e, i = i, rank = q == 0 and 0 or (e.gear and 1 + q or 1) }
+    end
+    table.sort(out, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.i < b.i -- otherwise as they were
+    end)
+    for i, o in ipairs(out) do out[i] = o.e end
+    return out
+end
+
+-- "Worn Sword, Old Boots and 4 more": as many names as fit on a line
+function Logic.NamesLine(names, room)
+    local line, used = "", 0
+    for i, name in ipairs(names) do
+        if i > 1 and (i > 3 or #line + #name + 2 > (room or 50)) then break end
+        line, used = (i > 1 and line .. ", " or "") .. name, i
+    end
+    return line, #names - used
+end
+
+-- What to say about the size the bags are really drawn at, when the window
+-- wouldn't fit the screen as chosen: "slots", "columns", "both" or nil
+function Logic.FitNote(cols, size, chosenCols, chosenSize)
+    if cols ~= chosenCols and size ~= chosenSize then return "both" end
+    return (size ~= chosenSize and "slots") or (cols ~= chosenCols and "columns") or nil
+end
+
 -- Category order: the order you set, then any category it doesn't mention
 -- (a new one in an update) in its usual place at the end. Unknown ids drop out.
 function Logic.CategoryOrder(defaults, saved)
@@ -1035,13 +1069,24 @@ function Logic.ResetWindow(db, defaults)
     for _, k in ipairs(Logic.WINDOW_KEYS) do db[k] = defaults[k] end
 end
 
--- Which settings page to open on: the last one used, saved by the name of its
--- first section. Some classes have no Ammo page, so a page's number isn't the
--- same for every character. Versions before 1.5.4 saved the number.
+-- The Window page's settings as they are now, for its Undo button
+function Logic.WindowSnapshot(db)
+    local s = {}
+    for _, k in ipairs(Logic.WINDOW_KEYS) do
+        local v = db[k]
+        if type(v) == "table" then v = { unpack(v) } end
+        s[k] = v
+    end
+    return s
+end
+
+-- Which settings page to open on: the last one used, saved by its section's
+-- name. Some classes have no Ammo page, so a page's number isn't the
+-- same for every character. A number saved by versions before 1.5.4 matches
+-- nothing (the pages have moved since), so it opens on the first page.
 function Logic.PageIndex(pages, saved)
-    if type(saved) == "number" then return pages[saved] and saved or 1 end
     for i, page in ipairs(pages) do
-        if page.sections[1] == saved then return i end
+        if page.section == saved then return i end
     end
     return 1
 end

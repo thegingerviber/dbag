@@ -28,7 +28,7 @@ ns.CHANGELOG = {
         version = "1.5.3", date = "December 2026",
         notes = {
             "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Look > Frame design.",
-            "Pick your font! There are five new ones plus the game's own. Find them in Settings > Look > Font.",
+            "Pick your font! There are five new ones plus the game's own. Find them in Settings > Theme > Font.",
             "Settings and What's New now match your theme, and the scroll bar no longer sits over the edge.",
         },
     },
@@ -134,7 +134,7 @@ local function Build()
     f.keepLabel:SetPoint("LEFT", f.keep, "RIGHT", 2, 1)
     f.keepLabel:SetText(L["Show after each update"])
     f.keep:SetScript("OnClick", function(self) dbagDB.showNotes = self:GetChecked() and true or false end)
-    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › Help."])
+    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › General."])
     f.look = { title = "", paint = function(t) Layout(f, t) end }
     ns.DressWindow(f, f.look)
     return f

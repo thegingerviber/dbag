@@ -3,11 +3,14 @@
 local forever = require("tests.forever")
 
 local GREY, CLOTH, SWORD = 100, 200, 300
+local logic = {}
+assert(loadfile("Logic.lua"))("dbag", logic)
+logic = logic.Logic
 
 describe("selling on WoW Forever", function()
     local function Setup(vendorList, bags, merchantOpen)
         local game = forever.Game({ bags = bags, merchantOpen = merchantOpen })
-        local ns = { GetVendorList = function() return vendorList end }
+        local ns = { GetVendorList = function() return vendorList end, Logic = logic }
         forever.Load(game, "Selling.lua", ns)
         return game, ns
     end
@@ -34,13 +37,64 @@ describe("selling on WoW Forever", function()
         assert.equal(0, #game.used)
     end)
 
-    it("sells 12 at a time and says to click again", function()
-        local items, list = {}, {}
-        for s = 1, 15 do items[s] = { GREY, 1 }; list[s] = { 0, s, GREY } end
-        local game, ns = Setup(list, { [0] = { size = 16, items = items } })
-        ns.SellVendor()
-        assert.equal(12, #game.used)
-        assert.matches("Click Sell again", game.printed[1], 1, true)
+    describe("with more than one batch", function()
+        local game, ns, items, done
+        before_each(function()
+            items, done = {}, 0
+            local list = {}
+            for s = 1, 15 do items[s] = { GREY, 1 }; list[s] = { 0, s, GREY } end
+            game, ns = Setup(list, { [0] = { size = 16, items = items } })
+        end)
+        local function Start() ns.SellVendor(function() done = done + 1 end) end
+
+        it("sells 12, waits, then sells the rest without another click", function()
+            Start()
+            assert.equal(12, #game.used)
+            game.RunTimers()
+            assert.equal(15, #game.used)
+            game.RunTimers()
+            assert.equal(1, done)
+            assert.equal(0, #game.printed)
+        end)
+
+        it("stops when the vendor window closes", function()
+            Start()
+            game.env.MerchantFrame.IsShown = function() return false end
+            game.RunTimers()
+            assert.equal(12, #game.used)
+            assert.equal(1, done)
+        end)
+
+        it("stops when combat starts", function()
+            Start()
+            game.env.InCombatLockdown = function() return true end
+            game.RunTimers()
+            assert.equal(12, #game.used)
+            assert.equal(1, done)
+        end)
+
+        it("leaves alone something moved out of Vendor while it waits", function()
+            Start()
+            ns.InVendor = function(_, slot) return slot ~= 14 end
+            game.RunTimers()
+            assert.equal(14, #game.used)
+        end)
+
+        it("tries refused items three times, then says how many are left", function()
+            local clicks = 0
+            game.env.C_Container.UseContainerItem = function() clicks = clicks + 1 end -- the vendor won't take them
+            Start()
+            for _ = 1, 12 do game.RunTimers() end
+            assert.equal(45, clicks)
+            assert.equal(1, done)
+            assert.matches("15 items didn't sell", game.printed[1], 1, true)
+        end)
+
+        it("ignores a second press while it's still selling", function()
+            Start()
+            Start()
+            assert.equal(12, #game.used)
+        end)
     end)
 
     it("does nothing away from a vendor", function()

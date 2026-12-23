@@ -557,7 +557,7 @@ local ART_SETS = {
 }
 ns.ART_SETS = ART_SETS
 
--- The minimalist frame design (Settings > Look > Frame design): the same
+-- The minimalist frame design (Settings > Theme > Frame design): the same
 -- theme with a slim border, its crest at the left of an etched header strip
 -- with the title beside it, and a small clasp in the middle of each side.
 -- Every theme's slim art is the same size and shape, so only these differ,

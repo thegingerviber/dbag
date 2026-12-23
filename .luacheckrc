@@ -31,7 +31,7 @@ read_globals = {
     "SetItemButtonTexture", "HideUIPanel", "StaticPopup_Show", "ToggleBag", "RaidNotice_AddMessage",
     "hooksecurefunc", "TooltipDataProcessor", "ItemLocation",
     -- C_ namespaces and enums
-    "C_AddOns", "C_Bank", "C_Container", "C_Item", "C_NewItems", "C_PlayerInteractionManager", "C_Timer", "Enum",
+    "C_AddOns", "C_UI", "CreateFont", "ReloadUI", "C_Bank", "C_Container", "C_Item", "C_NewItems", "C_PlayerInteractionManager", "C_Timer", "Enum",
     -- game state
     "GetMoney", "GetMoneyString", "BreakUpLargeNumbers", "GetCursorInfo", "GetCursorPosition", "CursorHasItem", "MainMenuBarBackpackButton", "UnitGUID", "C_MerchantFrame", "wipe", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemLink", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "BuyMerchantItem", "MerchantFrame", "GetInventoryItemID", "BreakUpLargeNumbers", "NUM_BAG_SLOTS", "bit", "ColorPickerFrame", "ShowUIPanel", "ITEM_QUALITY_COLORS",
     "ClearCursor", "InCombatLockdown", "GetInventoryItemID", "GetInventoryItemLink", "GetInventoryItemTexture",
