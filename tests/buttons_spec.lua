@@ -258,6 +258,14 @@ describe("themed buttons", function()
             if th.art then files[#files + 1] = "Media/" .. ns.ART_SETS[th.art].folder .. "/Pouch.tga" end
         end
         assert.is_true(#files > 20)
+        for i = 1, #files do
+            if not files[i]:find("Edge") then
+                local strap = files[i]:gsub("Pouch%.tga", "PouchStrap.tga")
+                local f = assert(io.open(strap, "rb"), strap)
+                assert.equal(18 + 32 * 64 * 4, f:seek("end"), strap)
+                f:close()
+            end
+        end
         for _, path in ipairs(files) do
             local f = assert(io.open(path, "rb"), path)
             local head = f:read(18)

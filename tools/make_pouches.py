@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the mail pouches in the Send to alts window (MailPost.lua) from every
 theme's own header band and side clasp: Media/<Folder>/Pouch.tga, plus
-Media/Pouch.tga for the Blizzard theme and Media/PouchEdge.tga, the line and the
+Media/Pouch.tga for the Blizzard theme, a PouchStrap.tga beside each, and Media/PouchEdge.tga, the line and the
 glow along an open flap, white so the game can tint them.
 
 Usage: python3 tools/make_pouches.py <Media folder>
@@ -11,6 +11,7 @@ times that. Pouch.tga is 512 x 256, and each part starts 3 in from the left:
     closed  y 2     W x CLOSED
     flap    y 96    W x FLAP      an open pouch's top, over its body
     body    y 178   W x BODY      its sides stretch; the bottom BASE keep their shape
+PouchStrap.tga is 32 x 64: the strap that hangs over an open pouch's edge.
 PouchEdge.tga is 512 x 256: the line at y 2 and the glow at y 102, both W x EDGE.
 """
 import struct
@@ -176,17 +177,25 @@ def save(im, path):
     path.write_bytes(head + Image.merge("RGBA", (b, g, r, a)).tobytes())
 
 
+def strap(im, c, at):
+    """Fastens the strap c onto a picture, with a little shadow behind it."""
+    shadow = Image.new("RGBA", im.size)
+    shadow.paste((0, 0, 0, 150), (at[0] + 1, at[1] + 2), c.getchannel("A"))
+    im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(1.5)))
+    im.alpha_composite(c, at)
+
+
 def pouch(th, path):
     out = Image.new("RGBA", (512, 256))
     shut = picture(closed(th), CLOSED)
     c = th.clasp
     h = round(STRAP_H * K)
     c = c.resize((max(1, round(c.width * h / c.height)), h), Image.LANCZOS)
-    at = (round(STRAP_X * K - c.width / 2), round((CLOSED - STRAP_H - 3) * K))
-    shadow = Image.new("RGBA", shut.size)
-    shadow.paste((0, 0, 0, 150), (at[0] + 1, at[1] + 2), c.getchannel("A"))
-    shut.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(1.5)))
-    shut.alpha_composite(c, at)
+    strap(shut, c, (round(STRAP_X * K - c.width / 2), round((CLOSED - STRAP_H - 3) * K)))
+    hanging = Image.new("RGBA", (32, 64))
+    assert c.width <= 28, (path, c.width)
+    strap(hanging, c, (16 - c.width // 2, 32 - h // 2))
+    save(hanging, path.with_name("PouchStrap.tga"))
     out.paste(shut, (3, 2))
     out.paste(picture(flap(th), FLAP), (3, 96))
     out.paste(picture(body(th), BODY), (3, 178))

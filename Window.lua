@@ -97,7 +97,7 @@ function ns.DressWindow(f, opts)
 end
 
 -- A scroll area with a slim bar to its right, 8 wide, which hides when
--- everything fits. Returns the scroll frame; scroll.bar:Paint(theme) colours it.
+-- everything fits, or while scroll.still is set. Returns the scroll frame; scroll.bar:Paint(theme) colours it.
 function ns.SlimScroll(parent)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
     local bar = CreateFrame("Slider", nil, parent)
@@ -116,13 +116,13 @@ function ns.SlimScroll(parent)
     scroll:SetScript("OnScrollRangeChanged", function(self, _, range)
         range = range or self:GetVerticalScrollRange() or 0
         local h = self:GetHeight()
-        bar:SetShown(range > 1)
+        bar:SetShown(range > 1 and not self.still)
         bar:SetMinMaxValues(0, range)
         thumb:SetHeight(math.max(24, h * h / math.max(h + range, 1)))
         if bar:GetValue() > range then bar:SetValue(range) end
     end)
     scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(_, d) bar:SetValue(bar:GetValue() - d * 40) end)
+    scroll:SetScript("OnMouseWheel", function(self, d) if not self.still then bar:SetValue(bar:GetValue() - d * 40) end end)
     function bar:Paint(th) thumb:SetVertexColor(unpack(th.trim)) end
     scroll.bar = bar
     return scroll

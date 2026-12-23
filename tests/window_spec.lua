@@ -76,7 +76,7 @@ local function Choose(game)
     game.RunTimers()
 end
 
-local function Window(game) for _, f in ipairs(game.frames) do if f.done and f.add then return f end end end
+local function Window(game) for _, f in ipairs(game.frames) do if f.done and f.holder then return f end end end
 -- An alt's pouch in the window
 local function AltRow(game, key)
     for _, f in ipairs(game.frames) do if f.send and f.items and f.alt == key and f:IsShown() then return f end end
@@ -99,11 +99,33 @@ describe("the bag window with everything loaded", function()
         assert.is_true(two.shut:IsShown())
         game.RunTimers()
         ClickItem(game, 3)
+        assert.is_true(Window(game).done:IsShown())
         assert.is_false(one.info:IsShown()); assert.equal(1, one.count:GetText()); assert.is_true(one.items[1]:IsShown())
-        assert.is_false(Window(game).add:IsShown()) -- only two alts, so both always show
         two:Click()
         assert.is_true(two.flap:IsShown()); assert.is_true(one.shut:IsShown()); assert.is_false(one.items[1]:IsShown())
         assert.equal(1, one.count:GetText())
+        assert.same({}, errors)
+    end)
+
+    it("closes an open pouch when you click it again, and keeps what's in it", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); ns.StartPicking(); Choose(game); ClickItem(game, 3)
+        local one = AltRow(game, "Alt-Forever#1")
+        assert.is_true(one.hang:IsShown()) -- the strap stays on
+        one:Click(); game.RunTimers()
+        assert.is_true(ns.Picking()); assert.is_nil(ns.PickingFor())
+        assert.is_true(one.shut:IsShown()); assert.is_false(one.flap:IsShown()); assert.is_false(one.hang:IsShown())
+        assert.equal(1, one.count:GetText()); assert.equal("Alt-Forever#1", ns.MailWho(0, 3, CLOTH))
+        ClickItem(game, 1); assert.is_nil(ns.MailWho(0, 1, CLOTH)) -- nobody's chosen now
+        one:Click(); assert.is_true(one.flap:IsShown())
+        one:Click(); game.RunTimers()
+        -- at a mailbox they start open; the first click picks for them, the next closes it
+        game.Event("MAIL_SHOW"); game.RunTimers()
+        assert.is_true(one.flap:IsShown()); assert.is_true(one.send:IsShown())
+        one:Click(); assert.is_true(one.flap:IsShown()); assert.equal("Alt-Forever#1", ns.PickingFor().key)
+        one:Click(); game.RunTimers()
+        assert.is_true(one.shut:IsShown()); assert.is_false(one.send:IsShown())
+        one:Click(); assert.is_true(one.send:IsShown())
         assert.same({}, errors)
     end)
 
@@ -147,7 +169,7 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 
-    it("with a lot of alts: a search box, recent ones first, and the empty pouches fold away", function()
+    it("with a lot of alts: a search box, and recently used ones first", function()
         local more = {}
         for i = 1, 9 do more[i] = { "Zed" .. i, i == 5 and "MAGE" or "ROGUE" } end
         local game, ns, errors = Load(nil, nil, more)
@@ -160,6 +182,11 @@ describe("the bag window with everything loaded", function()
             return out
         end
         assert.is_true(window.searchBox:IsShown())
+        -- a few to start with, and the next one peeping out: pressing either shows them all
+        assert.equal(3, #Shown()); assert.is_true(window.more:IsShown()); assert.is_true(window.fade:IsShown())
+        assert.equal("Show 9 more", window.more.text:GetText())
+        for _, f in ipairs(game.frames) do if f.peek and f:IsShown() then f:Click() break end end
+        assert.is_false(window.more:IsShown()); assert.is_nil(ns.PickingFor())
         assert.equal(11, #Shown())
         assert.equal("Zed3 Alt", Shown()[1]); assert.equal("Zed7 Alt", Shown()[2]); assert.equal("Alt One", Shown()[3])
         local function Type(text) window.search:SetText(text); window.search:GetScript("OnTextChanged")(window.search) end
@@ -167,19 +194,27 @@ describe("the bag window with everything loaded", function()
         Type("nobody"); assert.same({}, Shown()); assert.is_true(window.empty:IsShown())
         Type("zed3"); AltRow(game, "More-Forever#3"):Click()
         assert.is_true(AltRow(game, "More-Forever#3").flap:IsShown())
-        game.RunTimers()
-        assert.same({ "Zed3 Alt" }, Shown()); assert.is_false(window.searchBox:IsShown())
-        assert.is_true(window.add:IsShown())
-        window.add:Click(); assert.equal(11, #Shown()) -- the search starts empty again
+        Type(""); assert.equal(11, #Shown()); assert.equal("Zed3 Alt", Shown()[1])
+        local function Heads()
+            local out = {}
+            for _, r in ipairs(window.heads) do if r:IsShown() then out[#out + 1] = r:GetText() end end
+            return out
+        end
+        assert.same({ "Recently used", "Everyone else" }, Heads())
+        -- at a mailbox, the ones to send come first, and the window never changes size
+        local tall = window:GetHeight()
+        AltRow(game, "New-Forever#2"):Click(); ClickItem(game, 3)
+        game.Event("MAIL_SHOW"); game.RunTimers()
+        assert.equal("New", Shown()[1]:match("^%S+"))
+        assert.same({ "Ready to send", "Recently used", "Everyone else" }, Heads())
+        assert.equal(tall, window:GetHeight())
         assert.same({}, errors)
     end)
 
     it("skips the names when there's only one alt", function()
         local game, ns, errors = Load(nil, true)
         ns.ShowBags(); ns.StartPicking(); game.RunTimers()
-        local alt, choosing = ns.PickingFor()
-        assert.equal("Alt-Forever#1", alt.key); assert.is_false(choosing)
-        assert.is_false(Window(game).add:IsShown())
+        assert.equal("Alt-Forever#1", ns.PickingFor().key)
         assert.same({}, errors)
     end)
 
@@ -277,15 +312,10 @@ describe("the bag window with everything loaded", function()
     it("shows names, then your picks, and closing the window keeps them", function()
         local game, ns, errors = Load()
         ns.ShowBags(); ns.StartPicking(); game.RunTimers()
-        local alt, choosing = ns.PickingFor()
-        assert.is_nil(alt); assert.is_true(choosing)
+        assert.is_nil(ns.PickingFor())
         Choose(game)
-        alt, choosing = ns.PickingFor()
-        assert.equal("Alt-Forever#1", alt.key); assert.is_false(choosing)
+        assert.equal("Alt-Forever#1", ns.PickingFor().key)
         for _, f in ipairs(game.frames) do if f.dim and f.slot == 3 then f:Click() end end
-        ns.ChangeAlt(); game.RunTimers()
-        alt, choosing = ns.PickingFor()
-        assert.equal("Alt-Forever#1", alt.key); assert.is_true(choosing)
         local window = Window(game)
         -- a mailbox opening doesn't interrupt; closing the window finishes
         game.Event("MAIL_SHOW"); game.RunTimers()

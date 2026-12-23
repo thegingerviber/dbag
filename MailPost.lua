@@ -1,27 +1,30 @@
 -- dBag: the "Send to alts" window. Each alt has a mail pouch, and the one you're
--- picking for is open, with their items inside. It sits beside your bags while
--- you pick: choose an alt, then click items. At a mailbox it opens beside the
--- mail window, where every pouch with something in it is open and has a Send now
--- button; you can still pick more. With a lot of alts, the empty pouches fold
--- away once you've chosen. Picking is in MailPick.lua, sending in Mail.lua.
+-- picking for is open, with their items inside; clicking it again closes it. It
+-- sits beside your bags while you pick: choose an alt, then click items. At a
+-- mailbox it opens beside the mail window, where every pouch with something in it
+-- is open and has a Send now button; you can still pick more. It stays one size.
+-- With a lot of alts it starts with a few and a "Show more" button, then scrolls.
+-- Picking is in MailPick.lua, sending in Mail.lua.
 
 local ADDON, ns = ...
 local L, Logic = ns.L, ns.Logic
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
-local W, SIDE, TOP, FOOT = 360, 24, 64, 36 -- clear of every theme's artwork (tests/art_spec.lua)
-local MIN_H, MAX_H = 220, 600             -- as tall as it needs to be, between these; then it scrolls
+local W, H, SIDE, TOP, FOOT = 360, 400, 24, 64, 36 -- clear of every theme's artwork (tests/art_spec.lua)
 local BODY_W = W - 2 * SIDE - 14          -- less the scroll bar
 local ICON, ICON_GAP = 30, 4
 local GAP = 6                             -- between pouches
 local MANY = 9                            -- more alts than this and there's a search box
-local FEW = 4                             -- with no more than this, every pouch always shows
+local FEW = 4                             -- more than this, and it starts with SHOWN of them
+local SHOWN = 3                           -- one fewer when there's a search box
+local MORE_H = 28                         -- the "Show more" button, below the list
+local FADE_H = 34                         -- the list fades out over this, when there's more below
+local RECENT = 4                          -- how many go under "Recently used"
+local HEAD_H = 20                         -- a heading over some pouches
 local SEARCH_H = 32                       -- the search box and the gap below it
-local LINGER = 0.35                       -- how long the empty pouches stay after you choose
 local PAD = 6                             -- room around the list
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
-local ADD_H = 28                          -- "+ Add another alt", below the list
-local PICK_FOOT = 32                      -- while picking: Done, below everything
+local PICK_FOOT = 32                      -- the total and Done, below everything
 
 -- The pouches' pictures, made by tools/make_pouches.py, which has these numbers
 -- too. BODY_W wide, and each part's top and height in the picture.
@@ -30,11 +33,17 @@ local BODY_TOP = 32                       -- an open pouch's body starts here, b
 local INSIDE, INSIDE_X = 52, 12           -- where its contents start
 local TAG_X, TAG_W = 40, 112              -- the words on the name tag
 local PART = { shut = { 2, 88 }, flap = { 96, 78 }, side = { 178, 48 }, base = { 226, 27 }, line = { 2, 98 }, glow = { 102, 98 } }
+local STRAP_W, STRAP_H = 32 / 506 * BODY_W, 64 / 506 * BODY_W -- the strap on an open pouch, PouchStrap.tga
+local STRAP_X, STRAP_Y = 252, 34          -- its middle
 local GLOW = 0.7                          -- how strong the light along the open flap is
 
-local frame, opts
+local frame
 local rows = {}
-local clicked          -- the alt just chosen, until the empty pouches fold away
+local heads = {}
+local reveal           -- the alt whose pouch was just opened, to scroll to
+local more = false     -- you've pressed "Show more"
+local ready = {}       -- who had something waiting when it opened, or you reached a mailbox
+local shut = {}        -- pouches you closed at this mailbox, where they'd be open
 local recent = {}      -- who was mailed when, as the window opened, so the order holds still
 local filter = ""      -- what's typed in the search box
 
@@ -112,6 +121,13 @@ local function Row(i)
     r.glow.light:SetBlendMode("ADD")
     r.glow.light:SetAllPoints()
     ns.Breathe(r.glow)
+    -- its strap, hanging over the edge; a closed pouch's is in its picture
+    r.hang = CreateFrame("Frame", nil, r)
+    r.hang:SetFrameLevel(r.glow:GetFrameLevel() + 1)
+    r.hang:SetSize(STRAP_W, STRAP_H)
+    r.hang:SetPoint("CENTER", r, "TOPLEFT", STRAP_X, -STRAP_Y)
+    r.hang.strap = r.hang:CreateTexture(nil, "ARTWORK")
+    r.hang.strap:SetAllPoints()
 
     r.items = {}
     r.badge = ns.ClassBadge(r, 22)
@@ -129,22 +145,23 @@ local function Row(i)
     r.info:SetWidth(BODY_W - 2 * INSIDE_X)
     r.info:SetJustifyH("LEFT")
     r:SetScript("OnClick", function(self)
+        if self.peek then return ns.ShowMoreAlts() end
         if not self.alt then return end
         GameTooltip:Hide()
         local key = self.alt
-        clicked = key
+        if self.on then -- a second click closes it
+            if ns.MailBusy() then return end -- not while their letter's on its way
+            shut[key] = ns.MailOpen() or nil
+            return ns.PickForNobody()
+        end
+        reveal, shut[key] = key, nil
         ns.PickFor(key)
-        C_Timer.After(LINGER, function()
-            if clicked ~= key then return end
-            clicked = nil
-            ns.RefreshPost()
-        end)
     end)
     r:SetScript("OnEnter", function(self)
-        if not self.alt then return end
+        if not self.alt or self.peek then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.name, 1, 1, 1)
-        GameTooltip:AddLine(self.on and L["Click items in your bags to add them."] or L["Click to pick items for them."], nil, nil, nil, true)
+        GameTooltip:AddLine(self.on and L["Click items in your bags to add them, or here to close it."] or L["Click to pick items for them."], nil, nil, nil, true)
         if not self.known then GameTooltip:AddLine(L["Log in on them once, so dBag learns their surname."], 1, 0.7, 0.28, true) end
         GameTooltip:Show()
     end)
@@ -182,34 +199,39 @@ local function Status(g)
     return line, true
 end
 
--- Every pouch to show, in order: your alts, the ones you last sent to first when
--- there are a lot, then anything waiting that isn't for one of them.
--- all: every alt; everyone: empty pouches too. Returns the list, and whether
--- any alt was left out.
-local function Pouches(all, everyone, current)
-    local waiting, sent, out, left = {}, {}, {}, false
-    local groups = ns.MailQueue()
+-- Every pouch, in order, with a heading on the first of each kind: with a lot of
+-- alts, the ones with something waiting; anything waiting that isn't for an alt;
+-- the alts you last sent to; then the rest. Also returns how many to start with.
+local function Pouches(all)
+    local waiting, sent, mine, out = {}, {}, {}, {}
+    local groups, searching = ns.MailQueue(), filter:find("%S")
     for _, g in ipairs(groups) do waiting[g.id] = g end
     -- alts already posted to this visit stay, marked as sent
     for id, r in pairs(ns.MailResults()) do if r.state == "sent" and not waiting[id] then sent[id] = r.text end end
-    local alts, rest = {}, all
-    if filter:find("%S") then rest = Logic.FindAlts(all, filter)
-    elseif #all > FEW then alts, rest = Logic.RecentAlts(all, recent, 4) end
-    for _, a in ipairs(rest) do alts[#alts + 1] = a end
-    local mine = {}
     for _, a in ipairs(all) do mine[a.key] = true end
-    for _, a in ipairs(alts) do
-        local g = waiting[a.key]
-        if g or sent[a.key] or everyone or a.key == current then
-            out[#out + 1] = { id = a.key, name = a.name, class = a.class, known = a.known, items = g and g.items or {}, sent = sent[a.key], alt = true }
-        else left = true end
+    local function Add(alts, head)
+        for i, a in ipairs(alts) do
+            local g = waiting[a.key]
+            out[#out + 1] = { id = a.key, name = a.name, class = a.class, known = a.known, items = g and g.items or {},
+                sent = sent[a.key], alt = true, head = i == 1 and head or nil }
+        end
     end
-    if filter:find("%S") then return out, left end
+    if searching then Add(Logic.FindAlts(all, filter)) return out, #out end
+    local first, others = {}, {}
+    for _, a in ipairs(all) do
+        local t = #all > FEW and ready[a.key] and first or others
+        t[#t + 1] = a
+    end
     for _, g in ipairs(groups) do if not mine[g.id] then out[#out + 1] = g end end
     for id, text in pairs(sent) do -- somebody whose name was typed in Settings
         if not mine[id] then out[#out + 1] = { id = id, name = id:gsub("^name:", ""), known = true, sent = text, items = {} } end
     end
-    return out, left
+    local start = #all > FEW and math.max(#out + #first, #all > MANY and SHOWN - 1 or SHOWN) or #all + #out
+    local latest, rest = Logic.RecentAlts(others, recent, RECENT)
+    Add(first, L["Ready to send"])
+    Add(latest, L["Recently used"])
+    Add(rest, #out > 0 and L["Everyone else"] or nil)
+    return out, start
 end
 
 local function Art(th)
@@ -221,8 +243,8 @@ end
 local function FillPouch(r, g, th, mailbox, current)
     local cr, cg, cb = ns.ClassRGB(g.class)
     local busy, on = ns.MailBusy(), current ~= nil and g.id == current
-    local open = on or g.none or g.sent ~= nil or (mailbox and #g.items > 0)
-    local send = mailbox and #g.items > 0 and not g.none
+    local open = on or g.none or (not shut[g.id] and (g.sent ~= nil or (mailbox and #g.items > 0)))
+    local send = open and mailbox and #g.items > 0 and not g.none
     r.alt, r.name, r.known, r.on = g.alt and g.id or nil, g.name, g.known, on
 
     local art = Art(th)
@@ -236,6 +258,8 @@ local function FillPouch(r, g, th, mailbox, current)
         r[k]:SetTexture(art)
         r[k]:SetShown(open)
     end
+    r.hang.strap:SetTexture(art .. "Strap")
+    r.hang:SetShown(open)
     r.line:SetShown(on)
     r.line:SetVertexColor(cr, cg, cb)
     r.glow.light:SetVertexColor(cr, cg, cb, GLOW)
@@ -255,9 +279,9 @@ local function FillPouch(r, g, th, mailbox, current)
     r.first:SetPoint("TOPLEFT", TAG_X, last and (open and -9 or -13) or (open and -15 or -20))
     r.last:SetPoint("TOPLEFT", TAG_X, open and -22 or -28)
     local ink = #g.items > 0 and th.text or th.muted
-    r.count:SetText(#g.items)
+    r.count:SetText(g.sent and TICK or #g.items)
     r.count:SetTextColor(ink[1], ink[2], ink[3])
-    r.count:SetShown(g.sent == nil)
+    r.count:SetShown(not (g.sent and open)) -- an open one says so inside
 
     -- what's inside
     local line, can
@@ -303,98 +327,115 @@ end
 ----------------------------------------------------------------------
 -- The window
 ----------------------------------------------------------------------
+local function Head(i)
+    local t = heads[i] or ns.Text(frame.body, "GameFontHighlightSmall")
+    heads[i] = t
+    return t
+end
+
 local function Fill()
-    local picking, mailbox = ns.Picking(), ns.MailOpen()
-    local alt, choosing = ns.PickingFor()
-    if not picking then alt, choosing, clicked = nil, false, nil end
-    choosing = choosing or clicked ~= nil -- the empty pouches stay a moment, so you see yours open
-    local title = choosing and L["Who's this for?"] or L["Send to alts"]
-    if opts.title ~= title then
-        opts.title = title
-        return frame.Dress() -- repaints the frame, and calls this again
+    local picking, mailbox = ns.Picking(), ns.MailOpen() and true or false
+    local alt = picking and ns.PickingFor() or nil
+    if frame.atMail ~= mailbox then -- just opened, or you've reached or left a mailbox
+        frame.atMail = mailbox
+        wipe(shut)
+        wipe(ready)
+        for _, g in ipairs(ns.MailQueue()) do ready[g.id] = true end
+        if alt then ready[alt.key] = true end
+        filter = ""
+        frame.search:SetText("")
+        frame.search:ClearFocus()
+        frame.scroll.bar:SetValue(0)
     end
 
     local th, all = ns.Theme(), ns.MailAltList()
     local stacks, alts = Logic.MailWaiting(ns.MailQueue())
-    if frame.choosing ~= choosing then
-        frame.choosing = choosing
-        frame.scroll.bar:SetValue(0) -- back to the top
-        filter = ""
-        frame.search:SetText("")
-        frame.search:ClearFocus()
-    end
-    local searching = choosing and #all > MANY
+    local searching = #all > MANY
     frame.searchBox:SetShown(searching)
     frame.searchBox:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
 
-    local list, left = Pouches(all, choosing or #all <= FEW, alt and alt.key)
-    local y = 0
+    local list, start = Pouches(all)
+    local hidden = more and 0 or math.max(#list - start, 0)
+    -- the next one peeps out from under the fade
+    for i = #list, start + 2, -1 do if hidden > 0 then list[i] = nil end end
+    local y, headed, from, to, tall = 0, 0, nil, nil, 0 -- tall: without the one peeping out
     for i, g in ipairs(list) do
+        local top = y
+        if g.head then
+            headed = headed + 1
+            local t = Head(headed)
+            t:SetPoint("TOPLEFT", 1, -y - 2)
+            t:SetText(g.head)
+            t:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
+            t:Show()
+            y = y + HEAD_H
+        end
         local r = Row(i)
         local h = FillPouch(r, g, th, mailbox, alt and alt.key)
         r:SetHeight(h)
         r:SetPoint("TOPLEFT", 0, -y)
+        r.peek = hidden > 0 and i > start
         r:Show()
-        y = y + h + GAP
+        y = y + h
+        if not r.peek then tall = y end
+        if g.id == reveal then from, to = top, y end
+        y = y + GAP
     end
+    reveal = nil
     for i = #list + 1, #rows do rows[i]:Hide() end
-    frame.add:SetShown(left and not choosing)
-    if left and not choosing then
-        frame.add:SetPoint("TOPLEFT", 0, -y)
-        frame.add.text:SetText(#list > 0 and L["+ Add another alt"] or L["+ Choose an alt"])
-        frame.add.text:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
-        frame.add:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
-        y = y + ADD_H + GAP
-    end
+    for i = headed + 1, #heads do heads[i]:Hide() end
     y = math.max(y - GAP, 0)
     local empty = #all == 0 and #list == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
         or #list == 0 and searching and L["No alts match."]
 
-    local foot = picking and (not choosing or stacks > 0)
-    frame.done:SetShown(foot)
-    frame.total:SetShown(foot)
+    frame.done:SetShown(picking)
     local waiting = stacks == 0 and "" or L["%s for %s"]:format(stacks == 1 and L["1 stack"] or L["%d stacks"]:format(stacks),
         alts == 1 and L["1 alt"] or L["%d alts"]:format(alts))
     if stacks > 0 and not mailbox then waiting = waiting .. "\n" .. L["Visit a mailbox to send"] end
     frame.total:SetText(waiting)
     frame.total:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
 
-    local below = FOOT + (foot and PICK_FOOT or 0)
+    local top = TOP + (searching and SEARCH_H or 0)
     frame.empty:SetShown(empty and true or false)
     if empty then
         frame.empty:SetText(empty)
         frame.empty:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-        y = math.ceil(frame.empty:GetStringHeight() or 0) + 8
+        frame.empty:SetPoint("TOPLEFT", SIDE, -top - 4)
     end
-    local top = TOP + (searching and SEARCH_H or 0)
-    frame.empty:SetPoint("TOPLEFT", SIDE, -top - 4)
-    -- with a search box it keeps its height as you type, so nothing jumps about
-    local h = math.min(math.max(top + y + below, searching and frame.tall or MIN_H), MAX_H)
-    frame.tall = searching and h or nil
-    frame:SetHeight(h)
+    local room = H - top - FOOT - PICK_FOOT - (hidden > 0 and MORE_H or 0)
+    frame.more:SetShown(hidden > 0)
+    frame.more.text:SetText(L["Show %d more"]:format(hidden))
+    frame.more.text:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
+    frame.more:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
+    local p = th.panel
+    frame.fade.dark:SetGradient("VERTICAL", CreateColor(p[1], p[2], p[3], 1), CreateColor(p[1], p[2], p[3], 0))
     frame.scroll:SetPoint("TOPLEFT", SIDE - PAD, -top + PAD)
-    frame.scroll:SetHeight(h - top - below + 2 * PAD)
+    frame.scroll:SetHeight(room + 2 * PAD)
     frame.holder:SetHeight(y + 2 * PAD)
+    frame.below = y - room
+    frame.scroll.still = hidden > 0 and tall <= room -- nothing to scroll to until you press "Show more"
+    frame.scroll:GetScript("OnScrollRangeChanged")(frame.scroll, nil, math.max(y - room, 0)) -- the game only says so a moment later
+    if from then -- the pouch you just opened scrolls into view
+        local bar = frame.scroll.bar
+        bar:SetValue(math.min(math.max(bar:GetValue(), to - room), from))
+    end
+    frame.ShowFade()
 end
 
--- Holds the window by its top left corner, so it grows and shrinks downwards
-local function HoldTop()
-    local left, top = frame:GetLeft(), frame:GetTop()
-    if not left or not top then return end
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+function ns.ShowMoreAlts()
+    GameTooltip:Hide()
+    more = true
+    ns.RefreshPost()
 end
 
 -- Beside the mail window at a mailbox, otherwise beside your bags; or where you
 -- last dragged it to (one place for each)
 local function PointKey() return ns.MailOpen() and "postPoint" or "pickPoint" end
 local function Place()
-    frame:SetHeight(MAX_H) -- a spot saved from another corner was saved at this height
     frame:ClearAllPoints()
     local p, bags = dbagDB[PointKey()], ns.bagWindow
     if p then
         frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-        HoldTop()
     elseif not ns.MailOpen() and bags then
         -- to the right, or the left when there's no room
         local art = bags.art
@@ -404,25 +445,38 @@ local function Place()
         if right + gap + W + 12 <= UIParent:GetWidth() then frame:SetPoint("TOPLEFT", bags, "TOPRIGHT", gap, 0)
         else frame:SetPoint("TOPRIGHT", bags, "TOPLEFT", -gap, 0) end
     elseif MailFrame then frame:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 44, 0)
-    else frame:SetPoint("CENTER"); HoldTop() end
+    else frame:SetPoint("CENTER") end
 end
 
-local function BuildAdd(body)
-    local add = CreateFrame("Button", nil, body, "BackdropTemplate")
-    add:SetSize(BODY_W, ADD_H)
-    add:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    add:SetBackdropColor(0, 0, 0, 0.3)
-    add.text = ns.Text(add, "GameFontHighlight")
-    add.text:SetPoint("CENTER")
-    ns.FlatHighlight(add)
-    add:SetScript("OnClick", function() GameTooltip:Hide(); ns.ChangeAlt() end)
-    add:SetScript("OnEnter", function(self)
+-- "Show 5 more", and the dark that the list fades into when there's more below
+local function BuildMore(f)
+    local b = CreateFrame("Button", nil, f, "BackdropTemplate")
+    b:SetSize(BODY_W, MORE_H - 4)
+    b:SetPoint("BOTTOMLEFT", SIDE, FOOT + PICK_FOOT)
+    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    b:SetBackdropColor(0, 0, 0, 0.3)
+    b.text = ns.Text(b, "GameFontHighlight")
+    b.text:SetPoint("CENTER")
+    ns.FlatHighlight(b)
+    b:SetScript("OnClick", ns.ShowMoreAlts)
+    b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(L["Pick items for someone else."], 1, 1, 1)
+        GameTooltip:SetText(L["Show the rest of your alts."], 1, 1, 1)
         GameTooltip:Show()
     end)
-    add:SetScript("OnLeave", GameTooltip_Hide)
-    return add
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    f.more = b
+    f.fade = CreateFrame("Frame", nil, f)
+    f.fade:SetFrameLevel(f.scroll:GetFrameLevel() + 20) -- over the pouches; clicks go through it
+    f.fade:SetPoint("BOTTOMLEFT", f.scroll)
+    f.fade:SetSize(BODY_W + 2 * PAD, FADE_H + PAD)
+    f.fade.dark = f.fade:CreateTexture(nil, "OVERLAY")
+    f.fade.dark:SetAllPoints()
+    f.fade.dark:SetTexture(WHITE)
+    function f.ShowFade()
+        f.fade:SetShown(f.more:IsShown() or (f.below or 0) - (f.scroll.bar:GetValue() or 0) > 1)
+    end
+    f.scroll.bar:HookScript("OnValueChanged", f.ShowFade)
 end
 
 -- The search box, for when you have a lot of alts, in the theme's own edge
@@ -461,7 +515,7 @@ end
 
 local function Build()
     local f = CreateFrame("Frame", "dbagPostFrame", UIParent)
-    f:SetSize(W, MAX_H)
+    f:SetSize(W, H)
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
@@ -471,21 +525,20 @@ local function Build()
     f:SetScript("OnDragStart", function(self) if not dbagDB.locked then self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        HoldTop()
         local p, _, rp, x, y = self:GetPoint()
         dbagDB[PointKey()] = { p, rp, x, y }
     end)
     -- closing it while you pick is the same as Done (not when Alt+Z hides everything)
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end
-        self.choosing = nil -- starts afresh next time, with the search box empty
+        self.atMail, more = nil, false -- starts afresh next time, at the top with the search box empty
         if ns.Picking() then ns.DonePicking(true) end
     end)
     f:Hide()
     table.insert(UISpecialFrames, "dbagPostFrame") -- Escape closes it
     f.scroll = ns.SlimScroll(f)
     f.scroll:SetPoint("TOPLEFT", SIDE - PAD, -TOP + PAD)
-    f.scroll:SetSize(BODY_W + 2 * PAD, MAX_H - TOP - FOOT + 2 * PAD)
+    f.scroll:SetSize(BODY_W + 2 * PAD, H - TOP - FOOT - PICK_FOOT + 2 * PAD)
     f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 5 - PAD, -PAD)
     f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 5 - PAD, PAD)
     f.holder = CreateFrame("Frame", nil, f.scroll)
@@ -495,7 +548,8 @@ local function Build()
     f.body:SetPoint("TOPLEFT", PAD, -PAD)
     f.body:SetPoint("BOTTOMRIGHT", -PAD, PAD)
     BuildSearch(f)
-    f.add = BuildAdd(f.body)
+    BuildMore(f)
+    f.heads = heads
     f.empty = ns.Text(f, "GameFontHighlight")
     f.empty:SetWidth(BODY_W)
     f.empty:SetJustifyH("LEFT")
@@ -515,11 +569,10 @@ local function Build()
         GameTooltip:Show()
     end)
     f.done:SetScript("OnLeave", GameTooltip_Hide)
-    opts = { title = L["Send to alts"], paint = function(th)
+    ns.DressWindow(f, { title = L["Who's this for?"], paint = function(th)
         f.scroll.bar:Paint(th)
         Fill()
-    end }
-    ns.DressWindow(f, opts)
+    end })
     return f
 end
 

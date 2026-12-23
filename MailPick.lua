@@ -20,7 +20,6 @@ local DOT = MEDIA .. "Dot"
 local main
 local picking = false
 local current           -- the alt you're picking for (their key)
-local choosing = false  -- the window is showing every name to choose from
 local covers = {}
 local before = {}       -- the marks as they were when you started picking
 
@@ -238,7 +237,6 @@ local function CoverClick(self)
     if not Pickable(info) or info.isLocked or not current or ns.MailBusy() then return end
     local key = self.bag .. ":" .. self.slot
     if not Logic.PickMail(ns.Marks(), key, info.itemID, current) then ns.RestoreMark(key, info.itemID) end
-    choosing = false
     ns.Refresh()
     if ns.RefreshPost then ns.RefreshPost() end
     CoverTip(self)
@@ -296,18 +294,24 @@ function ns.RestoreMark(key, itemID)
     if was and was.to ~= "mail" then ns.Marks()[key] = was end
 end
 
--- The alt being picked for (as in ns.MailAltList), and whether the window
--- should show every name to choose from
+-- The alt being picked for (as in ns.MailAltList), or nil
 function ns.PickingFor()
     local alt
     for _, a in ipairs(ns.MailAltList()) do if a.key == current then alt = a end end
     if not alt then current = nil end -- never guess who it's for
-    return alt, choosing or not alt
+    return alt
 end
 
 function ns.ChooseAlt(key)
-    current, choosing = key, false
+    current = key
     ns.Refresh() -- the items light up, ready to click
+    ns.RefreshPost()
+end
+
+-- Closing the pouch you were picking for: back to nobody chosen. Your picks stay
+function ns.PickForNobody()
+    current = nil
+    ns.Refresh()
     ns.RefreshPost()
 end
 
@@ -317,13 +321,6 @@ function ns.PickFor(key)
     if picking then ns.ChooseAlt(key) end -- not in combat
 end
 
--- Back to the names, for someone else
-function ns.ChangeAlt()
-    if not picking then return ns.StartPicking() end
-    choosing = true
-    ns.RefreshPost()
-end
-
 function ns.StartPicking()
     if picking then return end
     if InCombatLockdown() then print(TAG .. L["not in combat."]) return end
@@ -331,7 +328,7 @@ function ns.StartPicking()
     ns.SetSource("bags") -- your own bags, not the bank or an alt's
     ns.HideWho()
     local alts = ns.MailAltList()
-    picking, current, choosing = true, #alts == 1 and alts[1].key or nil, #alts ~= 1 -- only one alt: it's for them
+    picking, current = true, #alts == 1 and alts[1].key or nil -- only one alt: it's for them
     wipe(before)
     for key, m in pairs(ns.Marks()) do before[key] = { id = m.id, to = m.to, who = m.who } end
     ns.ShowPost()
