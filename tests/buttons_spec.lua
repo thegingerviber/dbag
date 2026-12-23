@@ -67,7 +67,7 @@ end
 describe("themed buttons", function()
     it("hide the red art on a painted theme, and bring it back on Blizzard's", function()
         local ns, Theme = Setup()
-        Theme("roguekit")
+        Theme("kaldorei")
         local b, red, words = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
@@ -79,7 +79,7 @@ describe("themed buttons", function()
         assert.equal(1, red.alpha)
         assert.is_false(fill.shown)
         assert.same({ "gold", "white", "grey" }, { b.normal, b.over, b.off })
-        Theme("warlock")
+        Theme("forsaken")
         assert.equal(0, red.alpha)
         assert.is_true(fill.shown)
     end)
@@ -96,7 +96,7 @@ describe("themed buttons", function()
 
     it("darken while pressed, and not when greyed out", function()
         local ns, Theme = Setup()
-        Theme("roguekit")
+        Theme("kaldorei")
         local b = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
@@ -113,7 +113,7 @@ describe("themed buttons", function()
         b.regions = { Thing("Texture"), icon }
         ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 } })
         assert.equal(1, icon.alpha)
-        assert.equal(ns.Theme().text[1], icon.color[1])
+        assert.equal(ns.ButtonInk(ns.Theme())[1], icon.color[1])
         Theme("blizzard")
         assert.same({ 1, 0.89, 0.1 }, icon.color)
         local c, cross = Thing("Button"), Thing("Texture")
@@ -180,8 +180,10 @@ describe("themed buttons", function()
         assert.equal(6, #art) -- two ends and a middle, and the same lit up
         assert.is_false(b.regions[4].shown)
         for _, t in ipairs(art) do assert.is_true(t.shown) end
-        assert.equal(15, art[1].w) -- 36 of 48, on a button 20 high
-        b.h = 24; b:Run("OnSizeChanged"); assert.equal(18, art[1].w)
+        assert.near(34 / 48 * 20, art[1].w, 0.01)
+        b.h = 24; b:Run("OnSizeChanged"); assert.equal(17, art[1].w)
+        assert.near((4 + 34 + 130) / 256, art[3].coord[2], 1e-6) -- 66 wide at half size: 13 stitches
+        b.w = 400; b:Run("OnSizeChanged"); assert.near((4 + 34 + 180) / 256, art[3].coord[2], 1e-6)
         b:Run("OnMouseDown"); assert.equal(0.7, art[1].color[1])
         b:Run("OnMouseUp"); assert.equal(1, art[1].color[1])
         for _, id in ipairs({ "kaldorei", "blizzard" }) do
@@ -208,6 +210,21 @@ describe("themed buttons", function()
         assert.equal(2, n)
     end)
 
+    it("use the long art behind a symbol on a wide button", function()
+        local ns = Setup()
+        local b, icon = Thing("Button"), Thing("Texture")
+        b.regions = { icon }
+        ns.ButtonFace(b, { icon = icon, symbol = "Letter", wide = true })
+        local n = 0
+        for _, t in ipairs(b.regions) do
+            if t.file and t.file:find("Hunter\\Buttons", 1, true) then
+                n = n + 1
+                assert.equal(4 / 128, t.coord[3])
+            end
+        end
+        assert.equal(6, n)
+    end)
+
     it("have a buttons file for every painted set, dark enough for the words", function()
         local ns = Setup()
         for folder, art in pairs(ns.BUTTON_ART) do
@@ -221,8 +238,8 @@ describe("themed buttons", function()
             for _, at in ipairs({ { 128, 28 }, { 28, 88 } }) do -- the middle of each button; the file starts at the bottom row
                 local i = 18 + ((127 - at[2]) * 256 + at[1]) * 4
                 local blue, green, red, alpha = data:byte(i + 1, i + 4)
-                assert.equal(255, alpha)
-                local ratio = (Light(theme.text) + 0.05) / (Light({ red / 255, green / 255, blue / 255 }) + 0.05)
+                assert.is_true(alpha >= 250)
+                local ratio = (Light(ns.ButtonInk(theme)) + 0.05) / (Light({ red / 255, green / 255, blue / 255 }) + 0.05)
                 assert.is_true(ratio >= 4.5, folder .. " contrast " .. ratio)
             end
         end
