@@ -6,8 +6,32 @@ local ADDON, ns = ...
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local FULL_SCALE = 0.55 -- the full frame is painted for the big bag window
 
+-- Themes with their own painted backgrounds (tools/make_backs.py): BackBags.tga
+-- behind the bags and BackMail.tga in Send to alts. The rest have a plain colour.
+ns.PAINTED_BACKS = { hunter = true }
+
+-- Paints a window's background: the theme's picture (name) if it has one, or its
+-- plain colour. Call ns.FitBack when the window changes size.
+function ns.PaintBack(tex, name, th, alpha)
+    local set = name and th.art and ns.PAINTED_BACKS[th.art] and ns.ART_SETS and ns.ART_SETS[th.art]
+    tex.picture = set and "Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. set.folder .. "\\" .. name or nil
+    if tex.picture then
+        tex:SetTexture(tex.picture)
+        tex:SetVertexColor(1, 1, 1, alpha)
+        ns.FitBack(tex)
+    else
+        tex:SetTexCoord(0, 1, 0, 1)
+        tex:SetVertexColor(1, 1, 1, 1)
+        tex:SetColorTexture(th.panel[1], th.panel[2], th.panel[3], alpha)
+    end
+end
+function ns.FitBack(tex)
+    if tex.picture then tex:SetTexCoord(ns.Logic.Cover(tex:GetWidth(), tex:GetHeight())) end
+end
+
 -- Makes `f` follow the theme. Call it after setting f's own OnShow.
 --   opts.title: its title   opts.edge: border width when there's no painted frame
+--   opts.back: its painted background, for themes that have them (ns.PaintBack)
 --   opts.paint(theme): colours the window's own parts
 -- Contents start 54 below the top, inside the frame in either design.
 function ns.DressWindow(f, opts)
@@ -83,13 +107,14 @@ function ns.DressWindow(f, opts)
         bg:ClearAllPoints()
         bg:SetPoint("TOPLEFT", fill[1], -fill[3])
         bg:SetPoint("BOTTOMRIGHT", -fill[2], fill[4])
-        bg:SetColorTexture(th.panel[1], th.panel[2], th.panel[3], 1) -- solid, so nothing behind shows through
+        ns.PaintBack(bg, opts.back, th, 1) -- solid, so nothing behind shows through
+        f.backFill = fill
         close:ClearAllPoints()
         close:SetPoint("CENTER", f, "TOPRIGHT", x, y)
         close:SetFrameLevel(f:GetFrameLevel() + 20) -- above the art
         if opts.paint then opts.paint(th) end
     end
-    f.Dress = Dress
+    f.Dress, f.back = Dress, bg
     f:HookScript("OnShow", Dress)
     local function Redo() if f:IsShown() then Dress() end end
     ns.Themed(Redo)

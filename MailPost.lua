@@ -333,6 +333,25 @@ local function Head(i)
     return t
 end
 
+-- What the list fades into: the window's own background, so it has no edge.
+-- up: how far the fade starts above the window's bottom
+local function PaintFade(th, up)
+    local dark, fill, p = frame.fade.dark, frame.backFill, th.panel
+    if frame.back.picture then
+        local w, h = W - fill[1] - fill[2], H - fill[3] - fill[4]
+        local l, r, t, b = Logic.Cover(w, h)
+        local x, y = SIDE - PAD - fill[1], up - fill[4]
+        local fw, fh = BODY_W + 2 * PAD, FADE_H + PAD
+        dark:SetTexture(frame.back.picture)
+        dark:SetTexCoord(l + (r - l) * x / w, l + (r - l) * (x + fw) / w, b - (b - t) * (y + fh) / h, b - (b - t) * y / h)
+        p = { 1, 1, 1 }
+    else
+        dark:SetTexture(WHITE)
+        dark:SetTexCoord(0, 1, 0, 1)
+    end
+    dark:SetGradient("VERTICAL", CreateColor(p[1], p[2], p[3], 1), CreateColor(p[1], p[2], p[3], 0))
+end
+
 local function Fill()
     local picking, mailbox = ns.Picking(), ns.MailOpen() and true or false
     local alt = picking and ns.PickingFor() or nil
@@ -409,8 +428,7 @@ local function Fill()
     frame.more:SetShown(hidden > 0)
     frame.more.text:SetText(L["Show %d more"]:format(hidden))
     frame.more.Light(frame.more:IsMouseOver())
-    local p = th.panel
-    frame.fade.dark:SetGradient("VERTICAL", CreateColor(p[1], p[2], p[3], 1), CreateColor(p[1], p[2], p[3], 0))
+    PaintFade(th, FOOT + PICK_FOOT + (hidden > 0 and MORE_H or 0) - PAD)
     frame.scroll:SetPoint("TOPLEFT", SIDE - PAD, -top + PAD)
     frame.scroll:SetHeight(room + 2 * PAD)
     frame.holder:SetHeight(y + 2 * PAD)
@@ -479,7 +497,6 @@ local function BuildMore(f)
     f.fade:SetSize(BODY_W + 2 * PAD, FADE_H + PAD)
     f.fade.dark = f.fade:CreateTexture(nil, "OVERLAY")
     f.fade.dark:SetAllPoints()
-    f.fade.dark:SetTexture(WHITE)
     function f.ShowFade()
         f.fade:SetShown(f.more:IsShown() or (f.below or 0) - (f.scroll.bar:GetValue() or 0) > 1)
     end
@@ -576,7 +593,7 @@ local function Build()
         GameTooltip:Show()
     end)
     f.done:SetScript("OnLeave", GameTooltip_Hide)
-    ns.DressWindow(f, { title = L["Who's this for?"], paint = function(th)
+    ns.DressWindow(f, { title = L["Who's this for?"], back = "BackMail", paint = function(th)
         f.scroll.bar:Paint(th)
         Fill()
     end })

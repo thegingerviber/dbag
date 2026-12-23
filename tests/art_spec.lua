@@ -259,6 +259,16 @@ describe("painted themes", function()
         for _, s in pairs(SETS) do s._topK = nil end
     end)
 
+    it("a painted background fills any window without stretching, and keeps its bottom", function()
+        for _, s in ipairs({ { 360, 380 }, { 900, 600 }, { 500, 900 }, { 400, 400 } }) do
+            local l, r, t, b = Logic.Cover(s[1], s[2])
+            assert.is_true(math.abs((r - l) / (b - t) - s[1] / s[2]) < 1e-6)
+            assert.equal(1, b)
+            assert.is_true(l >= 0 and r <= 1 and t >= 0)
+        end
+        assert.same({ 0, 1, 0, 1 }, { Logic.Cover(0, 0) })
+    end)
+
     -- The Send to alts window (MailPost.lua's sizes). Full designs are drawn at
     -- 0.55 there and minimalist ones at full size (ns.DressWindow, Window.lua).
     for id, set in pairs(SETS) do it(id .. " stays clear of the Send to alts window", function()

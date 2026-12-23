@@ -1963,7 +1963,7 @@ local function CreateMainFrame()
             end
         end
         chrome:SetFrameLevel(top)
-        bg:SetColorTexture(th.panel[1], th.panel[2], th.panel[3], dbagDB.bgAlpha or 0.97)
+        ns.PaintBack(bg, "BackBags", th, dbagDB.bgAlpha or 0.97)
         Gradient(shade, "VERTICAL", 0, 0, 0, 0.30, 0)
         band.TOP:SetVertexColor(unpack(th.trim)); band.LEFT:SetVertexColor(unpack(th.trim))
         band.BOTTOM:SetVertexColor(unpack(th.dark)); band.RIGHT:SetVertexColor(unpack(th.dark))
@@ -1991,6 +1991,8 @@ local function CreateMainFrame()
         if ns.PaintViews then ns.PaintViews() end
         RequestRefresh()
     end)
+
+    main:HookScript("OnSizeChanged", function() ns.FitBack(bg) end)
 
     local pt = dbagDB.point
     if pt then main:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])

@@ -1091,6 +1091,14 @@ function Logic.ArtFill(set, border)
     return out
 end
 
+-- The part of a square picture that fills a w x h window without stretching it:
+-- left, right, top, bottom, as fractions. It keeps the bottom, where the scene is.
+function Logic.Cover(w, h)
+    if not w or not h or w <= 0 or h <= 0 then return 0, 1, 0, 1 end
+    if w >= h then return 0, 1, 1 - h / w, 1 end
+    return 0.5 - w / h / 2, 0.5 + w / h / 2, 0, 1
+end
+
 -- The narrowest window a painted theme fits without its ornaments crowding
 -- dbag's parts (dbag widens the window to this when needed)
 function Logic.ArtMinWidth(set, h, k)

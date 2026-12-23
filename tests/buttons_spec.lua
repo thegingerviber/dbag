@@ -274,4 +274,17 @@ describe("themed buttons", function()
             f:close()
         end
     end)
+
+    it("have both painted backgrounds in every theme that lists them", function()
+        local ns = Setup()
+        assert(loadfile("Window.lua"))("dbag", ns)
+        for id in pairs(ns.PAINTED_BACKS) do
+            for name, size in pairs({ BackBags = 1024, BackMail = 512 }) do
+                local path = "Media/" .. ns.ART_SETS[id].folder .. "/" .. name .. ".tga"
+                local f = assert(io.open(path, "rb"), path)
+                assert.equal(18 + size * size * 4, f:seek("end"), path)
+                f:close()
+            end
+        end
+    end)
 end)
