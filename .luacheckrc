@@ -38,7 +38,7 @@ read_globals = {
     "GetKeyRingSize", "GetRealmName", "GetTime", "GetBuildInfo", "GetLocale", "UnitClass", "UnitLevel", "UnitName",
     "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "PlaySound", "GetAddOnMemoryUsage",
     "UpdateAddOnMemoryUsage", "debugprofilestop", "SpellIsTargeting", "HandleModifiedItemClick", "DressUpFrame", "IsModifierKeyDown", "geterrorhandler", "CloseBankFrame",
-    "ClearSendMail", "ClickSendMailItemButton", "SendMail", "time", "date", "wipe",
+    "ClearSendMail", "ClickSendMailItemButton", "SendMail", "GetSendMailPrice", "SetSendMailMoney", "SetSendMailCOD", "MailFrame", "CLASS_ICON_TCOORDS", "time", "date", "wipe",
     -- constants and tables
     "SOUNDKIT", "NUM_BAG_SLOTS", "NUM_CONTAINER_FRAMES", "ATTACHMENTS_MAX_SEND", "BACKPACK_TOOLTIP", "KEYRING",
     "STANDARD_TEXT_FONT", "NEW_ITEM_ATLAS_BY_QUALITY", "RAID_CLASS_COLORS", "ChatTypeInfo", "YES", "NO",

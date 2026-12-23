@@ -676,18 +676,39 @@ function Logic.ArtLayout(set, w, h, k)
     return out
 end
 
+-- A character's name in full. WoW Forever names have two parts, and only the
+-- two together are unique, so mail needs both. rec.surname is nil until dBag
+-- has seen the character log in since it started saving surnames.
+function Logic.FullName(rec, key)
+    local first = rec.name or (key and key:match("^[^-]+")) or "?"
+    if rec.surname and rec.surname ~= "" then return first .. " " .. rec.surname end
+    return first
+end
+
 -- Characters you can mail from this one: same realm (the list passed in
 -- already is), not yourself, and not the other faction once we know it.
--- Most recently mailed first, then by name. chars: { { key, rec } }
-function Logic.MailAlts(chars, myKey, myFaction, recent)
-    recent = recent or {}
+-- By name, so the order never changes under your mouse. chars: { { key, rec } }
+-- known: false when their surname hasn't been saved yet.
+function Logic.MailAltList(chars, myKey, myFaction)
     local out = {}
     for _, c in ipairs(chars) do
         local r = c.rec or {}
         if c.key ~= myKey and (not r.faction or not myFaction or r.faction == myFaction) then
-            out[#out + 1] = r.name or c.key:match("^[^-]+")
+            out[#out + 1] = { key = c.key, name = Logic.FullName(r, c.key), class = r.class, known = r.surname ~= nil }
         end
     end
+    table.sort(out, function(x, y)
+        if x.name ~= y.name then return x.name < y.name end
+        return x.key < y.key
+    end)
+    return out
+end
+
+-- The same alts' names, most recently mailed first
+function Logic.MailAlts(chars, myKey, myFaction, recent)
+    recent = recent or {}
+    local out = {}
+    for i, a in ipairs(Logic.MailAltList(chars, myKey, myFaction)) do out[i] = a.name end
     table.sort(out, function(x, y)
         local rx, ry = recent[x] or 0, recent[y] or 0
         if rx ~= ry then return rx > ry end
@@ -696,24 +717,67 @@ function Logic.MailAlts(chars, myKey, myFaction, recent)
     return out
 end
 
--- How many name buttons fit in `room` pixels, keeping `more` pixels for a
--- "more" button when they don't all fit. widths: each button's width.
-function Logic.FitButtons(widths, room, gap, more)
-    local used = 0
-    for i, w in ipairs(widths) do
-        used = used + w + (i > 1 and gap or 0)
-        if used > room then
-            -- not all fit: count again with the "more" button's room kept back
-            local n, u = 0, more + gap
-            for _, w2 in ipairs(widths) do
-                if u + w2 + gap > room then break end
-                n, u = n + 1, u + w2 + gap
-            end
-            return n, true
-        end
+-- Picking items for alts. marks: "bag:slot" -> { id, to, who }, this
+-- character's own; who is the alt's key. A click puts the stack on that alt's
+-- list, moves it there from another alt's, or takes it off again.
+-- Returns true when it's now on the list.
+function Logic.PickMail(marks, slotKey, itemID, who)
+    local m = marks[slotKey]
+    if m and m.id == itemID and m.to == "mail" and m.who == who then
+        marks[slotKey] = nil
+        return false
     end
-    return #widths, false
+    marks[slotKey] = { id = itemID, to = "mail", who = who }
+    return true
 end
+
+-- Who a slot's item is waiting for: an alt's key, "" (nobody picked yet) or nil
+function Logic.MailWho(marks, assign, slotKey, itemID)
+    local m = marks[slotKey]
+    if m and m.id == itemID then
+        if m.to == "mail" then return m.who or "" end
+        return nil
+    end
+    if assign and assign[itemID] == "mail" then return "" end
+    return nil
+end
+
+function Logic.TakeOffMail(marks, assign, slotKey, itemID)
+    local m = marks[slotKey]
+    if m and m.id == itemID and m.to == "mail" then marks[slotKey] = nil
+    elseif assign and assign[itemID] == "mail" then assign[itemID] = nil end
+end
+
+-- What's waiting, one group per alt in the alts' order, each { id, name,
+-- class, known, items }. Items with no alt picked go to the "always send to"
+-- name from settings, or into a last group with none = true.
+function Logic.GroupMail(entries, alts, always)
+    local byKey, out = {}, {}
+    local list = {}
+    for _, a in ipairs(alts) do
+        local g = { id = a.key, name = a.name, class = a.class, known = a.known, items = {} }
+        list[#list + 1], byKey[a.key] = g, g
+    end
+    local rest
+    always = (always or ""):match("^%s*(.-)%s*$")
+    if always ~= "" then
+        for _, g in ipairs(list) do
+            if g.name:lower() == always:lower() then rest = g break end
+        end
+        rest = rest or { id = "name:" .. always, name = always, known = true, items = {} }
+    else
+        rest = { id = "none", none = true, items = {} }
+    end
+    if not byKey[rest.id] then list[#list + 1] = rest end
+    for _, e in ipairs(entries) do
+        local g = byKey[e.who] or rest
+        g.items[#g.items + 1] = e
+    end
+    for _, g in ipairs(list) do if #g.items > 0 then out[#out + 1] = g end end
+    return out
+end
+
+function Logic.Letters(stacks, max) return math.ceil(stacks / (max or 12)) end
 
 -- Free space, split the way a player thinks about it: ordinary bag space
 -- for loot, and each special bag (quiver, ammo pouch, reagent bag...) on its
@@ -795,6 +859,7 @@ end
 -- (lowercase). Bare /dbag opens the settings (KAN-51); /dbag bags opens bags.
 local SLASH = {
     [""] = "settings", config = "settings", settings = "settings", options = "settings",
+    post = "post", mail = "post",
     bags = "bags", open = "bags", show = "bags",
     view = "view", theme = "theme", cols = "cols", reset = "reset", lock = "lock",
     clear = "clear", clearall = "clearall", minimap = "minimap",

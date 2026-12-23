@@ -236,7 +236,7 @@ local function MenuRow(i)
     r.forget:SetScript("OnLeave", function(self) ns.UseFont(self.x, "GameFontDisableSmall"); GameTooltip_Hide() end)
     r.forget:SetScript("OnClick", function()
         local rec = ns.CharacterRecord(r.key) or {}
-        StaticPopup_Show("DBAG_FORGET_CHARACTER", rec.name or r.key, nil, r.key)
+        StaticPopup_Show("DBAG_FORGET_CHARACTER", Logic.FullName(rec, r.key), nil, r.key)
     end)
     -- gold sits on the name line, and the details line stops short of the
     -- buttons, so nothing overlaps
@@ -300,7 +300,7 @@ function ns.OpenCharacterMenu()
         r.key = c.key
         local cr, cg, cb = ClassColor(rec.class)
         r.dot:SetVertexColor(cr, cg, cb)
-        r.name:SetText(rec.name or c.key)
+        r.name:SetText(Logic.FullName(rec, c.key))
         r.name:SetTextColor(cr, cg, cb)
         local seen = rec.snapBankAt and L["bank saved %s"]:format(Logic.Ago(now - rec.snapBankAt))
             or L["bank not saved yet"]
@@ -533,6 +533,9 @@ local function SideRow(i)
     r.dot:SetPoint("LEFT", 11, 0)
     r.name = ns.Text(r, "GameFontHighlightSmall")
     r.name:SetPoint("LEFT", r.dot, "RIGHT", 8, 0)
+    r.name:SetPoint("RIGHT", -2, 0) -- a long full name is cut short; the tooltip has it all
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
     ns.FlatHighlight(r)
     r:SetScript("OnClick", function() ns.ShowView(r.key, "bags") end)
     r:SetScript("OnEnter", function(self)
@@ -556,7 +559,7 @@ local function PaintSideList(th)
             r.key = c.key
             local cr, cg, cb = ClassColor(c.rec.class)
             r.dot:SetVertexColor(cr, cg, cb)
-            r.name:SetText((c.rec.name or c.key) .. (c.key == ns.MyKey() and (" (" .. L["you"] .. ")") or ""))
+            r.name:SetText(Logic.FullName(c.rec, c.key) .. (c.key == ns.MyKey() and (" (" .. L["you"] .. ")") or ""))
             r.name:SetTextColor(cr, cg, cb)
             r:Show()
         end

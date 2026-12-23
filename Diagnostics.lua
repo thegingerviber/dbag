@@ -53,7 +53,7 @@ local function BuildReport()
     local assigned = 0
     for _ in pairs(dbagDB.assign) do assigned = assigned + 1 end
     local marked, chars = 0, 0
-    for _ in pairs(dbagDB.slotAssign or {}) do marked = marked + 1 end
+    for _ in pairs(ns.Marks()) do marked = marked + 1 end
     for _ in pairs(dbagInventory or {}) do chars = chars + 1 end
     add("Marked stacks: %d   Characters recorded: %d   Showing: %s   Mail to: %s", marked, chars,
         ns.Source and ns.Source() or "?", (dbagDB.mailTo ~= "" and dbagDB.mailTo) or "-")

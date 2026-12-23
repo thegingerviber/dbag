@@ -14,6 +14,8 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 ## Where things stand
 - **Released version:** 1.5.3 (tagged 22 December 2026)
 - **In progress:** settings menu clean-up as 1.6.0, on the `settings-cleanup` branch (1.5.4 was never released; its fixes are in 1.6.0). Built from the mock-ups Dave approved on 23 December, waiting for Dave to try it in game and approve the update notes
+- **In progress:** post for your alts, on the `mail-queue` branch (built on `settings-cleanup`). Phase: **Concept**, waiting for Dave to try it in game
+- Both are merged on `settings-and-mail` as 1.7.0, the build to test on Dave's PC
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -48,13 +50,16 @@ Still to agree with Dave:
 ## Quirks
 - Never give an edit box its own `GetFontObject()`: it copies itself without end and WoW closes with STACK_OVERFLOW. Use `ns.UseBoxFont`. `tests/fonts_spec.lua` checks for it.
 - WoW saves crash reports in its `Errors` folder. They include the Lua stack, so read them first.
-- Addons can't send mail in Forever. dBag fills in the letter and the player presses Send.
+- Sending mail: we used to think addons can't send in Forever. Other addons report that they can, if the letter is given about 0.3s to settle before `SendMail` and about 1s passes before the next. 1.6.0 does that, and falls back to the player pressing Send. Not yet confirmed by Dave in game.
+- `UnitName("player")` gives the first name and then the surname. Mail needs both. dBag saves the surname at login (`rec.surname`); nil means not seen since 1.6.0.
+- Marked stacks (mail, vendor, auction) are saved per character in `rec.marks`; read them with `ns.Marks()`.
+- Item buttons are protected, so picking items for alts puts dBag's own covers on top and never changes the buttons.
 - Lua allows a function at most 60 outside variables. The redraw in `Core.lua` is split up because of this.
 - Bag buttons are protected, so the window can't be freely changed in combat.
 - Blizzard's item buttons keep a fixed frame level, so dBag sets it itself or clicks go to the wrong thing.
 - All three views share the same columns and slot size.
 - The width of the tabs row follows the character's name, so long names can change the layout.
-- `HasSendMailItem`, `GetMerchantItemID`, `C_Item.GetItemFamily`, `C_Item.DoesItemExistByID`, `MenuUtil` and `UnitGUID` aren't confirmed in Forever. dBag must work without them.
+- `SendMail`, `GetSendMailPrice`, `SetSendMailMoney`, `SetSendMailCOD`, `HasSendMailItem`, `GetMerchantItemID`, `C_Item.GetItemFamily`, `C_Item.DoesItemExistByID`, `MenuUtil` and `UnitGUID` aren't confirmed in Forever. dBag must work without them.
 
 ## Past bugs to recheck
 **Window and layout**
@@ -85,8 +90,9 @@ Still to agree with Dave:
 - [ ] The bank doesn't jump around
 - [ ] Each character keeps its own theme when switching
 - [ ] Two characters with the same name don't overwrite each other
-- [ ] Each alt button in Mail to Alt picks the right alt
-- [ ] Clicking Letter always works, even with an unsent letter open
+- [ ] Send now posts to the right alt, when several share a first name
+- [ ] Send now works with an unsent letter already open
+- [ ] Marks survive logging in on another character and back
 
 ## Decisions
 - Feedback comes through CurseForge comments only. The in-game links were removed on 3 December.
