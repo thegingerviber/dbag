@@ -19,7 +19,6 @@ ns.CHANGELOG = {
             "Got alts with the same first name? dBag now shows surnames too. Log in on each one once so it can learn them.",
             "Selling now clears your whole Vendor section in one go. Grey junk goes first and gear last, so Buyback keeps what you'd miss most.",
             "Tidier settings, with short explanations on each page. Selling shows which gear your rules pick out before anything is sold, and each font in the list shows in its own lettering.",
-            "Fixed: the mouse wheel no longer changes sliders by accident. Press Enter to save a typed Mail to Alt name.",
         },
     },
     {
