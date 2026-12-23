@@ -1361,7 +1361,6 @@ local function Refresh()
         main.bankBar:SetPoint("TOPRIGHT", main, "TOPRIGHT", -PADDING, y)
         y = y - main.bankBar:GetHeight() - SECTION_GAP
     end
-    if ns.Picking() then y = ns.PlacePickStrip(contentX, y, cols * rowH - SPACING) - SECTION_GAP end
     local t = ns.Theme()
 
     if view == "onebag" then
@@ -1741,7 +1740,7 @@ local function CreateMainFrame()
     letter:SetPoint("RIGHT", search, "LEFT", -8, 0)
     letter:SetFrameLevel(main:GetFrameLevel() + 17)
     letter:SetScript("OnClick", function() ns.TogglePicking() end)
-    TooltipOn(letter, L["Send to alts"], L["Click an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
+    TooltipOn(letter, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
     ns.BuildMailPick(main)
 
     -- in the title bar with the lock and cog, the same size as them

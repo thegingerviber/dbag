@@ -17,7 +17,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - **In progress:** post for your alts, on the `mail-queue` branch (built on `settings-cleanup`). Phase: **Concept**, waiting for Dave to try it in game
 - Both are merged on `settings-and-mail`, the build to test on Dave's PC. Its version stays at 1.7.1 for test installs: Dave wants the number raised only for a release
 - **In progress:** buttons that follow the theme, on `themed-buttons` (built on `settings-and-mail`). Dave picked the Filled look on 23 December. Next: ChatGPT icon sets for each class and faction. Not yet seen in game
-- **In progress:** themed mail windows (drop-down picking strip, list of alts, mailbox window), on `themed-mail`, built on `themed-buttons` and `settings-and-mail`. Phase: **Full build**. Mock-up approved by Dave on 23 December; waiting for Dave to try it in game
+- **In progress:** the "Send to alts" window (MailPost.lua), which sits beside the bags while you pick and beside the mail window at a mailbox, on `alts-popup`, built on `themed-mail`. It replaced the picking strip inside the bags. Phase: **Full build**. Mock-up approved by Dave on 23 December; waiting for Dave to try it in game
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -96,7 +96,7 @@ Still to agree with Dave:
 - [ ] Two characters with the same name don't overwrite each other
 - [ ] Send now posts to the right alt, when several share a first name
 - [ ] The mailbox window shrinks and grows from its top edge, and stays where it was dragged
-- [ ] The picking strip fits a narrow window, with nothing overlapping Done
+- [ ] The Send to alts window opens beside the bags on whichever side has room
 - [ ] Send now works with an unsent letter already open
 - [ ] Marks survive logging in on another character and back
 
