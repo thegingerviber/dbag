@@ -94,6 +94,19 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 
+    it("lights a picked item up in the alt's class colour, and puts it out again", function()
+        local game, ns, errors = Load({ RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.49, b = 0.04 } } })
+        local h = ns.ItemHighlight(game.env.CreateFrame("Button"))
+        local colour
+        for _, t in ipairs(h.parts) do rawset(t, "SetColorTexture", function(_, r, g, b) colour = { r, g, b } end) end
+        h:Set("Alt-Forever#1")
+        assert.same({ 1, 0.49, 0.04 }, colour)
+        for _, t in ipairs(h.parts) do assert.is_true(t:IsShown()) end
+        h:Set(nil)
+        for _, t in ipairs(h.parts) do assert.is_false(t:IsShown()) end
+        assert.same({}, errors)
+    end)
+
     it("stops picking when a fight starts, and when the window closes", function()
         local game, ns, errors = Load()
         ns.ShowBags(); ns.StartPicking()

@@ -433,9 +433,8 @@ local function GetButton(bag, slot)
     o.dot = Disc(b:CreateTexture(nil, "OVERLAY", nil, 4))
     o.dot:SetSize(8, 8)
     o.dot:SetPoint("CENTER", o.dotRing)
-    -- whose post it's in: their class icon, in the top right corner
-    o.mail = ns.ClassBadge(b, 16)
-    o.mail:SetPoint("TOPRIGHT", 3, 3)
+    -- whose post it's in: lit up in their class colour, with their class icon
+    o.mail = ns.ItemHighlight(b)
     overlay[b] = o
 
     -- Shortcuts run before Blizzard's own click handling, which stays untouched.

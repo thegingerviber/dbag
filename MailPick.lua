@@ -79,6 +79,46 @@ function ns.ClassBadge(parent, size)
     return b
 end
 
+-- An item picked for an alt: a thick edge and a tint in their class colour,
+-- so it stands out from the thin item quality border, and their badge (for
+-- anyone who can't tell the colours apart). Set(who) works as on a badge.
+local EDGE = 3
+function ns.ItemHighlight(button)
+    local h = { parts = {}, badge = ns.ClassBadge(button, 18) }
+    h.badge:SetPoint("TOPRIGHT", 4, 4)
+    local tint = button:CreateTexture(nil, "ARTWORK", nil, 1)
+    tint:SetAllPoints()
+    tint.alpha = 0.22
+    h.parts[1] = tint
+    for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local t = button:CreateTexture(nil, "OVERLAY", nil, 4)
+        local x, y = 0, 0 -- straddles the icon's edge, so neighbours' edges don't meet
+        if side == "LEFT" then x = -1 elseif side == "RIGHT" then x = 1 elseif side == "TOP" then y = 1 else y = -1 end
+        if side == "TOP" or side == "BOTTOM" then
+            t:SetHeight(EDGE)
+            t:SetPoint(side .. "LEFT", -1, y)
+            t:SetPoint(side .. "RIGHT", 1, y)
+        else
+            t:SetWidth(EDGE)
+            t:SetPoint("TOP" .. side, x, 1)
+            t:SetPoint("BOTTOM" .. side, x, -1)
+        end
+        t.alpha = 1
+        h.parts[#h.parts + 1] = t
+    end
+    function h:Set(who)
+        self.badge:Set(who)
+        local rec = who and who ~= "" and ns.CharacterRecord(who)
+        local r, g, b = ns.ClassRGB(rec and rec.class) -- grey when no alt's been picked
+        for _, t in ipairs(self.parts) do
+            t:SetColorTexture(r, g, b, t.alpha)
+            t:SetShown(who ~= nil and who ~= false)
+        end
+    end
+    h:Set(nil)
+    return h
+end
+
 ----------------------------------------------------------------------
 -- The covers over your items
 ----------------------------------------------------------------------
@@ -113,9 +153,8 @@ end
 local function Cover(key)
     local c = covers[key]
     if c then return c end
-    c = CreateFrame("Button", nil, main, "BackdropTemplate")
+    c = CreateFrame("Button", nil, main)
     c:RegisterForClicks("LeftButtonUp")
-    c:SetBackdrop({ edgeFile = WHITE, edgeSize = 2 })
     c.dim = c:CreateTexture(nil, "ARTWORK")
     c.dim:SetAllPoints()
     c.dim:SetColorTexture(0, 0, 0, 0.7)
@@ -136,14 +175,6 @@ function ns.CoverForPicking(b, e)
     c:ClearAllPoints()
     c:SetAllPoints(b)
     c.dim:SetShown(not Pickable(e.info))
-    local who = ns.MailWho(e.bag, e.slot, e.info.itemID)
-    local rec = who and who ~= "" and ns.CharacterRecord(who)
-    if rec and Pickable(e.info) then
-        local r, g, bl = ns.ClassRGB(rec.class)
-        c:SetBackdropBorderColor(r, g, bl, 1)
-    else
-        c:SetBackdropBorderColor(0, 0, 0, 0)
-    end
     c:Show()
 end
 
