@@ -243,6 +243,22 @@ describe("the bag window with everything loaded", function()
         scroll:GetScript("OnScrollRangeChanged")(scroll, nil, 0); assert.is_false(bar:IsShown()); assert.equal(0, bar:GetValue())
     end)
 
+    it("paints the scroll bar in themes that have one, and a plain one in the rest", function()
+        local _, ns, errors = Load()
+        local bar = ns.SlimScroll(nil).bar
+        for id, set in pairs(ns.ART_SETS) do
+            local plain = { 1, 1, 1 }
+            bar:Paint({ art = id, trim = plain })
+            assert.equal(ns.PAINTED_BARS[id] and "Interface\\AddOns\\dbag\\Media\\" .. set.folder .. "\\Scroll" or nil, bar.picture)
+            if bar.picture then
+                local f = assert(io.open("Media/" .. set.folder .. "/Scroll.tga", "rb"))
+                assert.equal(18 + 64 * 256 * 4, f:seek("end")); f:close()
+            end
+            bar:Paint({ trim = plain }); assert.is_nil(bar.picture)
+        end
+        assert.same({}, errors)
+    end)
+
     it("skips the names when there's only one alt", function()
         local game, ns, errors = Load(nil, true)
         ns.ShowBags(); ns.StartPicking(); game.RunTimers()

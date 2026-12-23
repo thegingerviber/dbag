@@ -126,6 +126,38 @@ end
 -- scroll.bar:Paint(theme) colours it, and scroll.OnScrolled is called as it moves.
 -- The bar is dBag's own, not the game's slider, so the thumb always follows the
 -- mouse and a click above or below it jumps there.
+-- Themes listed in PAINTED_BARS have a painted one (tools/make_scroll.py).
+ns.PAINTED_BARS = { hunter = true }
+
+-- One part of Scroll.tga (64 x 256, 12/7 of its real size): a top, a middle that
+-- stretches and a bottom, laid along `on`. x: its left in the picture, tall: its
+-- height there, last: how much of each end keeps its shape
+local function BarPart(bar, on, layer, x, tall, last)
+    local t, wide, stay = {}, 28 * 7 / 12, last * 7 / 12
+    for i = 1, 3 do
+        t[i] = bar:CreateTexture(nil, "ARTWORK", nil, layer)
+        t[i]:SetWidth(wide)
+    end
+    t[1]:SetHeight(stay)
+    t[1]:SetPoint("TOP", on, "TOP")
+    t[3]:SetHeight(stay)
+    t[3]:SetPoint("BOTTOM", on, "BOTTOM")
+    t[2]:SetPoint("TOP", t[1], "BOTTOM")
+    t[2]:SetPoint("BOTTOM", t[3], "TOP")
+    local y = { 2, 2 + last, 2 + tall - last, 2 + tall }
+    return function(file)
+        for i = 1, 3 do
+            t[i]:SetShown(file ~= nil)
+            if file then
+                t[i]:SetTexture(file)
+                t[i]:SetTexCoord(x / 64, (x + 28) / 64, y[i] / 256, y[i + 1] / 256)
+            end
+        end
+    end, function(light)
+        for i = 1, 3 do t[i]:SetVertexColor(light, light, light) end
+    end
+end
+
 function ns.SlimScroll(parent)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
     local bar = CreateFrame("Frame", nil, parent)
@@ -141,6 +173,8 @@ function ns.SlimScroll(parent)
     thumb:SetTexture(WHITE)
     thumb:SetWidth(6)
     bar.thumb = thumb
+    local PaintTrack = BarPart(bar, bar, 1, 34, 252, 24)
+    local PaintHandle, LightHandle = BarPart(bar, thumb, 2, 2, 96, 16)
     bar:Hide()
 
     -- How long the thumb is, and how far it can travel
@@ -161,8 +195,20 @@ function ns.SlimScroll(parent)
         Place()
         if scroll.OnScrolled then scroll.OnScrolled(value) end
     end
-    function bar:Paint(th) thumb:SetVertexColor(unpack(th.trim)) end
-    local function Light() thumb:SetAlpha((held or bar:IsMouseOver()) and 1 or 0.75) end
+    local function Light()
+        local lit = held or bar:IsMouseOver()
+        thumb:SetAlpha(bar.picture and 0 or lit and 1 or 0.75)
+        LightHandle(lit and 1 or 0.85)
+    end
+    function bar:Paint(th)
+        local set = th.art and ns.PAINTED_BARS[th.art] and ns.ART_SETS and ns.ART_SETS[th.art]
+        bar.picture = set and "Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. set.folder .. "\\Scroll" or nil
+        PaintTrack(bar.picture)
+        PaintHandle(bar.picture)
+        track:SetShown(not bar.picture)
+        thumb:SetVertexColor(unpack(th.trim))
+        Light()
+    end
     Light()
 
     -- How far down the bar the mouse is
