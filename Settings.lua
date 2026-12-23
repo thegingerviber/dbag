@@ -40,7 +40,7 @@ end
 
 -- Plain-words tooltips for controls built without one, looked up by label
 local TIPS = {
-    [L["Mail to Alt sends to"]] = L["Ask each time: at a mailbox, the Mail to Alt heading shows a button for each of your alts on this realm. Or pick one alt to always send to."],
+    [L["Mail to Alt sends to"]] = L["Where items you put in Mail to Alt go when you haven't picked an alt for them. Leave it on Ask each time to pick an alt yourself, with the letter button in your bags."],
     [L["Sell gear of quality"]] = L["Weapons and armour of this quality or lower go to Vendor by themselves. Only gear: cloth, herbs and other trade goods are never moved. Anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
     [L["Sell gear below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell on, these sell as soon as you open a vendor."],
     [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level."],
@@ -916,7 +916,7 @@ StaticPopupDialogs["DBAG_RESET_CATEGORIES"] = {
 StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
     text = L["Put every item you've dragged into a section back to automatic sorting?"],
     button1 = YES, button2 = NO,
-    OnAccept = function() wipe(dbagDB.assign); wipe(dbagDB.slotAssign); ns.Refresh() end,
+    OnAccept = function() wipe(dbagDB.assign); wipe(ns.Marks()); ns.Refresh() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 

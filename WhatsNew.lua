@@ -11,6 +11,13 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.6.0", date = "December 2026",
+        notes = {
+            "Post for your alts: press the new letter button in your bags, click an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
+            "Got alts with the same first name? dBag now shows surnames too. Log in on each one once so it can learn them.",
+        },
+    },
+    {
         version = "1.5.4", date = "December 2026",
         notes = {
             "Settings fixes: the mouse wheel no longer changes sliders by accident, and settings reopen on the page you left.",

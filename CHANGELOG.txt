@@ -1,3 +1,8 @@
+1.6.0
+- New: post for your alts. Pick an alt in your bags, click the items they should get, then press Send now for each alt at a mailbox
+- New: alts are shown with their surname. Log in on each one once so dBag can learn it
+- Fixed: stacks marked for Mail to Alt, Vendor or the Auction House could be lost when you switched character
+
 1.5.4
 - Fixed: scrolling the mouse wheel over a slider in settings no longer changes it, including Sell gear below item level
 - Fixed: settings reopen on the page you left, even after switching to a class without the Ammo page

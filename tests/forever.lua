@@ -28,13 +28,14 @@ forever.CONFIRMED = {
 }
 -- Used by dBag but NOT yet confirmed on Forever. The stand-in leaves these
 -- out, so dBag's code must work without them:
---   HasSendMailItem, GetMerchantItemID, C_Item.GetItemFamily,
+--   SendMail, GetSendMailPrice, SetSendMailMoney, SetSendMailCOD, HasSendMailItem, GetMerchantItemID, C_Item.GetItemFamily,
 --   C_Item.DoesItemExistByID, MenuUtil, UnitGUID
 
 -- A frame that accepts any method call and remembers its scripts, enough
 -- for files that make an event frame when they load
 local FakeFrame
-local SIZES = { GetStringWidth = 40, GetWidth = 40, GetHeight = 18 }
+local SIZES = { GetStringWidth = 40, GetWidth = 40, GetHeight = 18, GetStringHeight = 12, GetFrameLevel = 1,
+    GetScale = 1, GetEffectiveScale = 1, GetLeft = 100, GetRight = 700, GetTop = 700, GetBottom = 100, GetValue = 0 }
 FakeFrame = function()
     local scripts, frame, shown, text = {}, {}, true, nil
     return setmetatable(frame, { __index = function(_, k)
@@ -50,7 +51,10 @@ FakeFrame = function()
         if k == "SetText" then return function(_, t) text = t end end
         if k == "GetText" then return function() return text end end
         if SIZES[k] then return function() return SIZES[k] end end
-        if k == "GetFontString" or k:match("^Create") then return function() return FakeFrame() end end
+        if k == "GetFontString" or k == "GetThumbTexture" or k:match("^Create") then
+            return function() local c = FakeFrame(); rawset(c, "GetParent", function() return frame end); return c end
+        end
+        if k == "GetRegions" then return function() end end
         return function() end
     end })
 end
@@ -105,7 +109,7 @@ function forever.Game(opts)
             local it = bags[bag] and bags[bag].items[slot]
             if not it then return nil end
             local name = (items[it[1]] or {}).name or ("item " .. it[1])
-            return { itemID = it[1], stackCount = it[2], isLocked = it.locked or false,
+            return { itemID = it[1], stackCount = it[2], isLocked = it.locked or false, isBound = it.bound or false,
                 hyperlink = "|cffffffff|Hitem:" .. it[1] .. "::::|h[" .. name .. "]|h|r", quality = 1 }
         end,
         GetContainerNumFreeSlots = function(bag)
@@ -157,8 +161,15 @@ function forever.Game(opts)
         end,
         SendMailNameEditBox = { SetText = function(_, t) g.to = t end },
         SendMailSubjectEditBox = { SetText = function(_, t) g.subject = t end },
+        -- not confirmed on Forever by dBag yet (other addons use it): only there
+        -- when a test says so. Like the game, it takes the letter away and
+        -- answers with an event, which the test fires.
+        SendMail = opts.sendMail and function(to, subject)
+            g.posted = g.posted or {}
+            g.posted[#g.posted + 1] = { to = to, subject = subject, items = g.letter }
+        end or nil,
         MailFrameTab2 = { Click = function() end },
-        UnitName = function() return opts.me or "Honkychonk" end,
+        UnitName = function() return opts.me or "Honkychonk", opts.surname end, -- Forever: the second value is the surname
         UnitFactionGroup = function() return "Alliance" end,
         CreateFrame = function() local f = FakeFrame(); g.frames[#g.frames + 1] = f; return f end,
         C_Timer = {
@@ -213,6 +224,12 @@ function forever.Game(opts)
         local t = g.timers
         g.timers = {}
         for _, w in ipairs(t) do w.fn() end
+    end
+    -- the game's answer to a letter: the items leave your bags
+    function g.LetterGoes()
+        for _, it in pairs(g.letter) do bags[it.bag].items[it.slot] = nil end
+        g.letter = {}
+        for _, f in ipairs(g.frames) do f:Fire("MAIL_SEND_SUCCESS") end
     end
     g.env = env
     return g

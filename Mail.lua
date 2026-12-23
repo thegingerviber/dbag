@@ -1,209 +1,281 @@
--- dbag "Mail to Alt": items you put in the Mail section are sent, up to 12
--- a letter, at a mailbox: to the alt you click in the section's heading, or
--- with one button when settings name an alt to always send to. dBag fills in
--- Blizzard's mail window; you press its Send (addons can't send mail here).
--- Uses Blizzard's own Send Mail frame, so postage and the usual
--- mail rules apply. Soulbound items can't be mailed and are skipped.
+-- dBag post for your alts. Items picked for an alt in the bags (MailPick.lua)
+-- wait here until you're at a mailbox, then go out a letter at a time, 12
+-- stacks a letter, when you press Send now for that alt (MailPost.lua).
+--
+-- Sending: fill Blizzard's Send Mail tab, wait a moment for the items to
+-- register, send, wait for the game's answer, then the next letter. Sending
+-- too soon after attaching, or straight from the "it went" event, is
+-- ignored by the game. If the game won't let dBag send at all, the letter is
+-- left filled in and you press Blizzard's Send yourself.
 
 local ADDON, ns = ...
-local L, Log, TAG = ns.L, ns.Log, ns.TAG
+local L, Log, TAG, Logic = ns.L, ns.Log, ns.TAG, ns.Logic
 local C_Container, C_Timer = C_Container, C_Timer
 
-local mailOpen, sending, sentCount, sentTo = false, false, 0, ""
+local SETTLE  = 0.3 -- for attached items to register
+local BETWEEN = 1   -- after a letter goes, before starting the next
+local ERROR_WAIT = 2 -- after an error message, in case the letter went anyway
+local TIMEOUT = 10  -- no answer from the game
+
+local mailOpen = false
+local post            -- the alt being posted to now, or nil
+local results = {}    -- this mailbox visit: group id -> { state, text }
+local manualOnly = false -- the game has refused to let dBag send this session
 
 function ns.MailOpen() return mailOpen end
+function ns.MailBusy() return post ~= nil and post.state ~= "manual" end
+-- state: "busy", "manual" (press Blizzard's Send), "sent" or "failed"
+function ns.MailResult(id) local r = results[id]; if r then return r.state, r.text end end
+function ns.MailResults() return results end
 
-local function Trim(v) return v and v:match("^%s*(.-)%s*$") or "" end
+local function MaxStacks() return ATTACHMENTS_MAX_SEND or 12 end
 
--- Your alts on this realm and faction, most recently mailed first
-function ns.MailAlts()
-    local r = UnitFactionGroup("player")
-    return ns.Logic.MailAlts(ns.Characters and ns.Characters() or {}, ns.MyKey and ns.MyKey(), r, dbagDB.mailRecent)
+local function Changed()
+    if ns.RefreshPost then ns.RefreshPost() end
 end
 
--- Puts up to 12 queued items, the name and a subject into Blizzard's Send
--- Mail window. Every click says what happened in chat, never nothing.
-local function FillLetter(to)
-    local list = ns.GetMailList()
-    local max, n = ATTACHMENTS_MAX_SEND or 12, 0
-    for i = 1, #list do
-        if n >= max then break end
-        -- only an item that's still where dBag last saw it (see ns.StillThere)
-        if ns.StillThere(list[i]) then
-            C_Container.PickupContainerItem(list[i][1], list[i][2])
-            ClickSendMailItemButton(n + 1)
-            if CursorHasItem() then ClearCursor() else n = n + 1 end
+----------------------------------------------------------------------
+-- Who can be posted to, and what's waiting
+----------------------------------------------------------------------
+-- Your alts on this realm and faction: { key, name (in full), class, known }
+function ns.MailAltList()
+    return Logic.MailAltList(ns.Characters and ns.Characters() or {}, ns.MyKey and ns.MyKey(), UnitFactionGroup("player"))
+end
+
+-- Just their names, most recently mailed first (for the settings list)
+function ns.MailAlts()
+    return Logic.MailAlts(ns.Characters and ns.Characters() or {}, ns.MyKey and ns.MyKey(),
+        UnitFactionGroup("player"), dbagDB.mailRecent)
+end
+
+-- Is this slot's item waiting to be posted? Returns the alt's key, or "" when
+-- no alt has been picked for it, or nil.
+function ns.MailWho(bag, slot, itemID)
+    return Logic.MailWho(ns.Marks(), dbagDB.assign, bag .. ":" .. slot, itemID)
+end
+
+-- Everything waiting, one group per alt (see Logic.GroupMail). Read from the
+-- bags each time, so it's right even when the bag window is closed.
+function ns.MailQueue()
+    local entries = {}
+    for _, bag in ipairs(ns.BagIDs()) do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            local who = info and info.itemID and not info.isBound and ns.MailWho(bag, slot, info.itemID)
+            if who then
+                entries[#entries + 1] = { bag, slot, info.itemID, who = who, icon = info.iconFileID,
+                    count = info.stackCount or 1, link = info.hyperlink }
+            end
         end
     end
-    if n == 0 then print(TAG .. L["couldn't attach those items (they may still be on the letter: try again in a moment)."]) return end
-    sending, sentCount, sentTo = true, n, to
-    local subject = L["dBag: %d items"]:format(n)
-    if SendMailNameEditBox then SendMailNameEditBox:SetText(to) end
-    if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(subject) end
-    -- The game doesn't let addons press Send on WoW Forever, so the letter
-    -- stops here, filled in and ready for your click on Blizzard's Send
-    print(TAG .. L["letter to %s filled in with %d items: press Send to post it."]:format(to, n))
+    return Logic.GroupMail(entries, ns.MailAltList(), dbagDB.mailTo)
 end
 
-function ns.SendMailBatch(to)
-    to = Trim(to or dbagDB.mailTo)
-    if not mailOpen then print(TAG .. L["open a mailbox first."]) return end
-    if to == "" then print(TAG .. L["pick an alt in the Mail to Alt heading first."]) return end
-    if to:lower() == UnitName("player"):lower() then print(TAG .. L["you can't mail yourself; choose another character."]) return end
-    if InCombatLockdown() then print(TAG .. L["not in combat."]) return end
-    if #ns.GetMailList() == 0 then print(TAG .. L["nothing in Mail to Alt that can be mailed."]) return end
+local function FindGroup(id)
+    for _, g in ipairs(ns.MailQueue()) do if g.id == id then return g end end
+end
+
+-- Takes one item off the list
+function ns.MailTakeOff(bag, slot, itemID)
+    Logic.TakeOffMail(ns.Marks(), dbagDB.assign, bag .. ":" .. slot, itemID)
+    if ns.Refresh then ns.Refresh() end
+    Changed()
+end
+
+----------------------------------------------------------------------
+-- Sending
+----------------------------------------------------------------------
+-- A wait that only counts if nothing else has happened to this post since
+local function After(sec, fn)
+    local p = post
+    p.token = (p.token or 0) + 1
+    local token = p.token
+    C_Timer.After(sec, function()
+        if post == p and p.token == token then ns.SafeCall("posting", fn) end
+    end)
+end
+
+local function SetState(state, text)
+    post.state = state
+    results[post.id] = { state = state, text = text }
+    Changed()
+end
+
+local function Fail(why)
+    Log("WARN", "post to %s stopped: %s", post.name, why)
+    print(TAG .. L["the post to %s stopped: %s"]:format(post.name, why))
+    SetState("failed", why)
+    post = nil
+    Changed()
+end
+
+local function Attached()
+    if not HasSendMailItem then return nil end -- can't tell
+    local n = 0
+    for i = 1, MaxStacks() do if HasSendMailItem(i) then n = n + 1 end end
+    return n
+end
+
+local function Finish()
+    local text = L["%d stacks posted"]:format(post.sent)
+    if post.cost > 0 then text = text .. " " .. L["for %s"]:format(GetMoneyString(post.cost, true)) end
+    print(TAG .. L["sent %d stacks to %s."]:format(post.sent, post.name))
+    Log("INFO", "posted %d stacks to %s", post.sent, post.name)
+    dbagDB.mailRecent = dbagDB.mailRecent or {}
+    dbagDB.mailRecent[post.name] = time()
+    SetState("sent", text)
+    post = nil
+    Changed()
+    if ns.Refresh then ns.Refresh() end
+end
+
+-- The letter's ready but you have to press Blizzard's Send
+local function Manual(text)
+    post.token = (post.token or 0) + 1 -- stop waiting
+    SetState("manual", text)
+end
+
+local function Send(tries)
+    if not mailOpen then return end
+    local have = Attached()
+    if have and have < #post.slots and tries < 4 then
+        return After(SETTLE, function() Send(tries + 1) end)
+    end
+    if have == 0 then return Fail(L["the items wouldn't go on the letter. Try again in a moment."]) end
+    local price = GetSendMailPrice and GetSendMailPrice() or 0
+    if price > GetMoney() then
+        ClearSendMail()
+        return Fail(L["not enough gold for the postage."])
+    end
+    post.price, post.err = price, nil
+    if manualOnly or not SendMail then return Manual(L["Press Send on the mail window"]) end
+    if SetSendMailMoney then SetSendMailMoney(0) end
+    if SetSendMailCOD then SetSendMailCOD(0) end
+    post.state = "waiting"
+    After(TIMEOUT, function() Manual(L["No answer from the game. If the letter's still there, press Send on the mail window"]) end)
+    local p = post
+    local ok, err = pcall(SendMail, post.name, post.subject, "")
+    if post ~= p then return end -- answered straight away
+    if not ok then
+        Log("ERROR", "SendMail failed: %s", tostring(err))
+        manualOnly = true
+        Manual(L["Press Send on the mail window"])
+    end
+end
+
+local function Letter(tries)
+    tries = tries or 1
+    if not mailOpen then return end
+    local group = FindGroup(post.id)
+    if not group then return Finish() end
+    post.slots = {}
     if CursorHasItem() then ClearCursor() end
-
-    -- Blizzard's Send Mail tab. Anything already on the letter (from an
-    -- earlier click you didn't send) goes back to your bags first; those
-    -- items stay locked for a moment, so the filling waits a beat.
-    if MailFrameTab2 and MailFrameTab2.Click then MailFrameTab2:Click() end
-    local attached = false
-    for i = 1, ATTACHMENTS_MAX_SEND or 12 do
-        if HasSendMailItem and HasSendMailItem(i) then attached = true break end
+    for _, it in ipairs(group.items) do
+        if #post.slots >= MaxStacks() then break end
+        -- only an item that's still where dBag last saw it, and free to move
+        if ns.StillThere(it) then
+            C_Container.PickupContainerItem(it[1], it[2])
+            ClickSendMailItemButton(#post.slots + 1)
+            if CursorHasItem() then ClearCursor() else post.slots[#post.slots + 1] = it end
+        end
     end
-    if ClearSendMail then ClearSendMail() end
-    if attached then
-        C_Timer.After(0.3, function() if mailOpen then FillLetter(to) end end)
-    else
-        FillLetter(to)
+    if #post.slots == 0 then
+        -- items stay locked for a moment after coming off a letter
+        if tries < 3 then return After(BETWEEN, function() Letter(tries + 1) end) end
+        return Fail(L["the game wouldn't take the items that are left."])
     end
+    post.subject = L["dBag: %d stacks"]:format(#post.slots)
+    -- filled in too, so the letter is ready if you need to press Send yourself
+    if SendMailNameEditBox then SendMailNameEditBox:SetText(post.name) end
+    if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(post.subject) end
+    SetState("busy", L["Sending..."])
+    After(SETTLE, function() Send(1) end)
 end
 
-----------------------------------------------------------------------
--- The Mail to Alt heading: a Send button for a set alt, or a button per alt
-----------------------------------------------------------------------
-local NAME_GAP, MORE_W = 4, 22
-
-local function NameTip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    local sec = self:GetParent()
-    if sec.queued > 0 then
-        GameTooltip:SetText(L["Letter to %s with %d items"]:format(self.name, math.min(sec.queued, ATTACHMENTS_MAX_SEND or 12)), 1, 1, 1)
-        GameTooltip:AddLine(L["Fills in the mail window. Then press its Send button (the game doesn't let addons send mail). Up to 12 items a letter; postage applies."], nil, nil, nil, true)
-    else
-        GameTooltip:SetText(self.name, 1, 1, 1)
-        GameTooltip:AddLine(L["Put items in Mail to Alt to send them here."], nil, nil, nil, true)
-    end
-    GameTooltip:Show()
-end
-
-local function NameButton(sec, i)
-    sec.alts = sec.alts or {}
-    local b = sec.alts[i]
-    if b then return b end
-    b = CreateFrame("Button", nil, sec, "UIPanelButtonTemplate")
-    b:SetHeight(18)
-    b:SetMotionScriptsWhileDisabled(true)
-    b:SetScript("OnClick", function(self) ns.SendMailBatch(self.name) end)
-    b:SetScript("OnEnter", NameTip)
-    b:SetScript("OnLeave", GameTooltip_Hide)
-    sec.alts[i] = b
-    return b
-end
-
-local function MoreButton(sec)
-    if sec.more then return sec.more end
-    local b = CreateFrame("Button", nil, sec, "UIPanelButtonTemplate")
-    b:SetSize(MORE_W, 18)
-    b:SetText("\194\187") -- the » sign
-    b:SetMotionScriptsWhileDisabled(true)
-    b:SetScript("OnClick", function(self)
-        MenuUtil.CreateContextMenu(self, function(_, root)
-            root:CreateTitle(L["Send to"])
-            for _, name in ipairs(self.rest) do
-                root:CreateButton(name, function() ns.SendMailBatch(name) end)
-            end
-        end)
-    end)
-    b:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["More alts"], 1, 1, 1)
-        GameTooltip:AddLine(table.concat(self.rest, ", "), nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", GameTooltip_Hide)
-    sec.more = b
-    return b
-end
-
-local rest = {}
--- Called on every redraw of the Mail to Alt heading. width: the heading's width.
-function ns.PaintMailHeader(sec, queued, isSnapshot, width)
-    sec.queued = queued
-    for _, b in ipairs(sec.alts or {}) do b:Hide() end
-    if sec.more then sec.more:Hide() end
-    local to = Trim(dbagDB.mailTo)
-    local open = mailOpen and not isSnapshot
-    sec.extra:ClearAllPoints()
-
-    if to ~= "" then -- always to one alt: the single Send button
-        sec.send:Show()
-        sec.send:SetEnabled(open and queued > 0)
-        sec.extra:SetPoint("RIGHT", sec.send, "LEFT", -8, 0)
-        sec.extra:SetText(L["to %s"]:format(to))
+-- Posts everything waiting for one alt. id: the group's id from ns.MailQueue
+function ns.PostTo(id)
+    if not mailOpen then print(TAG .. L["open a mailbox first."]) return end
+    if InCombatLockdown() then print(TAG .. L["not in combat."]) return end
+    if ns.MailBusy() then return end -- one at a time; the buttons are greyed out
+    local group = FindGroup(id)
+    if not group or group.none then return end
+    if not group.known then
+        print(TAG .. L["log in on %s once so dBag learns their surname. The game needs the full name."]:format(group.name))
         return
     end
-    sec.send:Hide()
-    sec.extra:SetPoint("RIGHT", sec.send, "RIGHT", -2, 0) -- the hidden Send button marks the heading's middle
-    local names = open and ns.MailAlts() or {}
-    if not open then sec.extra:SetText(isSnapshot and "" or L["pick an alt at a mailbox"]) return end
-    if #names == 0 then sec.extra:SetText(L["no alts yet: add one in settings"]) return end
-    sec.extra:SetText("")
+    post = { id = id, name = group.name, sent = 0, cost = 0 }
+    SetState("busy", L["Sending..."])
+    -- Blizzard's Send Mail tab. Anything already on the letter goes back to
+    -- your bags first, and stays locked for a moment, so the filling waits.
+    if MailFrameTab2 and MailFrameTab2.Click then MailFrameTab2:Click() end
+    if ClearSendMail then ClearSendMail() end
+    After(SETTLE, Letter)
+end
 
-    -- buttons from the right edge leftwards, stopping short of the title
-    local widths = {}
-    for i, name in ipairs(names) do
-        local b = NameButton(sec, i)
-        b:SetText(name)
-        b.name = name
-        widths[i] = math.max(50, math.ceil(b:GetFontString():GetStringWidth()) + 20)
+local function LetterWent()
+    local marks = ns.Marks()
+    local went = 0
+    for _, it in ipairs(post.slots) do
+        -- after your own press of Send, check it was this letter that went:
+        -- an item still sitting free in its slot wasn't on it
+        if post.state ~= "manual" or not ns.StillThere(it) then
+            local key = it[1] .. ":" .. it[2]
+            marks[key] = nil
+            went = went + 1
+        end
     end
-    local left = 5 + 20 + 7 + sec.title:GetStringWidth() + 6 + sec.count:GetStringWidth() + 12
-    local hasMenu = MenuUtil and MenuUtil.CreateContextMenu
-    local n, overflow = ns.Logic.FitButtons(widths, width - left - 4, NAME_GAP, hasMenu and MORE_W or 0)
-    local anchor, x = sec.send, 0
-    if overflow and hasMenu then
-        wipe(rest)
-        for i = n + 1, #names do rest[#rest + 1] = names[i] end
-        local m = MoreButton(sec)
-        m.rest = rest
-        m:SetEnabled(queued > 0)
-        m:ClearAllPoints()
-        m:SetPoint("RIGHT", sec.send, "RIGHT", 0, 0)
-        m:Show()
-        anchor, x = m, -NAME_GAP
-    end
-    for i = n, 1, -1 do -- placed right to left, so the most recent alt sits nearest the title
-        local b = sec.alts[i]
-        b:SetWidth(widths[i])
-        b:ClearAllPoints()
-        b:SetPoint("RIGHT", anchor, anchor == sec.send and "RIGHT" or "LEFT", x, 0)
-        b:SetEnabled(queued > 0)
-        b:Show()
-        anchor, x = b, -NAME_GAP
-    end
+    if went == 0 then return end
+    post.sent, post.cost = post.sent + went, post.cost + (post.price or 0)
+    post.state, post.slots = "busy", {}
+    After(BETWEEN, Letter)
 end
 
 local f = CreateFrame("Frame")
-for _, e in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED" }) do f:RegisterEvent(e) end
-f:SetScript("OnEvent", function(_, event)
+for _, e in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "UI_ERROR_MESSAGE",
+    "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "BAG_UPDATE_DELAYED" }) do f:RegisterEvent(e) end
+f:SetScript("OnEvent", function(_, event, a, b)
     if event == "MAIL_SHOW" then
         mailOpen = true
         if dbagDB and dbagDB.openAtVendor and ns.ShowBags then ns.ShowBags() end
         if ns.Refresh then ns.Refresh() end
+        if ns.ShowPost and #ns.MailQueue() > 0 then ns.ShowPost() end
     elseif event == "MAIL_CLOSED" then
-        mailOpen, sending = false, false
+        if not mailOpen then return end -- the game can say this twice
+        mailOpen, post = false, nil
+        for k in pairs(results) do results[k] = nil end
+        if ns.HidePost then ns.HidePost() end
         if ns.Refresh then ns.Refresh() end
-    elseif event == "MAIL_SEND_SUCCESS" and sending then
-        sending = false
-        print(TAG .. L["sent %d items to %s."]:format(sentCount, sentTo))
-        Log("INFO", "mailed %d items to %s", sentCount, sentTo)
-        dbagDB.mailRecent = dbagDB.mailRecent or {}
-        dbagDB.mailRecent[sentTo] = time()
-        if ns.Refresh then ns.Refresh() end
-    elseif event == "MAIL_FAILED" and sending then
-        sending = false
-        print(TAG .. L["the mail didn't send (not enough gold for postage, or the name is wrong?)."])
+    elseif event == "BAG_UPDATE_DELAYED" then
+        if mailOpen then Changed() end
+    elseif not post then
+        return
+    elseif event == "MAIL_SEND_SUCCESS" then
+        if post.state == "waiting" then LetterWent()
+        elseif post.state == "manual" then After(0.5, LetterWent) end -- let the bags catch up first
+    elseif post.state ~= "waiting" then
+        return
+    elseif event == "MAIL_FAILED" then
+        ClearSendMail() -- the items go back to your bags, still on the list
+        Fail(post.err or L["the game refused the letter."])
+    elseif event == "UI_ERROR_MESSAGE" and type(b) == "string" then
+        -- usually the reason a letter failed ("Cannot find mail recipient"),
+        -- but not always followed by MAIL_FAILED
+        post.err = b
+        After(ERROR_WAIT, function() ClearSendMail(); Fail(post.err) end)
+    elseif (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") and a == ADDON then
+        manualOnly = true
+        Manual(L["Press Send on the mail window"])
     end
 end)
+
+----------------------------------------------------------------------
+-- The Mail to Alt heading in the bags: how much is waiting, and a button
+----------------------------------------------------------------------
+function ns.PaintMailHeader(sec, isSnapshot)
+    sec.send:SetShown(not isSnapshot)
+    sec.send:SetText(mailOpen and L["Post"] or L["Pick"])
+    sec.extra:SetText("")
+end
+function ns.MailHeaderClick()
+    if mailOpen then ns.ShowPost() else ns.StartPicking() end
+end

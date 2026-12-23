@@ -53,7 +53,6 @@ local defaults = {
     ammoBuy = false, ammoBuyID = "current", ammoKeep = "fill", -- ammo restock at vendors (off)
     useBank = true,                           -- show the bank in dbag instead of Blizzard's window
     mailTo = "",                              -- the alt the Mail section sends to
-    slotAssign = {},                          -- "bag:slot" -> { id = itemID, to = "mail"/"vendor" }: one stack, not every stack
     debug = false,
     assign = {},
     catOrder = {}, catColor = {}, catName = {}, catHidden = {}, -- your category order, colours, names, hidden ones
@@ -83,8 +82,7 @@ local main
 local holders, buttons = {}, {}
 local catSections, bagSections = {}, {}
 local searchText, filter = "", nil  -- filter: nil (All) or a section id
-local vendorList, ahList, mailList = {}, {}, {}
-ns.GetMailList = function() return mailList end
+local vendorList, ahList = {}, {}
 ns.GetVendorList = function() return vendorList end
 local ahOpen = false
 
@@ -224,10 +222,14 @@ local function VendorRule()
 end
 local function Categorize(bag, slot, info, f)
     local key = bag .. ":" .. slot
-    local sa = dbagDB.slotAssign[key]
+    local sa = ns.Marks()[key]
     if sa then
-        if sa.id == info.itemID and SectionExists(sa.to) then return Shown(sa.to) end
-        dbagDB.slotAssign[key] = nil -- a different item is here now: the mark was for the old one
+        if sa.id == info.itemID and SectionExists(sa.to) then
+            -- while you pick items for alts, they stay where they are
+            if not (sa.to == "mail" and ns.Picking()) then return Shown(sa.to) end
+        else
+            ns.Marks()[key] = nil -- a different item is here now: the mark was for the old one
+        end
     end
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
@@ -308,7 +310,7 @@ function ns.SpecialBagIDs()
 end
 ns.IsSlotLocked = function(bag, slot)
     local key = bag .. ":" .. slot
-    return dbagDB.slotAssign[key] and true or false -- stacks marked for mail or vendor stay put
+    return ns.Marks()[key] and true or false -- stacks marked for mail or vendor stay put
 end
 
 local function BagNameAndIcon(bag)
@@ -355,14 +357,14 @@ function ns.ToggleAssign(bag, slot, target)
     if not (info and info.itemID) then return end
     local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     local key = bag .. ":" .. slot
-    local sa = dbagDB.slotAssign[key]
+    local sa = ns.Marks()[key]
     if Logic.PER_STACK[target] and dbagDB.assign[info.itemID] ~= target then
         -- Mail to Alt and Vendor take this one stack, not every stack of the item
         if sa and sa.id == info.itemID and sa.to == target then
-            dbagDB.slotAssign[key] = nil
+            ns.Marks()[key] = nil
             print(TAG .. L["%s is back to automatic sorting."]:format(name))
         else
-            dbagDB.slotAssign[key] = { id = info.itemID, to = target }
+            ns.Marks()[key] = { id = info.itemID, to = target }
             print(TAG .. L["this stack of %s now shows in %s."]:format(name, SECTION_BY_ID[target].title))
         end
     elseif dbagDB.assign[info.itemID] == target then
@@ -431,6 +433,9 @@ local function GetButton(bag, slot)
     o.dot = Disc(b:CreateTexture(nil, "OVERLAY", nil, 4))
     o.dot:SetSize(8, 8)
     o.dot:SetPoint("CENTER", o.dotRing)
+    -- whose post it's in: their class icon, in the top right corner
+    o.mail = ns.ClassBadge(b, 16)
+    o.mail:SetPoint("TOPRIGHT", 3, 3)
     overlay[b] = o
 
     -- Shortcuts run before Blizzard's own click handling, which stays untouched.
@@ -539,12 +544,14 @@ local function UpdateButton(b, e, showDot)
     o.hasItem = info ~= nil
     -- Skip the work if this button already shows exactly this: same item,
     -- count, lock, binding and section, same view, filter and search
+    local who = info and ns.MailWho(e.bag, e.slot, info.itemID)
     local key = (info and (info.hyperlink .. "|" .. (info.stackCount or 1) .. "|" .. tostring(info.isLocked)
         .. "|" .. tostring(info.isBound) .. "|" .. tostring(e.cat)) or "empty")
-        .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp
+        .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp .. "|" .. tostring(who)
 
     if o.key == key then return end
     o.key = key
+    o.mail:Set(who)
     SafeCall("new glow", UpdateNewGlow, b, e)
     if not info then
         SetTexture_(b, nil)
@@ -607,13 +614,13 @@ local function AssignCursorItem(sectionId)
     if Logic.PER_STACK[sectionId] and ns.lastPickup and C_Container.GetContainerItemID(ns.lastPickup[1], ns.lastPickup[2]) == itemID then
         local bag, slot = ns.lastPickup[1], ns.lastPickup[2]
         ClearCursor()
-        dbagDB.slotAssign[bag .. ":" .. slot] = { id = itemID, to = sectionId }
+        ns.Marks()[bag .. ":" .. slot] = { id = itemID, to = sectionId }
         print(TAG .. L["this stack of %s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
         ns.RefreshAfterAssign()
         return true
     end
     dbagDB.assign[itemID] = sectionId
-    Logic.ClearStackMark(dbagDB.slotAssign, ns.lastPickup, itemID) -- it's leaving Mail to Alt etc.
+    Logic.ClearStackMark(ns.Marks(), ns.lastPickup, itemID) -- it's leaving Mail to Alt etc.
     ClearCursor()
     print(TAG .. L["%s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
     ns.RefreshAfterAssign()
@@ -682,9 +689,10 @@ local function CreateSection(id, opts)
         local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         send:SetSize(50, 18)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
-        send:SetText(L["Letter"])
-        send:SetScript("OnClick", function() if ns.SendMailBatch then ns.SendMailBatch() end end)
-        TooltipOn(send, L["Letter to your alt"], L["At a mailbox: fills in the mail window with up to 12 items from this section and the alt chosen in dBag's settings. Then press its Send button (the game doesn't let addons send mail). Postage applies."])
+        send:SetText(L["Pick"])
+        send:SetScript("OnClick", function() ns.MailHeaderClick() end)
+        TooltipOn(send, function() return ns.MailOpen() and L["Post for your alts"] or L["Pick items for your alts"] end,
+            L["Away from a mailbox, this lets you pick an alt and click the items they should get. At a mailbox, it opens the list of what's waiting, with a Send now button for each alt."])
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", send, "LEFT", -8, 0)
         f.send = send
@@ -820,6 +828,7 @@ local function DrawItems(list, top, showDot)
         Place(b, i, top, scale)
         UpdateButton(b, e, showDot)
         b:Show()
+        if ns.Picking() then ns.CoverForPicking(b, e) end
         end
     end
     return math.ceil(#list / cols)
@@ -997,9 +1006,10 @@ local function ScanBags()
     for _, s in pairs(bagSections) do s:Hide() end
     for _, g in pairs(groups) do wipe(g) end
     for _, g in pairs(perBag) do wipe(g) end
-    wipe(allSlots); wipe(wornCache); wipe(vendorList); wipe(ahList); wipe(mailList)
+    wipe(allSlots); wipe(wornCache); wipe(vendorList); wipe(ahList)
     poolUsed = 0
     if ns.HideGhosts then ns.HideGhosts() end
+    ns.HidePickCovers()
     if snap then needRetry = false; GetBagList(); ScanSnapshot(); ComputeSpace(); return end
 
     local dragging = CursorItemID() ~= nil
@@ -1036,15 +1046,13 @@ local function ScanBags()
                     local kind = Logic.AmmoKind(f.subclassID)
                     ammo[kind] = ammo[kind] + count
                 end
-                if cat == "mail" then
-                    if not info.isBound and not info.isLocked then mailList[#mailList + 1] = { bag, slot, info.itemID } end
-                elseif cat == "vendor" then
+                if cat == "vendor" then
                     vendorValue = vendorValue + f.sell * count
                     if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot, info.itemID } end
                 end
             else
                 e = Entry(bag, slot, nil, nil, nil)
-                dbagDB.slotAssign[bag .. ":" .. slot] = nil -- the marked stack has gone (sold, mailed, moved)
+                ns.Marks()[bag .. ":" .. slot] = nil -- the marked stack has gone (sold, mailed, moved)
             end
             list[#list + 1] = e
             allSlots[#allSlots + 1] = e
@@ -1081,7 +1089,7 @@ local function DrawCategorySection(def, y)
             end
             sec.extra:SetText(table.concat(parts, " · "))
         elseif def.id == "mail" then
-            ns.PaintMailHeader(sec, #mailList, snap ~= nil, cols * rowH - SPACING)
+            ns.PaintMailHeader(sec, snap ~= nil)
         elseif def.id == "vendor" then
             sec.extra:SetText(#items > 0 and (L["Sells for "] .. Money(vendorValue)) or "")
             sec.sell:SetEnabled(not snap and MerchantFrame and MerchantFrame:IsShown() and #vendorList > 0)
@@ -1128,7 +1136,7 @@ end
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
     SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
-    searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
+    searchW = 180, rowW = 540, -- the search box and the letter button beside it; the view tabs, Bags/Bank and character picker together
     searchRow = 28 } -- the search box's own row, in a narrow window
 -- The tabs row and search box in their usual places, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
@@ -1352,6 +1360,7 @@ local function Refresh()
         main.bankBar:SetPoint("TOPRIGHT", main, "TOPRIGHT", -PADDING, y)
         y = y - main.bankBar:GetHeight() - SECTION_GAP
     end
+    if ns.Picking() then y = ns.PlacePickStrip(contentX, y, cols * rowH - SPACING) - SECTION_GAP end
     local t = ns.Theme()
 
     if view == "onebag" then
@@ -1723,6 +1732,15 @@ local function CreateMainFrame()
     end)
     main.search = search
 
+    -- pick items for your alts (MailPick.lua): beside the search box
+    local letter = CreateFrame("Button", nil, main)
+    GoldIcon(letter, "Letter")
+    letter:SetPoint("RIGHT", search, "LEFT", -8, 0)
+    letter:SetFrameLevel(main:GetFrameLevel() + 17)
+    letter:SetScript("OnClick", function() ns.TogglePicking() end)
+    TooltipOn(letter, L["Pick items for your alts"], L["Click an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
+    ns.BuildMailPick(main)
+
     -- in the title bar with the lock and cog, the same size as them
     local sort = CreateFrame("Button", nil, main.chrome)
     sort:SetPoint("RIGHT", main.lock, "LEFT", -3, 0)
@@ -1785,7 +1803,7 @@ local function CreateMainFrame()
             if not itemID then return false end
             if id then return AssignCursorItem(id) end
             dbagDB.assign[itemID] = nil
-            Logic.ClearStackMark(dbagDB.slotAssign, ns.lastPickup, itemID)
+            Logic.ClearStackMark(ns.Marks(), ns.lastPickup, itemID)
             ClearCursor()
             print(TAG .. L["%s is back to automatic sorting."]:format(C_Item.GetItemNameByID(itemID) or L["Item"]))
             ns.RefreshAfterAssign()
@@ -1999,6 +2017,7 @@ local function CreateMainFrame()
             end
         end
         self.search:SetText("")
+        ns.StopPicking()
         if ns.SyncBlizzardClosed then ns.SyncBlizzardClosed() end
     end)
 
@@ -2267,6 +2286,7 @@ local function Help()
     print("  /dbag — " .. L["settings window"] .. " · /dbag bags — " .. L["open or close your bags"])
     print("  /dbag view categories | onebag | bags · /dbag theme <name>")
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
+    print("  /dbag post — " .. L["pick items for your alts"])
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
     print("  /dbag changes — " .. L["what's new in this version"])
@@ -2280,6 +2300,8 @@ SlashCmdList.DBAG = function(msg)
         ns.ToggleSettings()
     elseif action == "bags" then
         Toggle()
+    elseif action == "post" then
+        main:Show(); ns.StartPicking()
     elseif action == "view" then
         main:Show(); SetView(rest)
     elseif action == "theme" then
@@ -2308,7 +2330,7 @@ SlashCmdList.DBAG = function(msg)
         RequestRefresh()
     elseif action == "clearall" then
         wipe(dbagDB.assign)
-        wipe(dbagDB.slotAssign)
+        wipe(ns.Marks())
         RequestRefresh()
     elseif action == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
@@ -2338,6 +2360,7 @@ ns.UpdateTitle = function()
 end
 ns.SetSource = function(id)
     if id == "bank" and not bankOpen then id = "bags" end
+    ns.StopPicking()
     source = id
     snap = nil
     if ns.PaintViews then ns.PaintViews() end
@@ -2351,6 +2374,7 @@ ns.IsBankOpen = function() return bankOpen end
 ns.GetSnapshot = function() return snap end
 -- Shows a saved snapshot (see the `snap` note at the top)
 ns.SetSnapshot = function(s)
+    ns.StopPicking()
     snap = s
     wipe(snapInfo)
     lookStamp = lookStamp + 1
@@ -2482,7 +2506,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
         local o = owner and overlay[owner]
         if not (o and o.hasItem) then return end
         local info = GetContainerItemInfo(owner:GetParent():GetID(), owner:GetID())
-        local sa = dbagDB.slotAssign[owner:GetParent():GetID() .. ":" .. owner:GetID()]
+        local sa = ns.Marks()[owner:GetParent():GetID() .. ":" .. owner:GetID()]
         local assigned = info and (sa and sa.id == info.itemID and sa.to or dbagDB.assign[info.itemID])
         if ahOpen then return end -- shortcuts pause at the Auction House; nothing to add
         local a = ns.Theme().accent
