@@ -1745,7 +1745,7 @@ local function CreateMainFrame()
         end
     end)
     TooltipOn(sort, L["Sort into categories"],
-        L["Moves items so your bags follow the section order, and stacks partial stacks. Right-click for Blizzard's Clean Up."])
+        L["Tidies your bags into section order. Right-click for Blizzard's Clean Up."])
 
     -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
     local send = CreateFrame("Button", nil, main.chrome)

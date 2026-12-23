@@ -14,7 +14,8 @@ local _, ns = ...
 local L, TAG, Logic = ns.L, ns.TAG, ns.Logic
 local C_Container = C_Container
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local DOT = "Interface\\AddOns\\dbag\\Media\\Dot"
+local MEDIA = "Interface\\AddOns\\dbag\\Media\\"
+local DOT = MEDIA .. "Dot"
 
 local main
 local picking = false
@@ -82,40 +83,115 @@ function ns.ClassBadge(parent, size)
     return b
 end
 
--- An item picked for an alt: a thick edge and a tint in their class colour,
--- so it stands out from the thin item quality border, and their badge (for
--- anyone who can't tell the colours apart). Set(who) works as on a badge.
-local EDGE = 3
+-- An item picked for an alt: a thin edge in their class colour, a soft glow
+-- that breathes, a sparkle now and then, and their badge (for anyone who can't
+-- tell the colours apart). It pops as you pick it. Set(who) works as on a badge.
+local EDGE = 1.5
+local GLOW = 47 -- the glow reaches 5 past the icon (tools/make_sparkle.py)
+local SPARKLES = { { -13, 13, 20 }, { 12, -13, 16 } } -- from the icon's middle, and how big
+
+local function Anim(group, kind, sec, from, to, order)
+    local a = group:CreateAnimation(kind)
+    a:SetDuration(sec)
+    a:SetOrder(order or 1)
+    if kind == "Alpha" then
+        a:SetFromAlpha(from)
+        a:SetToAlpha(to)
+    end
+    return a
+end
+
+-- Made the first time an item's picked: most slots never need them
+local function Effects(button)
+    local fx = { loops = {}, tints = {} }
+    local function Light(file, size, layer)
+        local t = button:CreateTexture(nil, "OVERLAY", nil, layer)
+        t:SetTexture(MEDIA .. file)
+        t:SetBlendMode("ADD")
+        t:SetSize(size, size)
+        t:SetPoint("CENTER")
+        return t
+    end
+    fx.glow = Light("PickGlow", GLOW, 2)
+    local breathe = fx.glow:CreateAnimationGroup()
+    breathe:SetLooping("BOUNCE")
+    Anim(breathe, "Alpha", 1.2, 0.35, 0.85):SetSmoothing("IN_OUT")
+    fx.loops[1] = breathe
+    for i, at in ipairs(SPARKLES) do
+        local star = Light("Sparkle", at[3], 6)
+        star:SetPoint("CENTER", at[1], at[2])
+        star:SetAlpha(0)
+        local g = star:CreateAnimationGroup()
+        g:SetLooping("REPEAT")
+        Anim(g, "Alpha", 0.3, 0, 1, 1):SetStartDelay(0.4 + 2 * math.random()) -- so they don't all go at once
+        Anim(g, "Rotation", 0.7, nil, nil, 2):SetDegrees(45)
+        Anim(g, "Alpha", 0.7, 1, 0, 2)
+        Anim(g, "Alpha", 0.8, 0, 0, 3)
+        fx.loops[i + 1] = g
+        fx.tints[i] = star
+    end
+    -- the pop: a flash that bursts outwards as you pick it
+    fx.flash = Light("PickGlow", GLOW + 6, 3)
+    fx.flash:SetAlpha(0)
+    fx.pop = fx.flash:CreateAnimationGroup()
+    Anim(fx.pop, "Alpha", 0.4, 1, 0)
+    local grow = Anim(fx.pop, "Scale", 0.4)
+    if grow.SetScaleFrom then
+        grow:SetScaleFrom(0.8, 0.8)
+        grow:SetScaleTo(1.35, 1.35)
+    else
+        grow:SetScale(1.35, 1.35)
+    end
+    return fx
+end
+
 function ns.ItemHighlight(button)
     local h = { parts = {}, badge = ns.ClassBadge(button, 18) }
     h.badge:SetPoint("TOPRIGHT", 4, 4)
-    local tint = button:CreateTexture(nil, "ARTWORK", nil, 1)
-    tint:SetAllPoints()
-    tint.alpha = 0.22
-    h.parts[1] = tint
     for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local t = button:CreateTexture(nil, "OVERLAY", nil, 4)
-        local x, y = 0, 0 -- straddles the icon's edge, so neighbours' edges don't meet
-        if side == "LEFT" then x = -1 elseif side == "RIGHT" then x = 1 elseif side == "TOP" then y = 1 else y = -1 end
         if side == "TOP" or side == "BOTTOM" then
             t:SetHeight(EDGE)
-            t:SetPoint(side .. "LEFT", -1, y)
-            t:SetPoint(side .. "RIGHT", 1, y)
+            t:SetPoint(side .. "LEFT")
+            t:SetPoint(side .. "RIGHT")
         else
             t:SetWidth(EDGE)
-            t:SetPoint("TOP" .. side, x, 1)
-            t:SetPoint("BOTTOM" .. side, x, -1)
+            t:SetPoint("TOP" .. side)
+            t:SetPoint("BOTTOM" .. side)
         end
-        t.alpha = 1
         h.parts[#h.parts + 1] = t
     end
+    local fx
+    local function Play()
+        if not (fx and h.who) then return end
+        for _, g in ipairs(fx.loops) do if not g:IsPlaying() then g:Play() end end
+    end
+    button:HookScript("OnShow", Play) -- hiding the bags stops them
     function h:Set(who)
+        local was = self.who
+        self.who = who or nil
         self.badge:Set(who)
-        local rec = who and who ~= "" and ns.CharacterRecord(who)
+        for _, t in ipairs(self.parts) do t:SetShown(self.who ~= nil) end
+        if not who then
+            if was then
+                for _, g in ipairs(fx.loops) do g:Stop() end
+                fx.pop:Stop()
+                fx.glow:Hide()
+            end
+            return
+        end
+        fx = fx or Effects(button)
+        local rec = who ~= "" and ns.CharacterRecord(who)
         local r, g, b = ns.ClassRGB(rec and rec.class) -- grey when no alt's been picked
-        for _, t in ipairs(self.parts) do
-            t:SetColorTexture(r, g, b, t.alpha)
-            t:SetShown(who ~= nil and who ~= false)
+        for _, t in ipairs(self.parts) do t:SetColorTexture(r, g, b) end
+        fx.glow:SetVertexColor(r, g, b)
+        fx.glow:Show()
+        fx.flash:SetVertexColor(r, g, b)
+        for _, t in ipairs(fx.tints) do t:SetVertexColor((r + 2) / 3, (g + 2) / 3, (b + 2) / 3) end
+        Play()
+        if picking and was ~= who then
+            fx.pop:Stop()
+            fx.pop:Play()
         end
     end
     h:Set(nil)

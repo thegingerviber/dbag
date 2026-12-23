@@ -156,6 +156,8 @@ describe("the bag window with everything loaded", function()
         h:Set("Alt-Forever#1")
         assert.same({ 1, 0.49, 0.04 }, colour)
         for _, t in ipairs(h.parts) do assert.is_true(t:IsShown()) end
+        h:Set("Alt-Forever#1") -- a redraw, the bags closing and opening, no alt picked yet, then off
+        h:Set("")
         h:Set(nil)
         for _, t in ipairs(h.parts) do assert.is_false(t:IsShown()) end
         assert.same({}, errors)
