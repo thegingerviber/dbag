@@ -6,7 +6,8 @@ local _, ns = ...
 local L = ns.L
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
-local W, H, SIDE, TOP = 440, 448, 24, 64
+local W, SIDE, TOP, FOOT = 440, 24, 64, 28
+local MIN_H, MAX_H = 220, 448             -- as tall as it needs to be, between these; then it scrolls
 local BODY_W = W - 2 * SIDE - 14          -- less the scroll bar
 local ICON, ICON_GAP, ROW_PAD = 32, 5, 10
 local PER_ROW = math.floor((BODY_W - 2 * ROW_PAD + ICON_GAP) / (ICON + ICON_GAP))
@@ -49,6 +50,10 @@ local function Row(i)
     r:SetWidth(BODY_W)
     r:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     r:SetBackdropColor(0, 0, 0, 0.3)
+    r.stripe = r:CreateTexture(nil, "ARTWORK") -- in their class colour
+    r.stripe:SetWidth(3)
+    r.stripe:SetPoint("TOPLEFT")
+    r.stripe:SetPoint("BOTTOMLEFT")
     r.items = {}
     r.badge = ns.ClassBadge(r, 18)
     r.badge:SetPoint("TOPLEFT", ROW_PAD, -9)
@@ -79,6 +84,7 @@ local function Row(i)
     return r
 end
 
+local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:16:16|t"
 local GOOD, BAD, WARN = "|cff7fe07f", "|cffff7060", "|cffffb347"
 
 -- What the line under a name says, and what its button can do
@@ -120,10 +126,13 @@ local function Fill()
         r.badge:SetClass(g.class)
         r.name:SetText(g.none and L["Not picked yet"] or g.name)
         r.name:SetTextColor(ns.ClassRGB(g.class))
-        r.info:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+        r.stripe:SetColorTexture(ns.ClassRGB(g.class))
+        local state = ns.MailResult(g.id)
+        local ink = state == "busy" and th.accent or th.muted
+        r.info:SetTextColor(ink[1], ink[2], ink[3])
         r.send.id = g.id
         if g.sent then
-            r.info:SetText(GOOD .. L["Sent:"] .. "|r " .. g.sent)
+            r.info:SetText(TICK .. GOOD .. L["Sent:"] .. "|r " .. g.sent)
             r.send:Hide()
         else
             local line, can = Status(g)
@@ -155,19 +164,32 @@ local function Fill()
     frame.empty:SetShown(#groups == 0)
     frame.empty:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
     frame.body:SetHeight(math.max(y, 1))
+    local h = math.min(math.max(TOP + y - 8 + FOOT, MIN_H), MAX_H)
+    frame:SetHeight(h)
+    frame.scroll:SetHeight(h - TOP - FOOT)
+end
+
+-- Holds the window by its top left corner, so it grows and shrinks downwards
+local function HoldTop()
+    local left, top = frame:GetLeft(), frame:GetTop()
+    if not left or not top then return end
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
 end
 
 local function Place()
+    frame:SetHeight(MAX_H) -- a spot saved from another corner was saved at this height
     frame:ClearAllPoints()
     local p = dbagDB.postPoint
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
     elseif MailFrame then frame:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 44, 0)
     else frame:SetPoint("CENTER") end
+    if not (p == nil and MailFrame) then HoldTop() end
 end
 
 local function Build()
     local f = CreateFrame("Frame", "dbagPostFrame", UIParent)
-    f:SetSize(W, H)
+    f:SetSize(W, MAX_H)
     f:SetFrameStrata("HIGH")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
@@ -177,6 +199,7 @@ local function Build()
     f:SetScript("OnDragStart", function(self) if not dbagDB.locked then self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
+        HoldTop()
         local p, _, rp, x, y = self:GetPoint()
         dbagDB.postPoint = { p, rp, x, y }
     end)
@@ -184,7 +207,7 @@ local function Build()
     table.insert(UISpecialFrames, "dbagPostFrame") -- Escape closes it
     f.scroll = ns.SlimScroll(f)
     f.scroll:SetPoint("TOPLEFT", SIDE, -TOP)
-    f.scroll:SetSize(BODY_W, H - TOP - 28)
+    f.scroll:SetSize(BODY_W, MAX_H - TOP - FOOT)
     f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 5, 0)
     f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 5, 0)
     f.body = CreateFrame("Frame", nil, f.scroll)
