@@ -2,7 +2,8 @@
 """Cuts button icon sheets (4 x 2, white on black) into each theme's Media/<Folder>/Icons.tga.
 
 Usage: python3 tools/cut_icons.py <folder of sheets> <Media folder>
-Order: sort, locked, unlocked, settings / close, letter, done, sell.
+Order: sort, locked, unlocked, settings / close, letter, done, sell. The letter comes
+from envelope.png instead: Dave wants it plain, the same on every theme.
 Icons.tga is 128 x 64: the same grid in 32px cells, white, with brightness as transparency.
 """
 import struct
@@ -12,12 +13,14 @@ from PIL import Image, ImageDraw
 
 FOLDERS = {"hunter": "Hunter", "rogue": "Rogue", "paladin": "Paladin", "warrior": "Warrior", "priest": "Priest",
            "mage": "Mage", "warlock": "Warlock", "shaman": "Shaman", "druid": "Druid",
-           "horde": "FactionHorde", "alliance": "FactionAlliance"}
+           "horde": "FactionHorde", "alliance": "FactionAlliance", "stormwind": "Stormwind", "ironforge": "Ironforge",
+           "gnomeregan": "Gnomeregan", "kaldorei": "Kaldorei", "horde-orc": "Horde", "mulgore": "Mulgore",
+           "forsaken": "Forsaken", "zandalari": "Zandalari", "skyborne": "Skyborne"}
 CELL, FIT = 32, 30
 
 
 def tidy(name, sheet):
-    """Two icons that turned to mush when small."""
+    """Three icons that turned to mush when small."""
     d = ImageDraw.Draw(sheet)
     if name == "druid":  # the cog's leaf cut into its rim: a round hole instead
         d.ellipse((1236, 182, 1452, 398), fill=255)
@@ -31,32 +34,28 @@ def tidy(name, sheet):
         eye.paste(a, (0, 0), b)
         sheet.paste(0, (0, 0), eye)
         d.ellipse((1303, 680, 1355, 824), fill=255)
+    if name == "horde-orc":  # the coin's two tusks read as a goblet: one broad fang
+        d.ellipse((1178, 601, 1499, 922), fill=255)
+        d.polygon((1258, 690, 1419, 690, 1395, 790, 1338, 868, 1282, 790), fill=0)
     return sheet
 
 
-def envelope():
-    """Dave wants the letter plain, with nothing on top of it, so it's drawn here for every theme."""
-    k = 8
-    im = Image.new("L", (CELL * k, CELL * k), 0)
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((2 * k, 6 * k, 30 * k - 1, 26 * k - 1), 2 * k, fill=255)
-    d.line((2 * k, 7 * k, 16 * k, 18 * k, 30 * k, 7 * k), fill=0, width=round(2.4 * k), joint="curve")
-    return im.resize((CELL, CELL), Image.LANCZOS)
+def trimmed(cell):
+    icon = cell.crop(cell.point(lambda v: 255 if v > 60 else 0).getbbox())
+    k = FIT / max(icon.size)
+    return icon.resize((max(1, round(icon.width * k)), max(1, round(icon.height * k))), Image.LANCZOS)
 
 
 def main(src, media):
+    letter = trimmed(Image.open(Path(src) / "envelope.png").convert("L"))
     for name, folder in FOLDERS.items():
         sheet = tidy(name, Image.open(Path(src) / f"{name}.png").convert("L"))
         w, h = sheet.width // 4, sheet.height // 2
         out = Image.new("L", (CELL * 4, CELL * 2), 0)
         for i in range(8):
             cell = sheet.crop((i % 4 * w, i // 4 * h, (i % 4 + 1) * w, (i // 4 + 1) * h))
-            box = cell.point(lambda v: 255 if v > 60 else 0).getbbox()
-            icon = cell.crop(box)
-            k = FIT / max(icon.size)
-            icon = icon.resize((max(1, round(icon.width * k)), max(1, round(icon.height * k))), Image.LANCZOS)
+            icon = letter if i == 5 else trimmed(cell)
             out.paste(icon, (i % 4 * CELL + (CELL - icon.width) // 2, i // 4 * CELL + (CELL - icon.height) // 2))
-        out.paste(envelope(), (CELL, CELL))
         data = b"".join(bytes((255, 255, 255, a)) for a in out.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
         head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, out.width, out.height, 32, 8)  # bottom row first, like the other art
         (Path(media) / folder / "Icons.tga").write_bytes(head + data)

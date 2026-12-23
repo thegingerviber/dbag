@@ -6,17 +6,15 @@
 local ADDON, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
--- Themes with their own set of symbols: Media\<Folder>\Icons.tga, a grid four
--- across and two down (tools/cut_icons.py makes it). The rest use the plain
--- symbols in Media, and have none beside a button's words.
-ns.ICON_SETS = { Hunter = true, Rogue = true, Paladin = true, Warrior = true, Priest = true, Mage = true,
-    Warlock = true, Shaman = true, Druid = true, FactionHorde = true, FactionAlliance = true }
+-- Each painted theme has its own symbols: Media\<Folder>\Icons.tga, a grid four
+-- across and two down (tools/cut_icons.py makes it). The Blizzard theme uses the
+-- plain ones in Media, and has none beside a button's words.
 local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter = 5, Done = 6, Sell = 7 }
 
 -- The theme's own symbols file, or nil
 function ns.IconSet(th)
     local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
-    return set and ns.ICON_SETS[set.folder] and MEDIA .. set.folder .. "\\Icons" or nil
+    return set and MEDIA .. set.folder .. "\\Icons" or nil
 end
 
 -- A painted theme's buttons: Media\<Folder>\Buttons.tga, 256 x 128, with a long
@@ -54,7 +52,7 @@ end
 
 -- Dresses a button. Call it once, after the button has its own textures.
 --   opts.symbol: which symbol, named as in CELL above. A button with words
---                shows it beside them, on themes with their own set
+--                shows it beside them on painted themes
 --   opts.icon: the texture for it, on a button without words
 --   opts.wide: that button is wider than it's tall, so it needs the long art
 --   opts.gold: the symbol's colour on the Blizzard theme; without it, the

@@ -119,7 +119,7 @@ describe("themed buttons", function()
         assert.is_true(cross.shown)
     end)
 
-    it("use the theme's own symbols where it has a set, and the plain ones elsewhere", function()
+    it("use the theme's own symbols, and the plain ones on Blizzard's", function()
         local ns, Theme = Setup()
         local b, icon = Thing("Button"), Thing("Texture")
         b.regions = { icon }
@@ -128,14 +128,14 @@ describe("themed buttons", function()
         assert.same({ 0.25, 0.5, 0, 0.5 }, icon.coord)
         b:SetSymbol("Letter")
         assert.same({ 0.25, 0.5, 0.5, 1 }, icon.coord)
-        for _, id in ipairs({ "kaldorei", "blizzard" }) do
-            Theme(id)
-            assert.is_truthy(icon.file:find("Media\\Letter", 1, true))
-            assert.same({ 0, 1, 0, 1 }, icon.coord)
-        end
+        Theme("kaldorei")
+        assert.is_truthy(icon.file:find("Kaldorei\\Icons", 1, true))
+        Theme("blizzard")
+        assert.is_truthy(icon.file:find("Media\\Letter", 1, true))
+        assert.same({ 0, 1, 0, 1 }, icon.coord)
     end)
 
-    it("put a symbol beside the words, only on themes with a set", function()
+    it("put a symbol beside the words, but not on Blizzard's", function()
         local ns, Theme = Setup()
         local b = RedButton()
         b.words = b.regions[3]
@@ -143,21 +143,24 @@ describe("themed buttons", function()
         local mark = b.regions[#b.regions]
         assert.is_true(mark.shown)
         assert.equal(8, b.words.x)
-        Theme("kaldorei")
+        Theme("blizzard")
         assert.is_false(mark.shown)
         assert.equal(0, b.words.x)
     end)
 
-    it("have a symbols file for every set", function()
+    it("have a symbols file for every painted theme", function()
         local ns = Setup()
         local found = 0
-        for folder in pairs(ns.ICON_SETS) do
-            local f = assert(io.open("Media/" .. folder .. "/Icons.tga", "rb"), folder)
-            assert.equal(18 + 128 * 64 * 4, #f:read("*a"))
-            f:close()
+        for _, th in ipairs(ns.THEMES) do
+            assert.equal(th.native or false, ns.IconSet(th) == nil)
+            if not th.native then
+                found = found + 1
+                local f = assert(io.open("Media/" .. ns.ART_SETS[th.art].folder .. "/Icons.tga", "rb"), th.id)
+                assert.equal(18 + 128 * 64 * 4, #f:read("*a"))
+                f:close()
+            end
         end
-        for _, th in ipairs(ns.THEMES) do if ns.IconSet(th) then found = found + 1 end end
-        assert.equal(11, found)
+        assert.equal(20, found)
     end)
 
     it("are cut from the theme's own art, to fit their size", function()
