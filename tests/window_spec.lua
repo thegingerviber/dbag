@@ -63,6 +63,15 @@ local function Load(extra)
     return game, ns, errors
 end
 
+-- Chooses the alt from the picking strip's drop-down
+local function Choose(game)
+    for _, f in ipairs(game.frames) do if f.arrow and f.badge then f:Click() end end
+    for _, f in ipairs({ unpack(game.frames) }) do
+        if f.tick and f:IsShown() and f.alt and f.alt.key == "Alt-Forever#1" then f:Click() end
+    end
+    game.RunTimers()
+end
+
 describe("the bag window with everything loaded", function()
     it("picks items for an alt and posts them without an error", function()
         local game, ns, errors = Load()
@@ -73,8 +82,7 @@ describe("the bag window with everything loaded", function()
         -- nobody's chosen yet, so clicking an item does nothing
         for _, f in ipairs(game.frames) do if f.dim and f.slot then f:Click() end end
         assert.equal(0, #ns.MailQueue())
-        for _, f in ipairs(game.frames) do if f.key == "Alt-Forever#1" and f.known ~= nil then f:Click() end end
-        game.RunTimers()
+        Choose(game)
         -- click the covers over the three items: the soulbound one won't go
         local clicked = 0
         for _, f in ipairs(game.frames) do
@@ -159,7 +167,7 @@ describe("the bag window with everything loaded", function()
         ns.ShowBags(); game.RunTimers()
         local function Section() return (ns.CategoryOf(0, 1, game.env.C_Container.GetContainerItemInfo(0, 1))) end
         local function Click(test) for _, f in ipairs(game.frames) do if test(f) then f:Click() end end; game.RunTimers() end
-        local function PickAlt() Click(function(f) return f.key == "Alt-Forever#1" and f.known ~= nil end) end
+        local function PickAlt() Choose(game) end
         local function PickItem() Click(function(f) return f.dim and f.bag == 0 and f.slot == 1 end) end
         ns.ToggleAssign(0, 1, "ah")
         assert.equal("ah", Section())

@@ -788,6 +788,26 @@ function Logic.MailWaiting(groups)
     return stacks, alts, nobody
 end
 
+-- Where the parts of the picking strip go. room: the width beside Done; askW:
+-- how wide the question is. Returns { ask = shown?, dd, ddX, tip, tipX }, with
+-- 0 for a part that's left out. With no alts the tip takes all the room.
+function Logic.PickStripLayout(room, askW, gap, hasAlts)
+    if not hasAlts then return { ask = false, dd = 0, ddX = 0, tip = math.max(room, 40), tipX = 0 } end
+    local ask = room - askW - gap >= 130
+    local ddX = ask and askW + gap or 0
+    local dd = math.max(math.min(190, room - ddX), 40)
+    local tipX = ddX + dd + gap
+    local tip = room - tipX
+    return { ask = ask, dd = dd, ddX = ddX, tip = tip >= 90 and tip or 0, tipX = tipX }
+end
+
+-- A colour part of the way from a to b (0 to 1)
+function Logic.MixColor(a, b, part)
+    local out = {}
+    for i = 1, 3 do out[i] = a[i] + (b[i] - a[i]) * part end
+    return out
+end
+
 function Logic.Letters(stacks, max) return math.ceil(stacks / (max or 12)) end
 
 -- Free space, split the way a player thinks about it: ordinary bag space
