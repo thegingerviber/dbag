@@ -34,7 +34,7 @@ forever.CONFIRMED = {
 -- A frame that accepts any method call and remembers its scripts, enough
 -- for files that make an event frame when they load
 local FakeFrame
-local SIZES = { GetStringWidth = 40, GetWidth = 40, GetHeight = 18 }
+local SIZES = { GetStringWidth = 40, GetWidth = 40, GetHeight = 18, GetStringHeight = 12, GetUnboundedStringWidth = 40 }
 FakeFrame = function()
     local scripts, frame, shown, text = {}, {}, true, nil
     return setmetatable(frame, { __index = function(_, k)
