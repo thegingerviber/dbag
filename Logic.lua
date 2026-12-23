@@ -704,6 +704,34 @@ function Logic.MailAltList(chars, myKey, myFaction)
     return out
 end
 
+-- Splits that list for choosing from: the few mailed most recently, latest
+-- first, then everyone else by name. recent: full name -> when
+function Logic.RecentAlts(alts, recent, most)
+    local first, rest = {}, {}
+    recent = recent or {}
+    for _, a in ipairs(alts) do if recent[a.name] then first[#first + 1] = a end end
+    table.sort(first, function(x, y)
+        if recent[x.name] ~= recent[y.name] then return recent[x.name] > recent[y.name] end
+        return x.name < y.name
+    end)
+    local top = {}
+    while #first > most do first[#first] = nil end
+    for _, a in ipairs(first) do top[a] = true end
+    for _, a in ipairs(alts) do if not top[a] then rest[#rest + 1] = a end end
+    return first, rest
+end
+
+-- The alts whose name or class has every word typed
+function Logic.FindAlts(alts, text)
+    local out = {}
+    for _, a in ipairs(alts) do
+        local hay, hit = (a.name .. " " .. (a.class or "")):lower(), true
+        for word in text:lower():gmatch("%S+") do hit = hit and hay:find(word, 1, true) ~= nil end
+        if hit then out[#out + 1] = a end
+    end
+    return out
+end
+
 -- The same alts' names, most recently mailed first
 function Logic.MailAlts(chars, myKey, myFaction, recent)
     recent = recent or {}

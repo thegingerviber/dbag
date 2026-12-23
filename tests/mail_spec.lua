@@ -31,6 +31,26 @@ local function Setup(items, opts, inv, db)
 end
 local function Pick(ns, slot, id, who) return Logic.PickMail(ns.Marks(), "0:" .. slot, id, who) end
 
+describe("choosing an alt", function()
+    local alts = { { name = "Ann A", class = "MAGE" }, { name = "Bob B", class = "ROGUE" }, { name = "Cat C", class = "MAGE" } }
+    local function Names(l) local o = {}; for i, a in ipairs(l) do o[i] = a.name end return table.concat(o, ",") end
+
+    it("puts the latest mailed first, up to a limit", function()
+        local recent, rest = Logic.RecentAlts(alts, { ["Cat C"] = 9, ["Bob B"] = 5, ["Gone G"] = 10 }, 4)
+        assert.equal("Cat C,Bob B", Names(recent)); assert.equal("Ann A", Names(rest))
+        recent, rest = Logic.RecentAlts(alts, { ["Cat C"] = 9, ["Bob B"] = 5 }, 1)
+        assert.equal("Cat C", Names(recent)); assert.equal("Ann A,Bob B", Names(rest))
+        recent, rest = Logic.RecentAlts(alts, nil, 4)
+        assert.equal("", Names(recent)); assert.equal("Ann A,Bob B,Cat C", Names(rest))
+    end)
+
+    it("finds them by name or class, every word", function()
+        assert.equal("Ann A,Cat C", Names(Logic.FindAlts(alts, " Mage ")))
+        assert.equal("Cat C", Names(Logic.FindAlts(alts, "mage cat")))
+        assert.equal("", Names(Logic.FindAlts(alts, "%")))
+    end)
+end)
+
 describe("picking items for alts", function()
     it("puts a stack on an alt's list, moves it to another's, and takes it off", function()
         local marks = {}

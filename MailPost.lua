@@ -1,10 +1,10 @@
 -- dBag: the "Send to alts" window, one list of your alts and what each is
 -- getting. It sits beside your bags while you pick: choose an alt, then click
--- items, and the alt you're picking for is lit up. At a mailbox it opens beside
+-- items, and the alt you're picking for glows. At a mailbox it opens beside
 -- the mail window, and each alt has a Send now button; you can still pick more.
 -- Picking is in MailPick.lua, sending in Mail.lua.
 
-local _, ns = ...
+local ADDON, ns = ...
 local L, Logic = ns.L, ns.Logic
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
@@ -13,12 +13,22 @@ local MIN_H, MAX_H = 220, 520             -- as tall as it needs to be, between 
 local BODY_W = W - 2 * SIDE - 14          -- less the scroll bar
 local ICON, ICON_GAP, ROW_PAD = 30, 4, 9
 local PER_ROW = math.floor((BODY_W - 2 * ROW_PAD + ICON_GAP) / (ICON + ICON_GAP))
-local CHOOSE_H = 30                       -- a name in the list of alts
+local CARD_GAP, CARD_H = 6, 40            -- an alt's card, two to a row
+local CARD_W = (BODY_W - CARD_GAP) / 2
+local LABEL_H, LABEL_GAP = 17, 10         -- "Recent" and "Everyone else"
+local MANY = 9                            -- more alts than this and there's a search box
+local FEW = 4                             -- with no more than this, no headings either
+local SEARCH_H = 32                       -- the search box and the gap below it
+local LINGER = 0.35                       -- how long the cards stay to show the one you clicked
+local PAD = 6                             -- room around the list for a card's glow
+local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local ADD_H = 28                          -- "+ Add another alt", below the list
 local PICK_FOOT = 32                      -- while picking: Done, below everything
 
 local frame, opts
-local rows, names = {}, {}
+local rows, cards = {}, {}
+local clicked          -- the card just clicked, until the cards fold away
+local filter = ""      -- what's typed in the search box
 
 ----------------------------------------------------------------------
 -- An alt's items
@@ -59,6 +69,7 @@ local function Row(i)
     r.stripe:SetWidth(3)
     r.stripe:SetPoint("TOPLEFT")
     r.stripe:SetPoint("BOTTOMLEFT")
+    r.glow = ns.EdgeGlow(r, true)
     r.items = {}
     r.badge = ns.ClassBadge(r, 18)
     r.badge:SetPoint("TOPLEFT", ROW_PAD, -7)
@@ -160,6 +171,7 @@ local function FillGroups(groups, th, mailbox, current)
         r.alt = not g.none and g.class and g.id or nil
         r:SetBackdropColor(on and cr * 0.16 or 0, on and cg * 0.16 or 0, on and cb * 0.16 or 0, on and 0.9 or 0.3)
         if on then r:SetBackdropBorderColor(cr, cg, cb, 1) else r:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35) end
+        if on then r.glow:Light(cr, cg, cb) else r.glow:Hide() end
         r.stripe:SetColorTexture(cr, cg, cb)
         r.badge:SetClass(g.class)
         r.name:SetText(g.none and L["Not picked yet"] or g.name)
@@ -212,63 +224,138 @@ local function FillGroups(groups, th, mailbox, current)
 end
 
 ----------------------------------------------------------------------
--- Choosing an alt: every name, with its class icon
+-- Choosing an alt: a card for each, the ones you last sent to first
 ----------------------------------------------------------------------
-local function NameRow(i)
-    local r = names[i]
-    if r then return r end
-    r = CreateFrame("Button", nil, frame.body)
-    r:SetSize(BODY_W, CHOOSE_H)
-    r:SetPoint("TOPLEFT", 0, -(i - 1) * CHOOSE_H)
-    r.bg = r:CreateTexture(nil, "BACKGROUND") -- lit for the one you're picking for
-    r.bg:SetAllPoints()
-    r.badge = ns.ClassBadge(r, 20)
-    r.badge:SetPoint("LEFT", 6, 0)
-    r.text = ns.Text(r, "GameFontHighlight")
-    r.text:SetPoint("LEFT", 36, 0)
-    r.text:SetJustifyH("LEFT")
-    r.text:SetWordWrap(false)
-    r.count = ns.Text(r, "GameFontHighlightSmall")
-    r.count:SetPoint("RIGHT", -8, 0)
-    r.line = r:CreateTexture(nil, "ARTWORK")
-    r.line:SetHeight(1)
-    r.line:SetPoint("BOTTOMLEFT")
-    r.line:SetPoint("BOTTOMRIGHT")
-    ns.FlatHighlight(r)
-    r:SetScript("OnClick", function(self) GameTooltip:Hide(); ns.ChooseAlt(self.alt.key) end)
-    r:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.alt.name, 1, 1, 1)
-        GameTooltip:AddLine(L["Click, then click the items they should get."], nil, nil, nil, true)
-        if not self.alt.known then
-            GameTooltip:AddLine(L["Log in on them once before you post: dBag needs to learn their surname."], 1, 0.7, 0.28, true)
-        end
-        GameTooltip:Show()
-    end)
-    r:SetScript("OnLeave", GameTooltip_Hide)
-    names[i] = r
-    return r
+local function CardEdge(c, lit)
+    local th = ns.Theme()
+    c:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], lit and 1 or 0.35)
 end
 
-local function FillNames(alts, groups, th, current)
-    local counts = {}
-    for _, g in ipairs(groups) do counts[g.id] = #g.items end
-    for i, a in ipairs(alts) do
-        local r = NameRow(i)
-        local cr, cg, cb = ns.ClassRGB(a.class)
-        r.alt = a
-        r.badge:SetClass(a.class)
-        r.text:SetText(a.name)
-        r.text:SetTextColor(cr, cg, cb)
-        -- better to hear it now than at the mailbox
-        r.count:SetText(not a.known and WARN .. L["Log in on them once first"] .. "|r" or counts[a.key] or "")
-        r.text:SetWidth(BODY_W - 36 - (a.known and 30 or 16 + math.ceil(r.count:GetStringWidth() or 0)))
-        r.bg:SetColorTexture(cr, cg, cb, a.key == current and 0.16 or 0)
-        r.line:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.14)
-        r:Show()
+local function CardClick(self)
+    if clicked then return end -- already folding away
+    GameTooltip:Hide()
+    clicked = self.alt.key
+    ns.ChooseAlt(clicked)
+    C_Timer.After(LINGER, function()
+        clicked = nil
+        ns.RefreshPost()
+    end)
+end
+
+local function Card(i)
+    local c = cards[i]
+    if c then return c end
+    c = CreateFrame("Button", nil, frame.body, "BackdropTemplate")
+    c:SetSize(CARD_W, CARD_H)
+    c:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    c.glow = ns.EdgeGlow(c)
+    c.badge = ns.ClassBadge(c, 22)
+    c.badge:SetPoint("LEFT", 8, 0)
+    c.first = ns.Text(c, "GameFontNormal")
+    c.first:SetPoint("TOPLEFT", 39, -6)
+    c.last = ns.Text(c, "GameFontHighlightSmall") -- their surname, or why they can't get mail yet
+    c.last:SetPoint("BOTTOMLEFT", 39, 7)
+    for _, fs in ipairs({ c.first, c.last }) do
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
     end
-    for i = #alts + 1, #names do names[i]:Hide() end
-    return #alts * CHOOSE_H
+    -- how many stacks they're getting
+    c.ring = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.ring:SetTexture(MEDIA .. "Dot")
+    c.ring:SetSize(20, 20)
+    c.ring:SetPoint("RIGHT", -7, 0)
+    c.disc = c:CreateTexture(nil, "ARTWORK", nil, 2)
+    c.disc:SetTexture(MEDIA .. "Dot")
+    c.disc:SetVertexColor(0.04, 0.04, 0.04)
+    c.disc:SetSize(18, 18)
+    c.disc:SetPoint("CENTER", c.ring)
+    c.count = ns.Text(c, "GameFontHighlightSmall")
+    c.count:SetPoint("CENTER", c.ring)
+    ns.FlatHighlight(c)
+    c:SetScript("OnClick", CardClick)
+    c:SetScript("OnEnter", function(self)
+        if self.alt.key ~= clicked then CardEdge(self, true) end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.alt.name, 1, 1, 1)
+        if self.alt.known then GameTooltip:AddLine(L["Click, then click the items they should get."], nil, nil, nil, true)
+        else GameTooltip:AddLine(L["Log in on them once before you post: dBag needs to learn their surname."], 1, 0.7, 0.28, true) end
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function(self)
+        if self.alt.key ~= clicked then CardEdge(self, false) end
+        GameTooltip_Hide()
+    end)
+    cards[i] = c
+    return c
+end
+
+local function PaintCard(c, a, n, th)
+    local r, g, b = ns.ClassRGB(a.class)
+    local first, last = a.name:match("^(%S+)%s+(.+)$")
+    local on = a.key == clicked
+    c.alt = a
+    c.badge:SetClass(a.class)
+    c.first:SetText(first or a.name)
+    c.first:SetTextColor(r, g, b)
+    -- better to hear it now than at the mailbox
+    c.last:SetText(a.known and last or not a.known and WARN .. L["Log in once first"] .. "|r" or "")
+    c.last:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+    for _, fs in ipairs({ c.first, c.last }) do fs:SetWidth(CARD_W - 39 - (n and 30 or 5)) end
+    c.ring:SetShown(n ~= nil)
+    c.ring:SetVertexColor(th.trim[1] * 0.7, th.trim[2] * 0.7, th.trim[3] * 0.7)
+    c.disc:SetShown(n ~= nil)
+    c.count:SetText(n or "")
+    if on then
+        local p = th.panel
+        c:SetBackdropColor(p[1] * 0.8 + r * 0.2, p[2] * 0.8 + g * 0.2, p[3] * 0.8 + b * 0.2, 1)
+        c:SetBackdropBorderColor(r, g, b, 1)
+        c.glow:Light(r, g, b)
+    else
+        c:SetBackdropColor(0, 0, 0, 0.4)
+        CardEdge(c, c:IsMouseOver())
+        c.glow:Hide()
+    end
+end
+
+-- Draws the cards; returns the height used
+local function FillCards(alts, groups, th)
+    local counts, y, n = {}, 0, 0
+    for _, g in ipairs(groups) do counts[g.id] = #g.items end
+    local function Grid(list)
+        for i, a in ipairs(list) do
+            local c = Card(n + i)
+            PaintCard(c, a, counts[a.key], th)
+            local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
+            c:ClearAllPoints()
+            -- the one you clicked lifts a little
+            c:SetPoint("TOPLEFT", col * (CARD_W + CARD_GAP), -y - line * (CARD_H + CARD_GAP) + (a.key == clicked and 2 or 0))
+            c:Show()
+        end
+        n = n + #list
+        y = y + math.ceil(#list / 2) * (CARD_H + CARD_GAP) - CARD_GAP
+    end
+    local function Label(fs, list)
+        fs:SetShown(#list > 0)
+        if #list == 0 then return end
+        y = y + (y > 0 and LABEL_GAP or 0)
+        fs:SetPoint("TOPLEFT", 0, -y)
+        fs:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
+        y = y + LABEL_H
+        Grid(list)
+    end
+
+    local recent, rest = {}, alts
+    if filter:find("%S") then rest = Logic.FindAlts(alts, filter)
+    elseif #alts > FEW then recent, rest = Logic.RecentAlts(alts, dbagDB.mailRecent, 4) end
+    if #recent > 0 then
+        Label(frame.recent, recent)
+        Label(frame.others, rest)
+    else
+        frame.recent:Hide(); frame.others:Hide()
+        if #rest > 0 then Grid(rest) end
+    end
+    for i = n + 1, #cards do cards[i]:Hide() end
+    return y
 end
 
 ----------------------------------------------------------------------
@@ -277,8 +364,9 @@ end
 local function Fill()
     local picking, mailbox = ns.Picking(), ns.MailOpen()
     local alt, choosing = ns.PickingFor()
-    if not picking then alt, choosing = nil, false end
-    local title = choosing and L["Who is it for?"] or L["Send to alts"]
+    if not picking then alt, choosing, clicked = nil, false, nil end
+    choosing = choosing or clicked ~= nil -- the cards stay a moment to show who you clicked
+    local title = choosing and L["Who's this for?"] or L["Send to alts"]
     if opts.title ~= title then
         opts.title = title
         return frame.Dress() -- repaints the frame, and calls this again
@@ -288,12 +376,24 @@ local function Fill()
     local stacks, alts = Logic.MailWaiting(groups)
     local y, empty
     frame.add:Hide()
+    if frame.choosing ~= choosing then
+        frame.choosing = choosing
+        frame.scroll.bar:SetValue(0) -- back to the top
+        filter = ""
+        frame.search:SetText("")
+        frame.search:ClearFocus()
+    end
+    local searching = choosing and #all > MANY
+    frame.searchBox:SetShown(searching)
+    frame.searchBox:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
     if choosing then
         for _, r in ipairs(rows) do r:Hide() end
-        y = FillNames(all, groups, th, alt and alt.key)
+        y = FillCards(all, groups, th)
         empty = #all == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
+            or y == 0 and L["No alts match."]
     else
-        for _, r in ipairs(names) do r:Hide() end
+        for _, c in ipairs(cards) do c:Hide() end
+        frame.recent:Hide(); frame.others:Hide()
         AddSent(groups)
         if alt then AddCurrent(groups, alt) end
         y = FillGroups(groups, th, mailbox, alt and alt.key)
@@ -328,10 +428,15 @@ local function Fill()
         frame.empty:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
         y = math.ceil(frame.empty:GetStringHeight() or 0) + 8
     end
-    local h = math.min(math.max(TOP + y + below, MIN_H), MAX_H)
+    local top = TOP + (searching and SEARCH_H or 0)
+    frame.empty:SetPoint("TOPLEFT", SIDE, -top - 4)
+    -- with a search box it keeps its height as you type, so nothing jumps about
+    local h = math.min(math.max(top + y + below, searching and frame.tall or MIN_H), MAX_H)
+    frame.tall = searching and h or nil
     frame:SetHeight(h)
-    frame.body:SetHeight(math.max(y, 1))
-    frame.scroll:SetHeight(h - TOP - below)
+    frame.scroll:SetPoint("TOPLEFT", SIDE - PAD, -top + PAD)
+    frame.scroll:SetHeight(h - top - below + 2 * PAD)
+    frame.holder:SetHeight(y + 2 * PAD)
 end
 
 -- Holds the window by its top left corner, so it grows and shrinks downwards
@@ -382,6 +487,40 @@ local function BuildAdd(body)
     return add
 end
 
+-- The search box, for when you have a lot of alts, in the theme's own edge
+local function BuildSearch(f)
+    local box = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    box:SetSize(BODY_W, 24)
+    box:SetPoint("TOPLEFT", SIDE, -TOP)
+    box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    box:SetBackdropColor(0, 0, 0, 0.5)
+    local e = CreateFrame("EditBox", nil, box, "SearchBoxTemplate")
+    e:SetAutoFocus(false)
+    e:SetPoint("TOPLEFT", 6, -1)
+    e:SetPoint("BOTTOMRIGHT", -3, 1)
+    for _, k in ipairs({ "Left", "Right", "Middle" }) do if e[k] then e[k]:Hide() end end -- the game's own edge
+    ns.UseBoxFont(e)
+    if e.Instructions then
+        ns.UseBoxFont(e.Instructions)
+        e.Instructions:SetText(L["Search alts"])
+    end
+    e:HookScript("OnTextChanged", function(self)
+        local text = self:GetText() or ""
+        if text == filter then return end
+        filter = text
+        f.scroll.bar:SetValue(0)
+        ns.RefreshPost()
+    end)
+    e:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Search alts"], 1, 1, 1)
+        GameTooltip:AddLine(L["Type part of a name, or a class."], nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    e:HookScript("OnLeave", GameTooltip_Hide)
+    f.searchBox, f.search = box, e
+end
+
 local function Build()
     local f = CreateFrame("Frame", "dbagPostFrame", UIParent)
     f:SetSize(W, MAX_H)
@@ -400,21 +539,30 @@ local function Build()
     end)
     -- closing it while you pick is the same as Done (not when Alt+Z hides everything)
     f:SetScript("OnHide", function(self)
-        if not self:IsShown() and ns.Picking() then ns.DonePicking(true) end
+        if self:IsShown() then return end
+        self.choosing = nil -- starts afresh next time, with the search box empty
+        if ns.Picking() then ns.DonePicking(true) end
     end)
     f:Hide()
     table.insert(UISpecialFrames, "dbagPostFrame") -- Escape closes it
     f.scroll = ns.SlimScroll(f)
-    f.scroll:SetPoint("TOPLEFT", SIDE, -TOP)
-    f.scroll:SetSize(BODY_W, MAX_H - TOP - FOOT)
-    f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 5, 0)
-    f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 5, 0)
-    f.body = CreateFrame("Frame", nil, f.scroll)
-    f.body:SetSize(BODY_W, 1)
-    f.scroll:SetScrollChild(f.body)
+    f.scroll:SetPoint("TOPLEFT", SIDE - PAD, -TOP + PAD)
+    f.scroll:SetSize(BODY_W + 2 * PAD, MAX_H - TOP - FOOT + 2 * PAD)
+    f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 5 - PAD, -PAD)
+    f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 5 - PAD, PAD)
+    f.holder = CreateFrame("Frame", nil, f.scroll)
+    f.holder:SetSize(BODY_W + 2 * PAD, 1)
+    f.scroll:SetScrollChild(f.holder)
+    f.body = CreateFrame("Frame", nil, f.holder)
+    f.body:SetPoint("TOPLEFT", PAD, -PAD)
+    f.body:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+    f.recent = ns.Text(f.body, "GameFontHighlightSmall")
+    f.recent:SetText(L["Recent"])
+    f.others = ns.Text(f.body, "GameFontHighlightSmall")
+    f.others:SetText(L["Everyone else"])
+    BuildSearch(f)
     f.add = BuildAdd(f.body)
     f.empty = ns.Text(f, "GameFontHighlight")
-    f.empty:SetPoint("TOPLEFT", SIDE, -TOP - 4)
     f.empty:SetWidth(BODY_W)
     f.empty:SetJustifyH("LEFT")
     f.total = ns.Text(f, "GameFontHighlightSmall")

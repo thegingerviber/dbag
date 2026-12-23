@@ -4,7 +4,7 @@
 local forever = require("tests.forever")
 local CLOTH, SWORD = 2589, 2488
 
-local function Load(extra, onlyOne)
+local function Load(extra, onlyOne, more)
     local items = { [CLOTH] = { classID = 7, name = "Linen Cloth", stack = 20 }, [SWORD] = { classID = 2, name = "Sword" } }
     local game = forever.Game({ guid = "Player-1-ME", surname = "Smith", sendMail = true, items = items,
         bags = { [0] = { size = 16, items = { { CLOTH, 20 }, { SWORD, 1, bound = true }, { CLOTH, 5 } } } } })
@@ -12,6 +12,9 @@ local function Load(extra, onlyOne)
     env.dbagInventory = { ["Alt-Forever#1"] = { name = "Alt", surname = "One", class = "DRUID", faction = "Alliance", bags = {}, bank = {}, equipped = {} },
         -- never logged in with this version, so no surname yet
         ["New-Forever#2"] = not onlyOne and { name = "New", class = "WARRIOR", faction = "Alliance", bags = {}, bank = {}, equipped = {} } or nil }
+    for i, who in ipairs(more or {}) do
+        env.dbagInventory["More-Forever#" .. i] = { name = who[1], surname = "Alt", class = who[2], faction = "Alliance", bags = {}, bank = {}, equipped = {} }
+    end
     -- the rest of what the files touch while drawing
     local Frame = forever.FakeFrame
     local create = env.CreateFrame
@@ -68,7 +71,7 @@ end
 -- Chooses the alt in the Send to alts window
 local function Choose(game)
     for _, f in ipairs({ unpack(game.frames) }) do
-        if f.text and f.line and not f.tick and f:IsShown() and f.alt and f.alt.key == "Alt-Forever#1" then f:Click() end
+        if f.first and f:IsShown() and f.alt and f.alt.key == "Alt-Forever#1" then f:Click() end
     end
     game.RunTimers()
 end
@@ -135,10 +138,50 @@ describe("the bag window with everything loaded", function()
         ns.ShowBags(); ns.StartPicking(); game.RunTimers()
         local said = {}
         for _, f in ipairs(game.frames) do
-            if f.text and f.line and not f.tick and f.alt and f:IsShown() then said[f.alt.key] = f.count:GetText() end
+            if f.first and f.alt and f:IsShown() then said[f.alt.key] = f.last:GetText() end
         end
-        assert.equal("", said["Alt-Forever#1"])
-        assert.is_truthy(said["New-Forever#2"]:find("Log in on them once first", 1, true))
+        assert.equal("One", said["Alt-Forever#1"]) -- the surname
+        assert.is_truthy(said["New-Forever#2"]:find("Log in once first", 1, true))
+        assert.same({}, errors)
+    end)
+
+    it("glows on the card you click for a moment, then folds the cards away", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); ns.StartPicking(); game.RunTimers()
+        local card
+        for _, f in ipairs(game.frames) do if f.first and f:IsShown() and f.alt.key == "Alt-Forever#1" then card = f end end
+        assert.is_false(card.glow:IsShown())
+        card:Click()
+        assert.equal("Alt-Forever#1", ns.PickingFor().key) -- ready to click items straight away
+        assert.is_true(card:IsShown()); assert.is_true(card.glow:IsShown())
+        assert.is_nil(AltRow(game, "Alt-Forever#1"))
+        game.RunTimers()
+        assert.is_false(card:IsShown())
+        assert.is_true(AltRow(game, "Alt-Forever#1").glow:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("has a search box when there are a lot of alts, and puts recent ones first", function()
+        local more = {}
+        for i = 1, 9 do more[i] = { "Zed" .. i, i == 5 and "MAGE" or "ROGUE" } end
+        local game, ns, errors = Load(nil, nil, more)
+        game.env.dbagDB.mailRecent = { ["Zed7 Alt"] = 20, ["Zed3 Alt"] = 30 }
+        ns.ShowBags(); ns.StartPicking(); game.RunTimers()
+        local window = Window(game)
+        local function Shown()
+            local out = {}
+            for _, f in ipairs(game.frames) do if f.first and f:IsShown() then out[#out + 1] = f.alt.name end end
+            return out
+        end
+        assert.is_true(window.searchBox:IsShown()); assert.is_true(window.recent:IsShown())
+        assert.equal(11, #Shown())
+        assert.equal("Zed3 Alt", Shown()[1]); assert.equal("Zed7 Alt", Shown()[2]); assert.equal("Alt One", Shown()[3])
+        local function Type(text) window.search:SetText(text); window.search:GetScript("OnTextChanged")(window.search) end
+        Type("mage"); assert.same({ "Zed5 Alt" }, Shown()); assert.is_false(window.recent:IsShown())
+        Type("nobody"); assert.same({}, Shown()); assert.is_true(window.empty:IsShown())
+        Type("zed3"); ns.ChooseAlt("More-Forever#3"); game.RunTimers()
+        assert.is_false(window.searchBox:IsShown())
+        ns.ChangeAlt(); assert.equal(11, #Shown()) -- the search starts empty again
         assert.same({}, errors)
     end)
 
