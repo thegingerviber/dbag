@@ -7,7 +7,7 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 local FULL_SCALE = 0.55 -- the full frame is painted for the big bag window
 
 -- Themes with their own painted backgrounds (tools/make_backs.py): BackBags.tga
--- behind the bags and BackMail.tga in Send to alts. The rest have a plain colour.
+-- behind the bags, BackMail.tga in Send to alts, BackSettings.tga in Settings. The rest have a plain colour.
 ns.PAINTED_BACKS = { hunter = true }
 
 -- Paints a window's background: the theme's picture (name) if it has one, or its

@@ -1033,7 +1033,7 @@ local function Build()
     panel:SetScript("OnShow", function()
         ShowPage(Logic.PageIndex(WINDOW_PAGES, dbagDB.settingsPage))
     end)
-    ns.DressWindow(panel, { title = L["dBag Settings"], edge = 4 })
+    ns.DressWindow(panel, { title = L["dBag Settings"], back = "BackSettings", edge = 4 })
     panel:Hide()
 end
 
