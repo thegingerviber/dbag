@@ -21,6 +21,7 @@ local main, strip
 local picking = false
 local current           -- the alt you're picking for (their key)
 local buttons, covers = {}, {}
+local before = {}       -- the marks as they were when you started picking
 
 ----------------------------------------------------------------------
 -- An alt's badge: their class icon on a disc of their class colour
@@ -148,7 +149,12 @@ end
 local function CoverClick(self)
     local info = C_Container.GetContainerItemInfo(self.bag, self.slot)
     if not Pickable(info) or info.isLocked or not current then return end
-    Logic.PickMail(ns.Marks(), self.bag .. ":" .. self.slot, info.itemID, current)
+    local key = self.bag .. ":" .. self.slot
+    if not Logic.PickMail(ns.Marks(), key, info.itemID, current) then
+        -- changed your mind: a stack you'd put in Auction House or Vendor goes back there
+        local was = ns.MarkBeforePicking(key, info.itemID)
+        if was and was.to ~= "mail" then ns.Marks()[key] = was end
+    end
     ns.Refresh()
     if ns.RefreshPost then ns.RefreshPost() end
     CoverTip(self)
@@ -280,6 +286,12 @@ end
 ----------------------------------------------------------------------
 function ns.Picking() return picking end
 
+-- The mark a slot's item had when picking started, or nil
+function ns.MarkBeforePicking(key, itemID)
+    local m = before[key]
+    if m and m.id == itemID then return m end
+end
+
 function ns.StartPicking()
     if picking then return end
     if InCombatLockdown() then print(TAG .. L["not in combat."]) return end
@@ -287,6 +299,8 @@ function ns.StartPicking()
     ns.SetSource("bags") -- your own bags, not the bank or an alt's
     ns.HideWho()
     picking, current = true, nil
+    wipe(before)
+    for key, m in pairs(ns.Marks()) do before[key] = { id = m.id, to = m.to, who = m.who } end
     ns.Refresh()
 end
 

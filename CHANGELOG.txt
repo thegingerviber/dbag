@@ -1,4 +1,4 @@
-1.8.0
+1.7.1
 - New: post for your alts. Pick an alt in your bags, click the items they should get, then press Send now for each alt at a mailbox
 - New: Alt+right-click an item to choose which alt gets it, or drag it onto their name in the sidebar
 - New: items picked for an alt light up in that alt's class colour

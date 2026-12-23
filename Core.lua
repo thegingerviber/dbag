@@ -223,14 +223,12 @@ end
 local function Categorize(bag, slot, info, f)
     local key = bag .. ":" .. slot
     local sa = ns.Marks()[key]
-    if sa then
-        if sa.id == info.itemID and SectionExists(sa.to) then
-            -- while you pick items for alts, they stay where they are
-            if not (sa.to == "mail" and ns.Picking()) then return Shown(sa.to) end
-        else
-            ns.Marks()[key] = nil -- a different item is here now: the mark was for the old one
-        end
+    if sa and not (sa.id == info.itemID and SectionExists(sa.to)) then
+        ns.Marks()[key], sa = nil, nil -- a different item is here now: the mark was for the old one
     end
+    -- while you pick items for alts, everything stays where it was when you started
+    if ns.Picking() then sa = ns.MarkBeforePicking(key, info.itemID) end
+    if sa then return Shown(sa.to) end
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
     local ctx = { quest = q and (q.isQuestItem or q.questID) and true or false,

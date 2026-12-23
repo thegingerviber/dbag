@@ -15,7 +15,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - **Released version:** 1.5.3 (tagged 22 December 2026)
 - **In progress:** settings menu clean-up as 1.6.0, on the `settings-cleanup` branch (1.5.4 was never released; its fixes are in 1.6.0). Built from the mock-ups Dave approved on 23 December, waiting for Dave to try it in game and approve the update notes
 - **In progress:** post for your alts, on the `mail-queue` branch (built on `settings-cleanup`). Phase: **Concept**, waiting for Dave to try it in game
-- Both are merged on `settings-and-mail` as 1.8.0, the build to test on Dave's PC
+- Both are merged on `settings-and-mail`, the build to test on Dave's PC. Its version stays at 1.7.1 for test installs: Dave wants the number raised only for a release
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -83,6 +83,7 @@ Still to agree with Dave:
 - [ ] Auto-sell empties a Vendor section of more than 12 items, and stops if the vendor window closes
 - [ ] A split stack dropped in Categories stays split
 - [ ] A stack dragged out of Mail to Alt, Vendor or Auction House moves out
+- [ ] Items already in Mail to Alt stay there when you start picking again
 - [ ] Marking one stack for mail, vendor or auction doesn't mark every stack of that item
 
 **Opening, characters and mail**

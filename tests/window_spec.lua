@@ -154,6 +154,33 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 
+    it("keeps everything in its section while picking, and moves it on Done", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        local function Section() return (ns.CategoryOf(0, 1, game.env.C_Container.GetContainerItemInfo(0, 1))) end
+        local function Click(test) for _, f in ipairs(game.frames) do if test(f) then f:Click() end end; game.RunTimers() end
+        local function PickAlt() Click(function(f) return f.key == "Alt-Forever#1" and f.known ~= nil end) end
+        local function PickItem() Click(function(f) return f.dim and f.bag == 0 and f.slot == 1 end) end
+        ns.ToggleAssign(0, 1, "ah")
+        assert.equal("ah", Section())
+        ns.StartPicking(); game.RunTimers(); PickAlt(); PickItem()
+        assert.equal("mail", ns.Marks()["0:1"].to)
+        assert.equal("ah", Section())
+        PickItem() -- changed your mind: still an auction item
+        assert.equal("ah", Section())
+        assert.equal("ah", ns.Marks()["0:1"].to)
+        PickItem(); ns.DonePicking()
+        assert.equal("mail", Section())
+        -- picking again doesn't send it back
+        ns.StartPicking(); game.RunTimers()
+        assert.equal("mail", Section())
+        PickAlt(); PickItem() -- taken off: it leaves when you press Done
+        assert.equal("mail", Section())
+        ns.DonePicking()
+        assert.is_not.equal("mail", Section())
+        assert.same({}, errors)
+    end)
+
     it("stops picking when a fight starts, and when the window closes", function()
         local game, ns, errors = Load()
         ns.ShowBags(); ns.StartPicking()

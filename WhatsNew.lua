@@ -11,7 +11,7 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
-        version = "1.8.0", date = "December 2026",
+        version = "1.7.1", date = "December 2026",
         notes = {
             "Send to alts: press the new letter button in your bags, click an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
             "Just one item? Alt+right-click it and choose an alt, or drag it onto their name in the sidebar. Items you've picked light up in that alt's class colour.",
