@@ -34,6 +34,16 @@ def tidy(name, sheet):
     return sheet
 
 
+def envelope():
+    """Dave wants the letter plain, with nothing on top of it, so it's drawn here for every theme."""
+    k = 8
+    im = Image.new("L", (CELL * k, CELL * k), 0)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((2 * k, 6 * k, 30 * k - 1, 26 * k - 1), 2 * k, fill=255)
+    d.line((2 * k, 7 * k, 16 * k, 18 * k, 30 * k, 7 * k), fill=0, width=round(2.4 * k), joint="curve")
+    return im.resize((CELL, CELL), Image.LANCZOS)
+
+
 def main(src, media):
     for name, folder in FOLDERS.items():
         sheet = tidy(name, Image.open(Path(src) / f"{name}.png").convert("L"))
@@ -46,6 +56,7 @@ def main(src, media):
             k = FIT / max(icon.size)
             icon = icon.resize((max(1, round(icon.width * k)), max(1, round(icon.height * k))), Image.LANCZOS)
             out.paste(icon, (i % 4 * CELL + (CELL - icon.width) // 2, i // 4 * CELL + (CELL - icon.height) // 2))
+        out.paste(envelope(), (CELL, CELL))
         data = b"".join(bytes((255, 255, 255, a)) for a in out.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
         head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, out.width, out.height, 32, 8)  # bottom row first, like the other art
         (Path(media) / folder / "Icons.tga").write_bytes(head + data)
