@@ -2501,7 +2501,7 @@ ns.VendorMatches = function()
         for slot = 1, GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local f = info and info.hyperlink and Facts(info.hyperlink)
-            if f and not dbagDB.assign[info.itemID] and not dbagDB.slotAssign[bag .. ":" .. slot]
+            if f and not dbagDB.assign[info.itemID] and not ns.Marks()[bag .. ":" .. slot]
                 and Logic.VendorByRule(info, f, VendorRule()) then
                 names[#names + 1] = info.hyperlink:match("%[(.-)%]") or C_Item.GetItemNameByID(info.itemID) or "?"
             end
