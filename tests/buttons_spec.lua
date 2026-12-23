@@ -1,5 +1,4 @@
 -- Buttons that follow the theme (Buttons.lua)
-local function Logic() local ns = {}; assert(loadfile("Logic.lua"))("dbag", ns); return ns.Logic end
 local function Themes() local ns = {}; assert(loadfile("Theme.lua"))("dbag", ns); return ns end
 
 -- A texture, font or button that remembers what's done to it
@@ -11,7 +10,6 @@ local function Thing(kind)
         SetShown = function(self, v) self.shown = v end,
         SetVertexColor = function(self, r, g, b) self.color = { r, g, b } end,
         SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
-        SetGradient = function(self, _, low, high) self.low, self.high = low, high end,
         CreateTexture = function(self) local r = Thing("Texture"); self.regions[#self.regions + 1] = r; return r end,
         SetTexture = function(self, f) self.file = f end,
         SetTexCoord = function(self, ...) self.coord = { ... } end,
@@ -38,14 +36,12 @@ end
 
 local function Setup()
     local ns, repaint = Themes(), {}
-    ns.Logic = Logic()
     assert(loadfile("Art.lua"))("dbag", ns)
     local current = "hunterpack"
     ns.Theme = function() return ns.THEME_BY_ID[current] end
     ns.Themed = function(fn) repaint[#repaint + 1] = fn; fn(ns.Theme()) end
     local chunk = assert(loadfile("Buttons.lua"))
-    setfenv(chunk, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {},
-        CreateColor = function(r, g, b) return { r, g, b } end }, { __index = _G }))
+    setfenv(chunk, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {} }, { __index = _G }))
     chunk("dbag", ns)
     return ns, function(id) current = id; for _, fn in ipairs(repaint) do fn(ns.Theme()) end end
 end
@@ -74,7 +70,7 @@ describe("themed buttons", function()
         assert.equal(0, red.alpha)
         assert.equal(1, words.alpha)
         assert.is_true(fill.shown)
-        assert.same({ ns.Theme().text[1], ns.Theme().text[2], ns.Theme().text[3] }, b.normal.color)
+        assert.same(ns.ButtonInk(ns.Theme()), b.normal.color)
         Theme("blizzard")
         assert.equal(1, red.alpha)
         assert.is_false(fill.shown)
@@ -100,11 +96,10 @@ describe("themed buttons", function()
         local b = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
-        local rest = fill.high[1]
-        b:Run("OnMouseDown"); assert.is_true(fill.high[1] < rest)
-        b:Run("OnMouseUp"); assert.equal(rest, fill.high[1])
-        b:Run("OnMouseDown"); b:Run("OnHide"); assert.equal(rest, fill.high[1])
-        b:SetEnabled(false); b:Run("OnMouseDown"); assert.equal(rest, fill.high[1])
+        b:Run("OnMouseDown"); assert.equal(0.7, fill.color[1])
+        b:Run("OnMouseUp"); assert.equal(1, fill.color[1])
+        b:Run("OnMouseDown"); b:Run("OnHide"); assert.equal(1, fill.color[1])
+        b:SetEnabled(false); b:Run("OnMouseDown"); assert.equal(1, fill.color[1])
     end)
 
     it("colour dBag's own symbols, or hide them where the game has its own", function()
@@ -165,7 +160,7 @@ describe("themed buttons", function()
         assert.equal(11, found)
     end)
 
-    it("are painted on a theme with button art, and filled on the others", function()
+    it("are cut from the theme's own art, to fit their size", function()
         local ns, Theme = Setup()
         local b = RedButton()
         ns.ButtonFace(b)
@@ -178,19 +173,16 @@ describe("themed buttons", function()
         end
         local art = Art()
         assert.equal(6, #art) -- two ends and a middle, and the same lit up
-        assert.is_false(b.regions[4].shown)
         for _, t in ipairs(art) do assert.is_true(t.shown) end
         assert.near(34 / 48 * 20, art[1].w, 0.01)
         b.h = 24; b:Run("OnSizeChanged"); assert.equal(17, art[1].w)
         assert.near((4 + 34 + 130) / 256, art[3].coord[2], 1e-6) -- 66 wide at half size: 13 stitches
         b.w = 400; b:Run("OnSizeChanged"); assert.near((4 + 34 + 180) / 256, art[3].coord[2], 1e-6)
-        b:Run("OnMouseDown"); assert.equal(0.7, art[1].color[1])
-        b:Run("OnMouseUp"); assert.equal(1, art[1].color[1])
-        for _, id in ipairs({ "kaldorei", "blizzard" }) do
-            Theme(id)
-            for _, t in ipairs(art) do assert.is_false(t.shown) end
-            assert.equal(id == "kaldorei", b.regions[4].shown)
-        end
+        Theme("kaldorei") -- no stitches: cut to the pixel
+        assert.is_truthy(art[1].file:find("Kaldorei\\Buttons", 1, true))
+        b.w = 100; b:Run("OnSizeChanged"); assert.near((4 + 34 + 132) / 256, art[3].coord[2], 1e-6)
+        Theme("blizzard")
+        for _, t in ipairs(art) do assert.is_false(t.shown) end
         Theme("hunterpack")
         assert.is_true(art[1].shown)
     end)
@@ -225,34 +217,34 @@ describe("themed buttons", function()
         assert.equal(6, n)
     end)
 
-    it("have a buttons file for every painted set, dark enough for the words", function()
+    it("have a buttons file for every painted theme, dark enough for the words", function()
         local ns = Setup()
-        for folder, art in pairs(ns.BUTTON_ART) do
-            local f = assert(io.open("Media/" .. folder .. "/Buttons.tga", "rb"), folder)
-            local data = f:read("*a")
-            f:close()
-            assert.equal(18 + 256 * 128 * 4, #data)
-            assert.is_true(art.cap > 0 and art.cap < 124)
-            local theme
-            for _, th in ipairs(ns.THEMES) do if ns.ButtonArt(th) and ns.ART_SETS[th.art].folder == folder then theme = th end end
-            for _, at in ipairs({ { 128, 28 }, { 28, 88 } }) do -- the middle of each button; the file starts at the bottom row
-                local i = 18 + ((127 - at[2]) * 256 + at[1]) * 4
-                local blue, green, red, alpha = data:byte(i + 1, i + 4)
-                assert.is_true(alpha >= 250)
-                local ratio = (Light(ns.ButtonInk(theme)) + 0.05) / (Light({ red / 255, green / 255, blue / 255 }) + 0.05)
-                assert.is_true(ratio >= 4.5, folder .. " contrast " .. ratio)
-            end
-        end
-    end)
-
-    it("have words that stand out on every painted theme", function()
-        local ns, logic = Themes(), Logic()
+        local found = 0
         for _, th in ipairs(ns.THEMES) do
-            if not th.native then
-                local top = logic.ButtonShades(th.dark)
-                local ratio = (Light(th.text) + 0.05) / (Light(top) + 0.05)
-                assert.is_true(ratio >= 4.5, th.id .. " contrast " .. ratio)
+            local file = ns.ButtonArt(th)
+            assert.equal(th.native or false, file == nil)
+            if file then
+                found = found + 1
+                local f = assert(io.open("Media/" .. ns.ART_SETS[th.art].folder .. "/Buttons.tga", "rb"), th.id)
+                local data = f:read("*a")
+                f:close()
+                assert.equal(18 + 256 * 128 * 4, #data)
+                for _, box in ipairs({ { 60, 200, 20, 36 }, { 16, 40, 78, 98 } }) do -- where the words and symbols go
+                    local sum, n = { 0, 0, 0 }, 0
+                    for y = box[3], box[4] do
+                        for x = box[1], box[2] do
+                            local at = 18 + ((127 - y) * 256 + x) * 4 -- the file starts at the bottom row
+                            local blue, green, red, alpha = data:byte(at + 1, at + 4)
+                            assert.equal(255, alpha)
+                            sum[1], sum[2], sum[3], n = sum[1] + red, sum[2] + green, sum[3] + blue, n + 1
+                        end
+                    end
+                    for k = 1, 3 do sum[k] = sum[k] / n / 255 end
+                    local ratio = (Light(ns.ButtonInk(th)) + 0.05) / (Light(sum) + 0.05)
+                    assert.is_true(ratio >= 4.5, th.id .. " contrast " .. ratio)
+                end
             end
         end
+        assert.equal(20, found)
     end)
 end)

@@ -1,29 +1,48 @@
 #!/usr/bin/env python3
-"""Makes a theme's Media/<Folder>/Buttons.tga from its own header band, so the
-buttons are cut from the same cloth: same material, same trim, at the same size.
+"""Cuts every theme's buttons from its own header band, so they're the same
+material with the same trim at the same size: Media/<Folder>/Buttons.tga.
 
-Usage: python3 tools/strap_buttons.py <Media/Folder> <stitches across the band>
-Reads MiniHeader.tga (its top 80 rows are the band, and it repeats every 256).
-Buttons.tga is 256 x 128, laid out as in tools/cut_buttons.py. The stitches come
-out PERIOD apart, which goes in ns.BUTTON_ART as `period`, with cap = CAP.
+Usage: python3 tools/strap_buttons.py <Media folder>
+Reads each MiniHeader.tga (its top 80 rows are the band; it repeats every 256).
+Buttons.tga is 256 x 128: a long button at (4, 4) 248 x 48, whose outer CAP
+pixels are its ends, and a square one at (4, 64) 48 x 48. Buttons.lua holds the
+same numbers.
 """
+import struct
 import sys
 from pathlib import Path
-import struct
 import numpy as np
 from PIL import Image, ImageDraw
 
-W, H, BAND, KEEP, PERIOD, CAP, ROUND = 248, 48, 80, 15, 10, 34, 9
+W, H, BAND, KEEP, ROUND, EDGE = 248, 48, 80, 15, 9, 6
+STITCHED = {"Hunter": (26, 10)}  # stitches across the band, and how far apart they come out (Buttons.lua's STITCH)
+RIVETED = {"Gnomeregan": ((38, 58), (22, 38))}  # a run of trim without a rivet, and one rivet
+SOFT = 120  # trim brighter than this is toned down: at button size it shouts
 
 
-def strap(band, width, height):
-    """The band's own top edge, the same mirrored below, and less plain leather between."""
-    middle = band.crop((0, KEEP, band.width, BAND - KEEP)).crop((0, 8, band.width, 8 + height - 2 * KEEP))
+def tone(im):
+    px = np.asarray(im).astype(np.float32)
+    light = px @ np.array([0.299, 0.587, 0.114], np.float32)
+    k = np.where(light > SOFT, (SOFT + (light - SOFT) * 0.4) / np.maximum(light, 1), 1)
+    return Image.fromarray((px * k[..., None]).astype(np.uint8))
+
+
+def strap(band, width, height, rivets):
+    """The band's own top edge, the same mirrored below, and less plain material between."""
+    top = Image.new("RGB", (width, KEEP))
+    if rivets:
+        (a, b), (c, d) = rivets
+        plain = band.crop((a, 0, b, KEEP))
+        for i, x in enumerate(range(0, width, b - a)):
+            top.paste(plain.transpose(Image.FLIP_LEFT_RIGHT) if i % 2 else plain, (x, 0))
+        for x in (8, width - 8 - (d - c)):
+            top.paste(band.crop((c, 0, d, KEEP)), (x, 0))
+    else:
+        top.paste(band.crop((0, 0, width, KEEP)), (0, 0))
     out = Image.new("RGB", (width, height))
-    for x in range(0, width, band.width):
-        out.paste(band.crop((0, 0, band.width, KEEP)), (x, 0))
-        out.paste(middle, (x, KEEP))
-        out.paste(band.crop((0, 0, band.width, KEEP)).transpose(Image.FLIP_TOP_BOTTOM), (x, height - KEEP))
+    out.paste(top, (0, 0))
+    out.paste(band.crop((0, KEEP + 8, width, 8 + height - KEEP)), (0, KEEP))
+    out.paste(top.transpose(Image.FLIP_TOP_BOTTOM), (0, height - KEEP))
     return out
 
 
@@ -31,15 +50,14 @@ def finish(im):
     """Rounds the corners and carries the band's dark-to-light edge round the ends."""
     w, h = im.size
     px = np.asarray(im).astype(np.float32)
-    edge = px[:6].mean(axis=1)  # the band's edge, row by row: outline, then rolled leather
+    edge = np.median(px[:EDGE], axis=1)  # the band's edge, row by row: outline, then trim
     y, x = np.mgrid[0:h, 0:w] + 0.5
     dx = np.maximum(ROUND - np.minimum(x, w - x), 0)
     dy = np.maximum(ROUND - np.minimum(y, h - y), 0)
     corner = (dx > 0) & (dy > 0)
     inside = np.where(corner, ROUND - np.hypot(dx, dy), np.minimum(x, w - x))  # how far in from the ends
-    row = np.clip(inside, 0, 5).astype(int)
-    near = inside < 6
-    px[near] = edge[row[near]]
+    near = inside < EDGE
+    px[near] = edge[np.clip(inside, 0, EDGE - 1).astype(int)[near]]
     scale = 4
     mask = Image.new("L", (w * scale, h * scale))
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, w * scale - 1, h * scale - 1), ROUND * scale, fill=255)
@@ -48,18 +66,23 @@ def finish(im):
     return out
 
 
-def main(folder, stitches):
-    band = Image.open(Path(folder) / "MiniHeader.tga").convert("RGB").crop((0, 0, 256, BAND))
-    band = band.resize((stitches * PERIOD, BAND), Image.LANCZOS)
-    out = Image.new("RGBA", (256, 128))
-    long, square = finish(strap(band, W, H)), finish(strap(band, H, H))
-    out.paste(long, (4, 4))
-    out.paste(square, (4, 64))
-    r, g, b, a = out.transpose(Image.FLIP_TOP_BOTTOM).split()
-    data = Image.merge("RGBA", (b, g, r, a)).tobytes()
-    head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 256, 128, 32, 8)
-    (Path(folder) / "Buttons.tga").write_bytes(head + data)
+def main(media):
+    for source in sorted(Path(media).glob("*/MiniHeader.tga")):
+        name = source.parent.name
+        band = Image.open(source).convert("RGB").crop((0, 0, 256, BAND))
+        if name in STITCHED:
+            count, apart = STITCHED[name]
+            band = band.resize((count * apart, BAND), Image.LANCZOS)
+        else:
+            band = tone(band)
+        out = Image.new("RGBA", (256, 128))
+        out.paste(finish(strap(band, W, H, RIVETED.get(name))), (4, 4))
+        out.paste(finish(strap(band, H, H, RIVETED.get(name))), (4, 64))
+        r, g, b, a = out.transpose(Image.FLIP_TOP_BOTTOM).split()
+        data = Image.merge("RGBA", (b, g, r, a)).tobytes()
+        head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 256, 128, 32, 8)
+        (source.parent / "Buttons.tga").write_bytes(head + data)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]))
+    main(sys.argv[1])
