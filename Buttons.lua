@@ -23,7 +23,9 @@ end
 -- Themes with painted buttons: Media\<Folder>\Buttons.tga, 256 x 128, holding a
 -- long button for words and a square one for symbols (tools/cut_buttons.py makes
 -- it, and prints cap: how wide the long one's fixed ends are in the file).
-ns.BUTTON_ART = { Hunter = { cap = 36 } }
+ns.BUTTON_ART = { Hunter = { cap = 36 }, Rogue = { cap = 36 }, Paladin = { cap = 35 }, Warrior = { cap = 36 },
+    Priest = { cap = 36 }, Mage = { cap = 36 }, Warlock = { cap = 36 }, Shaman = { cap = 35 }, Druid = { cap = 36 },
+    FactionHorde = { cap = 36 }, FactionAlliance = { cap = 36 } }
 local ART_W, ART_H = 256, 128
 local LONG = { x = 4, y = 4, w = 248, h = 48 }
 local SQUARE = { x = 4, y = 64, w = 48, h = 48 }

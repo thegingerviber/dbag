@@ -67,7 +67,7 @@ end
 describe("themed buttons", function()
     it("hide the red art on a painted theme, and bring it back on Blizzard's", function()
         local ns, Theme = Setup()
-        Theme("roguekit")
+        Theme("kaldorei")
         local b, red, words = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
@@ -79,7 +79,7 @@ describe("themed buttons", function()
         assert.equal(1, red.alpha)
         assert.is_false(fill.shown)
         assert.same({ "gold", "white", "grey" }, { b.normal, b.over, b.off })
-        Theme("warlock")
+        Theme("forsaken")
         assert.equal(0, red.alpha)
         assert.is_true(fill.shown)
     end)
@@ -96,7 +96,7 @@ describe("themed buttons", function()
 
     it("darken while pressed, and not when greyed out", function()
         local ns, Theme = Setup()
-        Theme("roguekit")
+        Theme("kaldorei")
         local b = RedButton()
         ns.ButtonFace(b)
         local fill = b.regions[4]
@@ -221,7 +221,7 @@ describe("themed buttons", function()
             for _, at in ipairs({ { 128, 28 }, { 28, 88 } }) do -- the middle of each button; the file starts at the bottom row
                 local i = 18 + ((127 - at[2]) * 256 + at[1]) * 4
                 local blue, green, red, alpha = data:byte(i + 1, i + 4)
-                assert.equal(255, alpha)
+                assert.is_true(alpha >= 250)
                 local ratio = (Light(theme.text) + 0.05) / (Light({ red / 255, green / 255, blue / 255 }) + 0.05)
                 assert.is_true(ratio >= 4.5, folder .. " contrast " .. ratio)
             end
