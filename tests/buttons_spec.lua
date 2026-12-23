@@ -13,6 +13,10 @@ local function Thing(kind)
         SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
         SetGradient = function(self, _, low, high) self.low, self.high = low, high end,
         CreateTexture = function(self) local r = Thing("Texture"); self.regions[#self.regions + 1] = r; return r end,
+        SetTexture = function(self, f) self.file = f end,
+        SetTexCoord = function(self, ...) self.coord = { ... } end,
+        GetFontString = function(self) return self.words end,
+        SetPoint = function(self, _, x) self.x = x end,
         GetRegions = function(self) return unpack(self.regions) end,
         GetNormalFontObject = function(self) return self.normal end,
         GetHighlightFontObject = function(self) return self.over end,
@@ -25,13 +29,14 @@ local function Thing(kind)
         HookScript = function(self, name, fn) self.scripts[name] = fn end,
         Run = function(self, name) self.scripts[name](self) end,
     }
-    for _, k in ipairs({ "SetTexture", "SetPoint", "SetAllPoints", "SetHeight", "SetWidth", "CopyFontObject" }) do m[k] = function() end end
+    for _, k in ipairs({ "SetAllPoints", "ClearAllPoints", "SetSize", "SetHeight", "SetWidth", "CopyFontObject" }) do m[k] = function() end end
     return setmetatable(t, { __index = m })
 end
 
 local function Setup()
     local ns, repaint = Themes(), {}
     ns.Logic = Logic()
+    assert(loadfile("Art.lua"))("dbag", ns)
     local current = "hunterpack"
     ns.Theme = function() return ns.THEME_BY_ID[current] end
     ns.Themed = function(fn) repaint[#repaint + 1] = fn; fn(ns.Theme()) end
@@ -105,6 +110,47 @@ describe("themed buttons", function()
         assert.is_false(cross.shown)
         Theme("priest")
         assert.is_true(cross.shown)
+    end)
+
+    it("use the theme's own symbols where it has a set, and the plain ones elsewhere", function()
+        local ns, Theme = Setup()
+        local b, icon = Thing("Button"), Thing("Texture")
+        b.regions = { icon }
+        ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 }, symbol = "Lock" })
+        assert.is_truthy(icon.file:find("Hunter\\Icons", 1, true))
+        assert.same({ 0.25, 0.5, 0, 0.5 }, icon.coord)
+        b:SetSymbol("Letter")
+        assert.same({ 0.25, 0.5, 0.5, 1 }, icon.coord)
+        for _, id in ipairs({ "kaldorei", "blizzard" }) do
+            Theme(id)
+            assert.is_truthy(icon.file:find("Media\\Letter", 1, true))
+            assert.same({ 0, 1, 0, 1 }, icon.coord)
+        end
+    end)
+
+    it("put a symbol beside the words, only on themes with a set", function()
+        local ns, Theme = Setup()
+        local b = RedButton()
+        b.words = b.regions[3]
+        ns.ButtonFace(b, { symbol = "Done" })
+        local mark = b.regions[#b.regions]
+        assert.is_true(mark.shown)
+        assert.equal(8, b.words.x)
+        Theme("kaldorei")
+        assert.is_false(mark.shown)
+        assert.equal(0, b.words.x)
+    end)
+
+    it("have a symbols file for every set", function()
+        local ns = Setup()
+        local found = 0
+        for folder in pairs(ns.ICON_SETS) do
+            local f = assert(io.open("Media/" .. folder .. "/Icons.tga", "rb"), folder)
+            assert.equal(18 + 128 * 64 * 4, #f:read("*a"))
+            f:close()
+        end
+        for _, th in ipairs(ns.THEMES) do if ns.IconSet(th) then found = found + 1 end end
+        assert.equal(11, found)
     end)
 
     it("have words that stand out on every painted theme", function()

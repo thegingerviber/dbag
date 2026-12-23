@@ -674,11 +674,11 @@ local function CreateSection(id, opts)
 
     if id == "vendor" then
         local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        sell:SetSize(50, 18)
+        sell:SetSize(62, 18)
         sell:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         sell:SetText(L["Sell"])
         sell:SetScript("OnClick", function() ns.SellVendor() end)
-        ns.ButtonFace(sell)
+        ns.ButtonFace(sell, { symbol = "Sell" })
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", sell, "LEFT", -8, 0)
         f.sell = sell
@@ -686,10 +686,10 @@ local function CreateSection(id, opts)
 
     if id == "mail" then
         local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        send:SetSize(50, 18)
+        send:SetSize(62, 18)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         send:SetScript("OnClick", function() ns.MailHeaderClick() end)
-        ns.ButtonFace(send)
+        ns.ButtonFace(send, { symbol = "Letter" })
         TooltipOn(send, L["Send to alts"],
             L["Choose an alt, then click the items they should get. At a mailbox, this opens the list of what's waiting, with a Send now button for each alt."])
         f.extra:ClearAllPoints()
@@ -1518,13 +1518,13 @@ local function GoldIcon(button, file)
         face:SetAllPoints()
         face:SetTexture(MEDIA .. "RedButton")
         button.icon = button:CreateTexture(nil, "ARTWORK")
-        button.icon:SetPoint("TOPLEFT", 5, -5)
-        button.icon:SetPoint("BOTTOMRIGHT", -5, 5)
+        button.icon:SetPoint("TOPLEFT", 4, -4)
+        button.icon:SetPoint("BOTTOMRIGHT", -4, 4)
         button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         button:SetPushedTextOffset(1, -1)
-        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD })
+        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD, symbol = file })
     end
-    button.icon:SetTexture(MEDIA .. file)
+    button:SetSymbol(file)
 end
 
 local function UpdateLockIcon()

@@ -3,8 +3,22 @@
 -- ones. Each button is still the game's own underneath, so clicks, greying out
 -- and tooltips work as before; only what's drawn changes.
 
-local _, ns = ...
+local ADDON, ns = ...
 local WHITE = "Interface\\Buttons\\WHITE8x8"
+local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
+
+-- Themes with their own set of symbols: Media\<Folder>\Icons.tga, a grid four
+-- across and two down (tools/cut_icons.py makes it). The rest use the plain
+-- symbols in Media, and have none beside a button's words.
+ns.ICON_SETS = { Hunter = true, Rogue = true, Paladin = true, Warrior = true, Priest = true, Mage = true,
+    Warlock = true, Shaman = true, Druid = true, FactionHorde = true, FactionAlliance = true }
+local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter = 5, Done = 6, Sell = 7 }
+
+-- The theme's own symbols file, or nil
+function ns.IconSet(th)
+    local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
+    return set and ns.ICON_SETS[set.folder] and MEDIA .. set.folder .. "\\Icons" or nil
+end
 
 -- One label style for every painted button: the game's button text, recoloured
 local label
@@ -16,11 +30,13 @@ local function LabelFont(th)
 end
 
 -- Dresses a button. Call it once, after the button has its own textures.
---   opts.icon: a symbol of dBag's own, which takes the theme's text colour
+--   opts.symbol: which symbol, named as in CELL above. A button with words
+--                shows it beside them, on themes with their own set
+--   opts.icon: the texture for it, on a button without words
 --   opts.gold: the symbol's colour on the Blizzard theme; without it, the
 --              symbol only shows on painted themes
 function ns.ButtonFace(b, opts)
-    local icon, gold = opts and opts.icon, opts and opts.gold
+    local icon, gold, symbol = opts and opts.icon, opts and opts.gold, opts and opts.symbol
     local red = {} -- what the game (or RedButton.tga) draws
     for _, r in ipairs({ b:GetRegions() }) do
         if r ~= icon and r:GetObjectType() == "Texture" then red[#red + 1] = r end
@@ -54,6 +70,41 @@ function ns.ButtonFace(b, opts)
     glow:SetPoint("TOPLEFT", 1, -1)
     glow:SetPoint("BOTTOMRIGHT", -1, 1)
     glow:SetVertexColor(1, 1, 1, 0.14)
+
+    local beside -- the symbol beside a button's words
+    if symbol and not icon then
+        beside = b:CreateTexture(nil, "ARTWORK")
+        beside:SetSize(12, 12)
+    end
+    local function Symbol()
+        local th = ns.Theme()
+        local set = symbol and ns.IconSet(th)
+        local tex = icon or beside
+        if set then
+            local n = CELL[symbol]
+            local x, y = n % 4, math.floor(n / 4)
+            tex:SetTexture(set)
+            tex:SetTexCoord(x / 4, (x + 1) / 4, y / 2, (y + 1) / 2)
+        elseif icon and symbol then
+            icon:SetTexture(MEDIA .. symbol)
+            icon:SetTexCoord(0, 1, 0, 1)
+        end
+        if beside then
+            beside:SetShown(set ~= nil)
+            beside:SetVertexColor(th.text[1], th.text[2], th.text[3])
+            local words = b:GetFontString()
+            if words then -- the pair sits in the middle
+                words:ClearAllPoints()
+                words:SetPoint("CENTER", set and 8 or 0, 0)
+                beside:ClearAllPoints()
+                beside:SetPoint("RIGHT", words, "LEFT", -4, 0)
+            end
+        end
+    end
+    function b:SetSymbol(name)
+        symbol = name
+        Symbol()
+    end
 
     local pressed, dimmed = false, false
     local function Fill()
@@ -89,6 +140,7 @@ function ns.ButtonFace(b, opts)
             icon:SetShown(c ~= nil)
             if c then icon:SetVertexColor(c[1], c[2], c[3]) end
         end
+        Symbol()
         if normal then -- it has a label
             local font = painted and LabelFont(th)
             b:SetNormalFontObject(font or normal)

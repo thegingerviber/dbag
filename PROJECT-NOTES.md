@@ -16,7 +16,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - **In progress:** settings menu clean-up as 1.6.0, on the `settings-cleanup` branch (1.5.4 was never released; its fixes are in 1.6.0). Built from the mock-ups Dave approved on 23 December, waiting for Dave to try it in game and approve the update notes
 - **In progress:** post for your alts, on the `mail-queue` branch (built on `settings-cleanup`). Phase: **Concept**, waiting for Dave to try it in game
 - Both are merged on `settings-and-mail`, the build to test on Dave's PC. Its version stays at 1.7.1 for test installs: Dave wants the number raised only for a release
-- **In progress:** buttons that follow the theme, on `themed-buttons` (built on `settings-and-mail`). Dave picked the Filled look on 23 December. Next: ChatGPT icon sets for each class and faction. Not yet seen in game
+- **In progress:** buttons that follow the theme, on `themed-buttons` (Dave picked the Filled look on 23 December; installed with `themed-mail`). Icon sets by ChatGPT for each class and faction are on `button-icons`, built on `themed-mail`, waiting for Dave's OK. To add a set: draw a 4 x 2 sheet, run `tools/cut_icons.py`, add its folder to `ns.ICON_SETS`
 - **In progress:** themed mail windows (drop-down picking strip, list of alts, mailbox window), on `themed-mail`, built on `themed-buttons` and `settings-and-mail`. Phase: **Full build**. Mock-up approved by Dave on 23 December; waiting for Dave to try it in game
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 

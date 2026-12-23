@@ -21,10 +21,9 @@ function ns.DressWindow(f, opts)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(24, 24)
     local cross = close:CreateTexture(nil, "ARTWORK") -- on painted themes, in place of the game's
-    cross:SetPoint("TOPLEFT", 6, -6)
-    cross:SetPoint("BOTTOMRIGHT", -6, 6)
-    cross:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Media\\Close")
-    ns.ButtonFace(close, { icon = cross })
+    cross:SetPoint("TOPLEFT", 5, -5)
+    cross:SetPoint("BOTTOMRIGHT", -5, 5)
+    ns.ButtonFace(close, { icon = cross, symbol = "Close" })
     close:SetScript("OnClick", function() f:Hide() end) -- the template's default only closes Blizzard-managed windows
     close:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

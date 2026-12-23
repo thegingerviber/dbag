@@ -275,9 +275,9 @@ end)
 function ns.PaintMailHeader(sec, isSnapshot, width)
     sec.send:SetShown(not isSnapshot)
     local room = (width or 0) - 50 - sec.title:GetStringWidth() - sec.count:GetStringWidth()
-    local wide = room >= 96
+    local wide = room >= 118
     sec.send:SetText(wide and L["Send to alts"] or L["Send"])
-    sec.send:SetWidth(wide and 92 or 50)
+    sec.send:SetWidth(wide and 114 or 62)
     sec.extra:SetText("")
 end
 function ns.MailHeaderClick()
