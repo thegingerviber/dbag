@@ -1753,7 +1753,7 @@ local function CreateMainFrame()
     GoldIcon(send, "Letter", 36) -- a whole number of stitches on the Hunter art
     send:SetScript("OnClick", function() ns.SendToAlts() end)
     main.sendToAlts = send
-    TooltipOn(send, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
+    TooltipOn(send, L["Send to alts"], L["Pick items to post to your other characters."])
     main.sortButton = sort
 
 
