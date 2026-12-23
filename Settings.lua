@@ -111,7 +111,7 @@ local TIPS = {
     [L["Open bags at vendors, the Auction House and mailboxes"]] = L["Opens the bag window when you talk to a vendor, the Auction House or a mailbox."],
     [L["Move to Auction House"]] = L["The click that moves a stack into the Auction House category, or back out. Just that stack: the rest of the item stays put."],
     [L["Move to Vendor"]] = L["The click that moves a stack into the Vendor category, or back out. Just that stack: the rest of the item stays put."],
-    [L["Move to Mail to Alt"]] = L["The click that moves a stack into Mail to Alt, or back out. Just that stack: the rest of the item stays put."],
+    [L["Move to Mail to Alt"]] = L["The click that sends one stack to an alt. It shows a short list of your alts to choose from, unless Mail to Alt always goes to one name."],
 }
 
 local function AddTip(widget, label, tip)

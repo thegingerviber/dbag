@@ -70,6 +70,11 @@ describe("the bag window with everything loaded", function()
         ns.ShowBags(); game.RunTimers()
         ns.StartPicking(); game.RunTimers()
         assert.is_true(ns.Picking())
+        -- nobody's chosen yet, so clicking an item does nothing
+        for _, f in ipairs(game.frames) do if f.dim and f.slot then f:Click() end end
+        assert.equal(0, #ns.MailQueue())
+        for _, f in ipairs(game.frames) do if f.key == "Alt-Forever#1" and f.known ~= nil then f:Click() end end
+        game.RunTimers()
         -- click the covers over the three items: the soulbound one won't go
         local clicked = 0
         for _, f in ipairs(game.frames) do
@@ -78,8 +83,9 @@ describe("the bag window with everything loaded", function()
         assert.equal(3, clicked)
         game.RunTimers()
         assert.equal(2, #ns.MailQueue()[1].items)
-        ns.StopPicking(); game.RunTimers()
+        ns.DonePicking(); game.RunTimers()
         assert.is_false(ns.Picking())
+        assert.is_truthy(game.printed[#game.printed]:find("2 stacks waiting for 1 alt. Visit a mailbox", 1, true))
 
         game.Event("MAIL_SHOW"); game.RunTimers()
         local send
@@ -91,6 +97,47 @@ describe("the bag window with everything loaded", function()
         game.LetterGoes(); game.RunTimers(); game.RunTimers()
         assert.equal("sent", (ns.MailResult("Alt-Forever#1")))
         game.Event("MAIL_CLOSED")
+        assert.same({}, errors)
+    end)
+
+    it("asks who one item is for, changes it, and takes it off again", function()
+        local game, ns, errors = Load({ GetCursorPosition = function() return 300, 300 end })
+        ns.ShowBags(); game.RunTimers()
+        local function Row(want)
+            for _, f in ipairs(game.frames) do
+                if f.tick and f:IsShown() and (f.alt and f.alt.key) == want then return f end
+            end
+        end
+        ns.ToggleAssign(0, 1, "mail")
+        assert.is_nil(ns.MailWho(0, 1, CLOTH)) -- nothing until you choose
+        assert.is_nil(Row(nil)) -- not on the list, so nothing to take off
+        Row("Alt-Forever#1"):Click()
+        assert.equal("Alt-Forever#1", ns.MailWho(0, 1, CLOTH))
+        assert.is_nil(ns.MailWho(0, 3, CLOTH)) -- just that stack
+        ns.ToggleAssign(0, 1, "mail")
+        Row(nil):Click()
+        assert.is_nil(ns.MailWho(0, 1, CLOTH))
+        -- one name set to always send to: no list, it goes straight in
+        game.env.dbagDB.mailTo = "Alt One"
+        ns.ToggleAssign(0, 1, "mail")
+        assert.equal("", ns.MailWho(0, 1, CLOTH))
+        assert.same({}, errors)
+    end)
+
+    it("sends an item dropped on an alt's name, but not a soulbound one", function()
+        local held
+        local game, ns, errors = Load({ GetCursorInfo = function() if held then return "item", held end end })
+        ns.ShowBags(); game.RunTimers()
+        assert.is_false(ns.DropOnAlt("Alt-Forever#1")) -- not holding anything
+        held, ns.lastPickup = CLOTH, { 0, 3 }
+        assert.is_true(ns.DropOnAlt("Alt-Forever#1"))
+        assert.equal("Alt-Forever#1", ns.MailWho(0, 3, CLOTH))
+        held, ns.lastPickup = SWORD, { 0, 2 }
+        assert.is_true(ns.DropOnAlt("Alt-Forever#1"))
+        assert.is_nil(ns.MailWho(0, 2, SWORD))
+        held, ns.lastPickup = CLOTH, { 0, 1 }
+        assert.is_true(ns.DropOnAlt("Someone-Else#9"))
+        assert.is_nil(ns.MailWho(0, 1, CLOTH))
         assert.same({}, errors)
     end)
 

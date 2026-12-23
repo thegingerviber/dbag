@@ -271,9 +271,13 @@ end)
 ----------------------------------------------------------------------
 -- The Mail to Alt heading in the bags: how much is waiting, and a button
 ----------------------------------------------------------------------
-function ns.PaintMailHeader(sec, isSnapshot)
+-- width: how wide the section is. The button's name is cut to fit a narrow one.
+function ns.PaintMailHeader(sec, isSnapshot, width)
     sec.send:SetShown(not isSnapshot)
-    sec.send:SetText(mailOpen and L["Post"] or L["Pick"])
+    local room = (width or 0) - 50 - sec.title:GetStringWidth() - sec.count:GetStringWidth()
+    local wide = room >= 96
+    sec.send:SetText(wide and L["Send to alts"] or L["Send"])
+    sec.send:SetWidth(wide and 92 or 50)
     sec.extra:SetText("")
 end
 function ns.MailHeaderClick()

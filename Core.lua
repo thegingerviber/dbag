@@ -355,6 +355,7 @@ end
 function ns.ToggleAssign(bag, slot, target)
     local info = GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return end
+    if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info) then return end -- the list of alts takes it from here
     local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     local key = bag .. ":" .. slot
     local sa = ns.Marks()[key]
@@ -688,10 +689,9 @@ local function CreateSection(id, opts)
         local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
         send:SetSize(50, 18)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
-        send:SetText(L["Pick"])
         send:SetScript("OnClick", function() ns.MailHeaderClick() end)
-        TooltipOn(send, function() return ns.MailOpen() and L["Post for your alts"] or L["Pick items for your alts"] end,
-            L["Away from a mailbox, this lets you pick an alt and click the items they should get. At a mailbox, it opens the list of what's waiting, with a Send now button for each alt."])
+        TooltipOn(send, L["Send to alts"],
+            L["Choose an alt, then click the items they should get. At a mailbox, this opens the list of what's waiting, with a Send now button for each alt."])
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", send, "LEFT", -8, 0)
         f.send = send
@@ -1089,7 +1089,7 @@ local function DrawCategorySection(def, y)
             end
             sec.extra:SetText(table.concat(parts, " · "))
         elseif def.id == "mail" then
-            ns.PaintMailHeader(sec, snap ~= nil)
+            ns.PaintMailHeader(sec, snap ~= nil, cols * rowH - SPACING)
         elseif def.id == "vendor" then
             sec.extra:SetText(#items > 0 and (L["Sells for "] .. Money(vendorValue)) or "")
             sec.sell:SetEnabled(not snap and MerchantFrame and MerchantFrame:IsShown() and #vendorList > 0)
@@ -1274,6 +1274,7 @@ local function FinishLayout(y)
         end
         main.side.rows.all.count:SetText(all)
         for _, row in pairs(main.side.rows) do row:Paint() end
+        if ns.GlowAlts then ns.GlowAlts(scan.dragging and not snap) end
     end
     -- footer: free loot space, then each special bag's free slots by its icon
     local sp = scan.space
@@ -1742,7 +1743,7 @@ local function CreateMainFrame()
     letter:SetPoint("RIGHT", search, "LEFT", -8, 0)
     letter:SetFrameLevel(main:GetFrameLevel() + 17)
     letter:SetScript("OnClick", function() ns.TogglePicking() end)
-    TooltipOn(letter, L["Pick items for your alts"], L["Click an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
+    TooltipOn(letter, L["Send to alts"], L["Click an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
     ns.BuildMailPick(main)
 
     -- in the title bar with the lock and cog, the same size as them
@@ -2578,7 +2579,9 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
                 or L["dBag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
         end
         if mailKey then
-            tooltip:AddLine((assigned == "mail" and L["%s to take out of Mail to Alt"]
+            local asks = info and not info.isBound and ns.AsksWho and ns.AsksWho()
+            tooltip:AddLine((asks and (assigned == "mail" and L["%s to change who it's for"] or L["%s to send to an alt"])
+                or assigned == "mail" and L["%s to take out of Mail to Alt"]
                 or L["%s to Mail to Alt"]):format(mailKey), a[1], a[2], a[3])
         end
     end)

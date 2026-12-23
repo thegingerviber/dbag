@@ -777,6 +777,17 @@ function Logic.GroupMail(entries, alts, always)
     return out
 end
 
+-- How much is waiting: stacks with someone to go to, how many alts that is,
+-- and stacks nobody has been chosen for
+function Logic.MailWaiting(groups)
+    local stacks, alts, nobody = 0, 0, 0
+    for _, g in ipairs(groups) do
+        if g.none then nobody = nobody + #g.items
+        else stacks, alts = stacks + #g.items, alts + 1 end
+    end
+    return stacks, alts, nobody
+end
+
 function Logic.Letters(stacks, max) return math.ceil(stacks / (max or 12)) end
 
 -- Free space, split the way a player thinks about it: ordinary bag space

@@ -11,13 +11,13 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
-        version = "1.7.1", date = "December 2026",
+        version = "1.8.0", date = "December 2026",
         notes = {
-            "Post for your alts: press the new letter button in your bags, click an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
+            "Send to alts: press the new letter button in your bags, click an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
+            "Just one item? Alt+right-click it and choose an alt, or drag it onto their name in the sidebar. Items you've picked light up in that alt's class colour.",
             "Got alts with the same first name? dBag now shows surnames too. Log in on each one once so it can learn them.",
             "Selling now clears your whole Vendor section in one go. Grey junk goes first and gear last, so Buyback keeps what you'd miss most.",
-            "Tidier settings, with short explanations on each page. Selling shows which gear your rules pick out before anything is sold, and Window has an Undo.",
-            "Picking a font? Each one in the list now shows in its own lettering. It's in Settings > Theme.",
+            "Tidier settings, with short explanations on each page. Selling shows which gear your rules pick out before anything is sold, and each font in the list shows in its own lettering.",
             "Fixed: the mouse wheel no longer changes sliders by accident. Press Enter to save a typed Mail to Alt name.",
         },
     },
