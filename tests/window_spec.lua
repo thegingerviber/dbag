@@ -98,7 +98,8 @@ describe("the bag window with everything loaded", function()
         window.add:Click()
         assert.is_true((select(2, ns.PickingFor()))); assert.is_false(window.add:IsShown())
         ns.ChooseAlt("New-Forever#2")
-        assert.is_false(window.add:IsShown()) -- both are on the list now
+        assert.is_true(window.add:IsShown()) -- both are on the list now, but there's still a way back to the cards
+        assert.equal("Choose a different alt", window.add.text:GetText())
         assert.is_truthy(AltRow(game, "New-Forever#2").on); assert.is_falsy(AltRow(game, "Alt-Forever#1").on)
         AltRow(game, "Alt-Forever#1"):Click()
         assert.equal("Alt-Forever#1", ns.PickingFor().key)

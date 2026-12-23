@@ -397,14 +397,15 @@ local function Fill()
         AddSent(groups)
         if alt then AddCurrent(groups, alt) end
         y = FillGroups(groups, th, mailbox, alt and alt.key)
-        -- another alt, while there's one that isn't on the list
+        -- back to the cards. With everyone on the list already it's still there,
+        -- or somebody with two alts would hardly ever see the cards
         local listed, more = {}, false
         for _, g in ipairs(groups) do listed[g.id] = true end
         for _, a in ipairs(all) do more = more or not listed[a.key] end
-        if more then
+        if more or #all > 1 then
             y = y + (y > 0 and 7 or 0)
             frame.add:SetPoint("TOPLEFT", 0, -y)
-            frame.add.text:SetText(#groups > 0 and L["+ Add another alt"] or L["+ Choose an alt"])
+            frame.add.text:SetText(#groups == 0 and L["+ Choose an alt"] or more and L["+ Add another alt"] or L["Choose a different alt"])
             frame.add.text:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
             frame.add:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
             frame.add:Show()
