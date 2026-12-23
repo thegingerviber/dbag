@@ -4,23 +4,26 @@ bags), BackMail.tga (behind the pouches in Send to alts) and BackSettings.tga
 (behind Settings). List the theme in ns.PAINTED_BACKS (Window.lua) once it has
 all three.
 
-Usage: python3 tools/make_backs.py <bags> <mail> <settings> <Media/Folder>
+Usage: python3 tools/make_backs.py <bags> <mail> <settings> <Media/Folder> [settings brightness]
+
+They are dark and soft, so 512 x 512 is plenty; Hunter's bags and settings are
+1024. Hunter's settings picture was made with a brightness of 0.85, because small
+text sits right on it; the others were painted dark enough.
 """
 import sys
 from pathlib import Path
 from PIL import Image, ImageEnhance
 from make_pouches import save
 
-# name, size, brightness (Settings has small text right on the picture)
-BACKS = (("BackBags", 1024, 1), ("BackMail", 512, 1), ("BackSettings", 1024, 0.85))
+SIZE = 512
 
 
-def main(*args):
-    for source, (name, size, light) in zip(args[:3], BACKS):
-        im = Image.open(source).convert("RGB").resize((size, size), Image.LANCZOS)
-        im = ImageEnhance.Brightness(im).enhance(light).convert("RGBA")
-        save(im, Path(args[3]) / (name + ".tga"))
+def main(bags, mail, settings, folder, light="1"):
+    for source, name, bright in ((bags, "BackBags", 1), (mail, "BackMail", 1), (settings, "BackSettings", float(light))):
+        im = Image.open(source).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS)
+        im = ImageEnhance.Brightness(im).enhance(bright).convert("RGBA")
+        save(im, Path(folder) / (name + ".tga"))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

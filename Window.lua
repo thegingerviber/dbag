@@ -8,7 +8,12 @@ local FULL_SCALE = 0.55 -- the full frame is painted for the big bag window
 
 -- Themes with their own painted backgrounds (tools/make_backs.py): BackBags.tga
 -- behind the bags, BackMail.tga in Send to alts, BackSettings.tga in Settings. The rest have a plain colour.
-ns.PAINTED_BACKS = { hunter = true }
+ns.PAINTED_BACKS = {
+    hunter = true, rogue = true, paladin = true, warrior = true, priest = true, mage = true, warlock = true,
+    shaman = true, druid = true, stormwind = true, ironforge = true, gnomeregan = true, kaldorei = true,
+    horde = true, mulgore = true, forsaken = true, zandalari = true, skyborne = true, factionhorde = true,
+    factionalliance = true,
+}
 
 -- Paints a window's background: the theme's picture (name) if it has one, or its
 -- plain colour. Call ns.FitBack when the window changes size.

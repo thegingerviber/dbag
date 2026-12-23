@@ -279,9 +279,12 @@ describe("themed buttons", function()
         local ns = Setup()
         assert(loadfile("Window.lua"))("dbag", ns)
         for id in pairs(ns.PAINTED_BACKS) do
-            for name, size in pairs({ BackBags = 1024, BackMail = 512, BackSettings = 1024 }) do
+            for _, name in ipairs({ "BackBags", "BackMail", "BackSettings" }) do
                 local path = "Media/" .. ns.ART_SETS[id].folder .. "/" .. name .. ".tga"
                 local f = assert(io.open(path, "rb"), path)
+                local lo, hi = f:read(18):byte(13, 14) -- the width: a power of two, and square
+                local size = lo + hi * 256
+                assert.is_true(size == 512 or size == 1024, path)
                 assert.equal(18 + size * size * 4, f:seek("end"), path)
                 f:close()
             end
