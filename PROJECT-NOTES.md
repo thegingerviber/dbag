@@ -13,7 +13,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 
 ## Where things stand
 - **Released version:** 1.5.3 (tagged 22 December 2026)
-- **In progress:** settings menu clean-up, on the `settings-cleanup` branch as 1.5.4. The three fixes are done; new Window, Selling and General pages are waiting for Dave to approve mock-ups
+- **In progress:** settings menu clean-up as 1.6.0, on the `settings-cleanup` branch (1.5.4 was never released; its fixes are in 1.6.0). Built from the mock-ups Dave approved on 23 December, waiting for Dave to try it in game and approve the update notes
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -71,7 +71,11 @@ Still to agree with Dave:
 - [ ] Settings reopen on the same page after switching between a class with the Ammo page and one without
 - [ ] A half-typed Mail to Alt name isn't saved by clicking away
 
+- [ ] Undo on the Window page brings back the size from before Auto-size or Reset
+- [ ] The Font list shows each font in its own lettering, and other dropdowns keep the normal one afterwards
+
 **Items**
+- [ ] Auto-sell empties a Vendor section of more than 12 items, and stops if the vendor window closes
 - [ ] A split stack dropped in Categories stays split
 - [ ] A stack dragged out of Mail to Alt, Vendor or Auction House moves out
 - [ ] Marking one stack for mail, vendor or auction doesn't mark every stack of that item
@@ -90,6 +94,9 @@ Still to agree with Dave:
 - On painted themes, the buttons, tabs and search box stay in the same place on every theme. The Blizzard theme keeps its own layout.
 - Names are centred on their plates, and heads rest on top of the plate.
 - With the sidebar showing, items are dropped on its category names to reach hidden sections.
+
+- Selling runs in batches of 12 with a pause until Vendor is empty: grey junk first, gear last, because Buyback keeps 12.
+- Settings pages: General first, then Theme (called Look before 1.6.0; its saved name is still `Look`). Blizzard's Options page is only a button.
 
 ## Releasing
 1. Bump `## Version` in `dbag.toc`.

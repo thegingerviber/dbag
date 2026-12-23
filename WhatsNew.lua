@@ -11,16 +11,19 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
-        version = "1.5.4", date = "December 2026",
+        version = "1.6.0", date = "December 2026",
         notes = {
-            "Settings fixes: the mouse wheel no longer changes sliders by accident, and settings reopen on the page you left.",
-            "Typing a name for Mail to Alt? Press Enter to save it. Half-typed names are no longer kept.",
+            "Selling now clears your whole Vendor section in one go. Grey junk goes first and gear last, so Buyback keeps what you'd miss most.",
+            "Tidier settings, with short explanations on each page. Selling shows which gear your rules pick out before anything is sold.",
+            "Picking a font? Each one in the list now shows in its own lettering. It's in Settings > Theme.",
+            "Undo for Auto-size and Reset, in Settings > Window.",
+            "Fixed: the mouse wheel no longer changes sliders by accident. Press Enter to save a typed Mail to Alt name.",
         },
     },
     {
         version = "1.5.3", date = "December 2026",
         notes = {
-            "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Look > Frame design.",
+            "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Theme > Frame design.",
             "Pick your font! There are five new ones plus the game's own. Find them in Settings > Theme > Font.",
             "Settings and What's New now match your theme, and the scroll bar no longer sits over the edge.",
         },

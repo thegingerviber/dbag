@@ -2467,7 +2467,7 @@ ns.ShownSize = function()
 end
 -- Is this item still in the Vendor section? (checked before each sale)
 ns.InVendor = function(bag, slot, info)
-    return Categorize(bag, slot, info, Facts(info.hyperlink)) == "vendor"
+    return info.hyperlink ~= nil and Categorize(bag, slot, info, Facts(info.hyperlink)) == "vendor"
 end
 -- Names of the gear in your bags that the Selling rules send to Vendor,
 -- leaving out anything placed by hand

@@ -1,5 +1,11 @@
-1.5.4
-- Fixed: scrolling the mouse wheel over a slider in settings no longer changes it, including Sell gear below item level
+1.6.0
+- New: Auto-sell and the Sell button sell everything in Vendor, 12 at a time with a short pause, until it's empty. Grey junk goes first and gear last
+- New: the Selling page shows which gear your rules pick out before anything is sold
+- New: the Font list shows each font in its own lettering
+- New: Undo for Auto-size and Reset to defaults on the Window page, and a note when the bags are drawn smaller to fit your screen
+- Changed: settings are tidier, with short explanations on the page. General is first, and Look is now called Theme
+- Changed: Options > AddOns > dBag now has one button that opens dBag's settings
+- Fixed: scrolling the mouse wheel over a slider in settings no longer changes it
 - Fixed: settings reopen on the page you left, even after switching to a class without the Ammo page
 - Fixed: a half-typed name is no longer saved as your Mail to Alt recipient. Press Enter to save it
 
