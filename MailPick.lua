@@ -87,6 +87,7 @@ end
 -- that breathes, a sparkle now and then, and their badge (for anyone who can't
 -- tell the colours apart). It pops as you pick it. Set(who) works as on a badge.
 local EDGE = 1.5
+local DIM, BRIGHT, BREATH = 0.35, 0.85, 1.2 -- the glow swells between these, this many seconds each way
 local GLOW = 47 -- the glow reaches 5 past the icon (tools/make_sparkle.py)
 local SPARKLES = { { -13, 13, 20 }, { 12, -13, 16 } } -- from the icon's middle, and how big
 
@@ -115,7 +116,7 @@ local function Effects(button)
     fx.glow = Light("PickGlow", GLOW, 2)
     local breathe = fx.glow:CreateAnimationGroup()
     breathe:SetLooping("BOUNCE")
-    Anim(breathe, "Alpha", 1.2, 0.35, 0.85):SetSmoothing("IN_OUT")
+    Anim(breathe, "Alpha", BREATH, DIM, BRIGHT):SetSmoothing("IN_OUT")
     fx.loops[1] = breathe
     for i, at in ipairs(SPARKLES) do
         local star = Light("Sparkle", at[3], 6)
@@ -145,11 +146,11 @@ local function Effects(button)
     return fx
 end
 
--- The same glow around something wider, such as an alt's card: the picture's
--- corners keep their shape and its sides stretch. breathe: it swells gently;
--- otherwise it flares up as it's shown.
+-- The same glow around something wider, such as an alt's card, in step with the
+-- items': the picture's corners keep their shape and its sides stretch.
 local GLOW_OUT, GLOW_CORNER, GLOW_CUT = 5, 14.7, 20 / 64 -- how far it reaches, and its corners on screen and in the picture
-function ns.EdgeGlow(parent, breathe)
+local SOFT = 0.7 -- a dark card shows it up more than an icon does, so a little less looks the same
+function ns.EdgeGlow(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetPoint("TOPLEFT", -GLOW_OUT, GLOW_OUT)
     f:SetPoint("BOTTOMRIGHT", GLOW_OUT, -GLOW_OUT)
@@ -181,16 +182,12 @@ function ns.EdgeGlow(parent, breathe)
         end
     end
     local g = f:CreateAnimationGroup()
-    if breathe then
-        g:SetLooping("BOUNCE")
-        Anim(g, "Alpha", 1.2, 0.5, 1):SetSmoothing("IN_OUT")
-    else
-        Anim(g, "Alpha", 0.15, 0, 1)
-    end
+    g:SetLooping("BOUNCE")
+    Anim(g, "Alpha", BREATH, DIM, BRIGHT):SetSmoothing("IN_OUT")
     f:SetScript("OnShow", function() g:Stop(); g:Play() end)
     f:Hide()
     function f:Light(r, gr, b)
-        for _, t in ipairs(self.parts) do t:SetVertexColor(r, gr, b) end
+        for _, t in ipairs(self.parts) do t:SetVertexColor(r, gr, b, SOFT) end
         self:Show()
     end
     return f

@@ -69,7 +69,7 @@ local function Row(i)
     r.stripe:SetWidth(3)
     r.stripe:SetPoint("TOPLEFT")
     r.stripe:SetPoint("BOTTOMLEFT")
-    r.glow = ns.EdgeGlow(r, true)
+    r.glow = ns.EdgeGlow(r)
     r.items = {}
     r.badge = ns.ClassBadge(r, 18)
     r.badge:SetPoint("TOPLEFT", ROW_PAD, -7)
