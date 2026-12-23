@@ -1120,7 +1120,7 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 134, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 136, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
     searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
     searchRow = 28 } -- the search box's own row, in a narrow window
 -- The tabs row and search box in their usual places, below the title bar
@@ -1750,7 +1750,7 @@ local function CreateMainFrame()
     -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
     local send = CreateFrame("Button", nil, main.chrome)
     send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
-    GoldIcon(send, "Letter", 34)
+    GoldIcon(send, "Letter", 36) -- a whole number of stitches on the Hunter art
     send:SetScript("OnClick", function() ns.SendToAlts() end)
     main.sendToAlts = send
     TooltipOn(send, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
