@@ -1,5 +1,5 @@
--- dBag: picking items for your alts, in three ways. The Send to alts button beside
--- the search box opens a window beside your bags (MailPost.lua): choose an alt
+-- dBag: picking items for your alts, in three ways. The envelope button at
+-- the top of the bags opens a window beside your bags (MailPost.lua): choose an alt
 -- there, then click what they should get. For just one or two items, the
 -- shortcut (Alt+right-click) opens a short list of alts, or drag the item onto
 -- an alt's name in the sidebar. Mail.lua keeps the list of what's waiting,

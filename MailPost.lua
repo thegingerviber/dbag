@@ -108,7 +108,7 @@ local function Status(g)
     if state == "busy" then return text end
     if state == "manual" then return WARN .. text .. "|r", true end
     if state == "failed" then return BAD .. text .. "|r", true end
-    if g.none then return WARN .. L["No alt picked. Use Send to alts at the top of your bags."] .. "|r" end
+    if g.none then return WARN .. L["No alt picked. Use the envelope button at the top of your bags."] .. "|r" end
     if not g.known then return WARN .. L["Log in on them once, so dBag learns their surname."] .. "|r" end
     local n, letters = #g.items, Logic.Letters(#g.items, ATTACHMENTS_MAX_SEND)
     local line = (n == 1 and L["1 stack"] or L["%d stacks"]:format(n)) .. " · "
@@ -296,7 +296,7 @@ local function Fill()
         for _, r in ipairs(names) do r:Hide() end
         y = FillGroups(groups, th, picking, alt and alt.key)
         empty = #groups == 0 and (picking and L["Nothing yet. Click items in your bags."]
-            or L["Nothing's waiting. Use Send to alts at the top of your bags to pick items for your alts."])
+            or L["Nothing's waiting. Use the envelope button at the top of your bags to pick items for your alts."])
     end
     PaintHead(picking and not choosing and alt or nil, th)
 

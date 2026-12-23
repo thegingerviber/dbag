@@ -1120,12 +1120,12 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
-    searchW = 290, rowW = 540, -- the search box and the Send to alts button beside it; the view tabs, Bags/Bank and character picker together
-    searchRow = 34 } -- the search box's own row, in a narrow window
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 134, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
+    searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
+    searchRow = 28 } -- the search box's own row, in a narrow window
 -- The tabs row and search box in their usual places, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
-local SEARCH_ROW = 34 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
+local SEARCH_ROW = 28 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
 local function PlaceToolbar()
     if not main.tabBox then return end
     main.tabBox:ClearAllPoints()
@@ -1495,18 +1495,28 @@ end
 -- colour, or red with a yellow symbol like Blizzard's own on the Blizzard theme
 local ICON_GOLD = { 1, 0.89, 0.1 }
 local TITLE_BTN = 22
-local function GoldIcon(button, file)
+-- width: for one longer than the rest; its ends keep their shape
+local function GoldIcon(button, file, width)
     if not button.icon then
-        button:SetSize(TITLE_BTN, TITLE_BTN)
-        local face = button:CreateTexture(nil, "BACKGROUND")
-        face:SetAllPoints()
-        face:SetTexture(MEDIA .. "RedButton")
+        button:SetSize(width or TITLE_BTN, TITLE_BTN)
+        for i = 1, width and 3 or 1 do
+            local face = button:CreateTexture(nil, "BACKGROUND")
+            face:SetTexture(MEDIA .. "RedButton")
+            if not width then
+                face:SetAllPoints()
+            else
+                local at = i == 1 and "LEFT" or i == 3 and "RIGHT" or "CENTER"
+                face:SetPoint(at)
+                face:SetSize(i == 2 and width - 16 or 8, TITLE_BTN)
+                face:SetTexCoord(({ 0, 8, 14 })[i] / 22, ({ 8, 14, 22 })[i] / 22, 0, 1)
+            end
+        end
         button.icon = button:CreateTexture(nil, "ARTWORK")
-        button.icon:SetPoint("TOPLEFT", 4, -4)
-        button.icon:SetPoint("BOTTOMRIGHT", -4, 4)
+        button.icon:SetSize(TITLE_BTN - 8, TITLE_BTN - 8)
+        button.icon:SetPoint("CENTER")
         button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         button:SetPushedTextOffset(1, -1)
-        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD, symbol = file })
+        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD, symbol = file, wide = width ~= nil })
     end
     button:SetSymbol(file)
 end
@@ -1719,16 +1729,6 @@ local function CreateMainFrame()
     end)
     main.search = search
 
-    -- pick items for your alts (MailPick.lua): beside the search box, the only button for it
-    local send = CreateFrame("Button", nil, main, "UIPanelButtonTemplate")
-    send:SetSize(126, 22) -- as tall as the search box
-    send:SetPoint("RIGHT", search, "LEFT", -12, 0)
-    send:SetFrameLevel(main:GetFrameLevel() + 17)
-    send:SetText(L["Send to alts"])
-    ns.ButtonFace(send, { symbol = "Letter" })
-    send:SetScript("OnClick", function() ns.SendToAlts() end)
-    main.sendToAlts = send
-    TooltipOn(send, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
     ns.BuildMailPick(main)
 
     -- in the title bar with the lock and cog, the same size as them
@@ -1746,6 +1746,14 @@ local function CreateMainFrame()
     end)
     TooltipOn(sort, L["Sort into categories"],
         L["Moves items so your bags follow the section order, and stacks partial stacks. Right-click for Blizzard's Clean Up."])
+
+    -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
+    local send = CreateFrame("Button", nil, main.chrome)
+    send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
+    GoldIcon(send, "Letter", 34)
+    send:SetScript("OnClick", function() ns.SendToAlts() end)
+    main.sendToAlts = send
+    TooltipOn(send, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
     main.sortButton = sort
 
 

@@ -13,7 +13,7 @@ ns.CHANGELOG = {
     {
         version = "1.7.1", date = "December 2026",
         notes = {
-            "Send to alts: press the new button at the top of your bags, choose an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
+            "Send to alts: press the new envelope button at the top of your bags, choose an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
             "Just one item? Alt+right-click it and choose an alt, or drag it onto their name in the sidebar. Items you've picked light up in that alt's class colour.",
             "Got alts with the same first name? dBag now shows surnames too. Log in on each one once so it can learn them.",
             "Selling now clears your whole Vendor section in one go. Grey junk goes first and gear last, so Buyback keeps what you'd miss most.",

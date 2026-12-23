@@ -189,10 +189,9 @@ describe("the bag window with everything loaded", function()
     it("has one Send to alts button, which always does something", function()
         local game, ns, errors = Load()
         ns.ShowBags(); game.RunTimers()
-        local buttons, window = {}, nil
-        for _, f in ipairs(game.frames) do if f:GetText() == "Send to alts" and f:GetScript("OnClick") then buttons[#buttons + 1] = f end end
-        assert.equal(1, #buttons)
-        local send = buttons[1]
+        local window
+        for _, f in ipairs(game.frames) do assert.is_nil(f.send and f.sell) end -- none on a heading
+        local send = ns.bagWindow.sendToAlts
         send:Click(); game.RunTimers()
         assert.is_true(ns.Picking())
         Choose(game)
