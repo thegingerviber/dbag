@@ -42,6 +42,15 @@ function ns.MailAltList()
     return Logic.MailAltList(ns.Characters and ns.Characters() or {}, ns.MyKey and ns.MyKey(), UnitFactionGroup("player"))
 end
 
+-- The other faction, when a character of yours here is on it: they can't get your mail
+function ns.OtherFaction()
+    local mine = UnitFactionGroup("player")
+    for _, c in ipairs(ns.Characters and ns.Characters() or {}) do
+        local theirs = c.rec and c.rec.faction
+        if theirs and mine and theirs ~= mine then return theirs, mine end
+    end
+end
+
 -- Just their names, most recently mailed first (for the settings list)
 function ns.MailAlts()
     return Logic.MailAlts(ns.Characters and ns.Characters() or {}, ns.MyKey and ns.MyKey(),

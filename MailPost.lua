@@ -385,7 +385,10 @@ local function Fill()
     for i = #list + 1, #rows do rows[i]:Hide() end
     for i = headed + 1, #heads do heads[i]:Hide() end
     y = math.max(y - GAP, 0)
-    local empty = #all == 0 and #list == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
+    local theirs, mine = ns.OtherFaction()
+    local empty = #all == 0 and #list == 0 and theirs
+            and L["Your other characters are %s, and mail can't go between Horde and Alliance. Log in once on another %s character to send to them."]:format(theirs, mine)
+        or #all == 0 and #list == 0 and L["No alts yet. Log in once on each character with dBag switched on and they'll be listed here."]
         or #list == 0 and searching and L["No alts match."]
 
     frame.done:SetShown(picking)
@@ -405,8 +408,7 @@ local function Fill()
     local room = H - top - FOOT - PICK_FOOT - (hidden > 0 and MORE_H or 0)
     frame.more:SetShown(hidden > 0)
     frame.more.text:SetText(L["Show %d more"]:format(hidden))
-    frame.more.text:SetTextColor(th.accent[1], th.accent[2], th.accent[3])
-    frame.more:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
+    frame.more.Light(frame.more:IsMouseOver())
     local p = th.panel
     frame.fade.dark:SetGradient("VERTICAL", CreateColor(p[1], p[2], p[3], 1), CreateColor(p[1], p[2], p[3], 0))
     frame.scroll:SetPoint("TOPLEFT", SIDE - PAD, -top + PAD)
@@ -450,21 +452,26 @@ end
 
 -- "Show 5 more", and the dark that the list fades into when there's more below
 local function BuildMore(f)
-    local b = CreateFrame("Button", nil, f, "BackdropTemplate")
+    local b = CreateFrame("Button", nil, f)
     b:SetSize(BODY_W, MORE_H - 4)
     b:SetPoint("BOTTOMLEFT", SIDE, FOOT + PICK_FOOT)
-    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    b:SetBackdropColor(0, 0, 0, 0.3)
     b.text = ns.Text(b, "GameFontHighlight")
     b.text:SetPoint("CENTER")
-    ns.FlatHighlight(b)
+    function b.Light(over) -- just words, which brighten under the mouse
+        local c = over and ns.Theme().text or ns.Theme().accent
+        b.text:SetTextColor(c[1], c[2], c[3])
+    end
     b:SetScript("OnClick", ns.ShowMoreAlts)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["Show the rest of your alts."], 1, 1, 1)
         GameTooltip:Show()
+        self.Light(true)
     end)
-    b:SetScript("OnLeave", GameTooltip_Hide)
+    b:SetScript("OnLeave", function(self)
+        GameTooltip:Hide()
+        self.Light(false)
+    end)
     f.more = b
     f.fade = CreateFrame("Frame", nil, f)
     f.fade:SetFrameLevel(f.scroll:GetFrameLevel() + 20) -- over the pouches; clicks go through it
@@ -476,7 +483,7 @@ local function BuildMore(f)
     function f.ShowFade()
         f.fade:SetShown(f.more:IsShown() or (f.below or 0) - (f.scroll.bar:GetValue() or 0) > 1)
     end
-    f.scroll.bar:HookScript("OnValueChanged", f.ShowFade)
+    f.scroll.OnScrolled = f.ShowFade
 end
 
 -- The search box, for when you have a lot of alts, in the theme's own edge

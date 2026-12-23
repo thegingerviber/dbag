@@ -97,33 +97,91 @@ function ns.DressWindow(f, opts)
 end
 
 -- A scroll area with a slim bar to its right, 8 wide, which hides when
--- everything fits, or while scroll.still is set. Returns the scroll frame; scroll.bar:Paint(theme) colours it.
+-- everything fits, or while scroll.still is set. Returns the scroll frame;
+-- scroll.bar:Paint(theme) colours it, and scroll.OnScrolled is called as it moves.
+-- The bar is dBag's own, not the game's slider, so the thumb always follows the
+-- mouse and a click above or below it jumps there.
 function ns.SlimScroll(parent)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
-    local bar = CreateFrame("Slider", nil, parent)
-    bar:SetOrientation("VERTICAL")
+    local bar = CreateFrame("Frame", nil, parent)
+    local value, range, held = 0, 0, nil -- held: how far down the thumb you grabbed it
     bar:SetWidth(8)
-    bar:SetMinMaxValues(0, 0)
-    bar:SetValue(0)
+    bar:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    bar:SetHitRectInsets(-3, -6, 0, 0) -- easier to grab than it looks
+    bar:EnableMouse(true)
     local track = bar:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints()
     track:SetColorTexture(0, 0, 0, 0.45)
-    bar:SetThumbTexture(WHITE)
-    local thumb = bar:GetThumbTexture()
-    thumb:SetSize(6, 40)
+    local thumb = bar:CreateTexture(nil, "ARTWORK")
+    thumb:SetTexture(WHITE)
+    thumb:SetWidth(6)
+    bar.thumb = thumb
     bar:Hide()
-    bar:SetScript("OnValueChanged", function(_, v) scroll:SetVerticalScroll(v) end)
-    scroll:SetScript("OnScrollRangeChanged", function(self, _, range)
-        range = range or self:GetVerticalScrollRange() or 0
-        local h = self:GetHeight()
-        bar:SetShown(range > 1 and not self.still)
-        bar:SetMinMaxValues(0, range)
-        thumb:SetHeight(math.max(24, h * h / math.max(h + range, 1)))
-        if bar:GetValue() > range then bar:SetValue(range) end
-    end)
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, d) if not self.still then bar:SetValue(bar:GetValue() - d * 40) end end)
+
+    -- How long the thumb is, and how far it can travel
+    local function Sizes()
+        local h, seen = bar:GetHeight() or 0, scroll:GetHeight() or 0
+        local long = math.min(math.max(24, h * seen / math.max(seen + range, 1)), h)
+        return long, h - long
+    end
+    local function Place()
+        local long, travel = Sizes()
+        thumb:SetHeight(math.max(long, 1))
+        thumb:SetPoint("TOP", 0, range > 0 and -travel * value / range or 0)
+    end
+    function bar:GetValue() return value end
+    function bar:SetValue(v)
+        value = math.min(math.max(v or 0, 0), range)
+        scroll:SetVerticalScroll(value)
+        Place()
+        if scroll.OnScrolled then scroll.OnScrolled(value) end
+    end
     function bar:Paint(th) thumb:SetVertexColor(unpack(th.trim)) end
+    local function Light() thumb:SetAlpha((held or bar:IsMouseOver()) and 1 or 0.75) end
+    Light()
+
+    -- How far down the bar the mouse is
+    local function MouseDown()
+        local _, y = GetCursorPosition()
+        return (bar:GetTop() or 0) - y / bar:GetEffectiveScale()
+    end
+    local function Follow()
+        local _, travel = Sizes()
+        if travel > 0 then bar:SetValue((MouseDown() - held) / travel * range) end
+    end
+    local function LetGo()
+        held = nil
+        bar:SetScript("OnUpdate", nil)
+        Light()
+    end
+    bar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or range <= 0 then return end
+        local long, travel = Sizes()
+        held = MouseDown() - travel * value / range
+        if held < 0 or held > long then held = long / 2 end -- not on the thumb: bring it here
+        Follow()
+        Light()
+        bar:SetScript("OnUpdate", function() -- only while it's held
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return LetGo() end
+            Follow()
+        end)
+    end)
+    bar:SetScript("OnMouseUp", LetGo)
+    bar:SetScript("OnHide", LetGo)
+    bar:SetScript("OnEnter", Light)
+    bar:SetScript("OnLeave", Light)
+    bar:SetScript("OnSizeChanged", Place)
+
+    scroll:SetScript("OnScrollRangeChanged", function(self, _, most)
+        range = most or self:GetVerticalScrollRange() or 0
+        bar:SetShown(range > 1 and not self.still)
+        if value > range then bar:SetValue(range) else Place() end
+    end)
+    local function Wheel(_, d) if not scroll.still then bar:SetValue(value - d * 40) end end
+    for _, f in ipairs({ scroll, bar }) do
+        f:EnableMouseWheel(true)
+        f:SetScript("OnMouseWheel", Wheel)
+    end
     scroll.bar = bar
     return scroll
 end

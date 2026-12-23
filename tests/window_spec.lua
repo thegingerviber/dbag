@@ -211,6 +211,38 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 
+    it("says why the list is empty when your alts are all on the other faction", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); ns.StartPicking(); game.RunTimers()
+        assert.is_false(Window(game).empty:IsShown()); ns.StopPicking()
+        for key, rec in pairs(game.env.dbagInventory) do if key ~= ns.MyKey() then rec.faction = "Horde" end end
+        ns.StartPicking(); game.RunTimers()
+        assert.is_true(Window(game).empty:IsShown())
+        assert.is_truthy(Window(game).empty:GetText():find("Your other characters are Horde", 1, true))
+        assert.same({}, errors)
+    end)
+
+    it("drags the scroll bar the way the mouse goes, and jumps to a click", function()
+        local x, y, down = 0, 0, false
+        local _, ns = Load({ GetCursorPosition = function() return x, y end, IsMouseButtonDown = function() return down end })
+        local scroll = ns.SlimScroll(nil)
+        local bar = scroll.bar
+        for _, f in ipairs({ scroll, bar }) do rawset(f, "GetHeight", function() return 200 end) end
+        rawset(bar, "GetTop", function() return 500 end)
+        scroll:GetScript("OnScrollRangeChanged")(scroll, nil, 200) -- half shows: a thumb of 100, with 100 to go
+        assert.is_true(bar:IsShown()); assert.equal(0, bar:GetValue())
+        y, down = 450, true; bar:GetScript("OnMouseDown")(bar, "LeftButton")
+        assert.equal(0, bar:GetValue()) -- taking hold of it doesn't move it
+        y = 420; bar:GetScript("OnUpdate")(bar); assert.equal(60, bar:GetValue()) -- mouse down: list moves on
+        y = 100; bar:GetScript("OnUpdate")(bar); assert.equal(200, bar:GetValue())
+        y = 440; bar:GetScript("OnUpdate")(bar); assert.equal(20, bar:GetValue())
+        down = false; bar:GetScript("OnUpdate")(bar); assert.is_nil(bar:GetScript("OnUpdate"))
+        y, down = 310, true; bar:GetScript("OnMouseDown")(bar, "LeftButton") -- below the thumb
+        assert.equal(200, bar:GetValue())
+        scroll:GetScript("OnMouseWheel")(scroll, 1); assert.equal(160, bar:GetValue())
+        scroll:GetScript("OnScrollRangeChanged")(scroll, nil, 0); assert.is_false(bar:IsShown()); assert.equal(0, bar:GetValue())
+    end)
+
     it("skips the names when there's only one alt", function()
         local game, ns, errors = Load(nil, true)
         ns.ShowBags(); ns.StartPicking(); game.RunTimers()
