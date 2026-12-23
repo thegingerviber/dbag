@@ -131,8 +131,9 @@ end
 -- scroll.bar:Paint(theme) colours it, and scroll.OnScrolled is called as it moves.
 -- The bar is dBag's own, not the game's slider, so the thumb always follows the
 -- mouse and a click above or below it jumps there.
--- Themes listed in PAINTED_BARS have a painted one (tools/make_scroll.py).
-ns.PAINTED_BARS = { hunter = true }
+-- Themes listed in PAINTED_BARS have a painted one (tools/make_scroll.py): all of
+-- the ones with painted backgrounds.
+ns.PAINTED_BARS = ns.PAINTED_BACKS
 
 -- One part of Scroll.tga (64 x 256, 12/7 of its real size): a top, a middle that
 -- stretches and a bottom, laid along `on`. x: its left in the picture, tall: its
