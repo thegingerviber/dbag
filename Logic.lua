@@ -607,7 +607,7 @@ function Logic.ArtTopRow(set, w, k)
     local top = set.inner[3] * set.scale - set.outset
     local rowX, off, by = left + F.borderGap, right + F.borderGap, top + F.topGap
     if rowX + k.rowW + 8 + k.buttonsW + off > w then return nil end -- the line doesn't fit
-    local sy = by + 11 + 6
+    local sy = by + 15 + 7 -- clear of the tabs, Bags/Bank and character picker above
     local headerH = sy + 22 + 12
     local parts = Logic.ArtParts(set, w, 2000, true) -- accents give way (Logic.ArtAccents)
     if not Clear({ w - off - k.buttonsW, by - 11, w - off, by + 11 }, parts, gap) then return nil end

@@ -684,19 +684,6 @@ local function CreateSection(id, opts)
         f.sell = sell
     end
 
-    if id == "mail" then
-        local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        send:SetSize(78, 20)
-        send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
-        send:SetScript("OnClick", function() ns.MailHeaderClick() end)
-        ns.ButtonFace(send, { symbol = "Letter" })
-        TooltipOn(send, L["Send to alts"],
-            L["Choose an alt, then click the items they should get. At a mailbox, this opens the list of what's waiting, with a Send now button for each alt."])
-        f.extra:ClearAllPoints()
-        f.extra:SetPoint("RIGHT", send, "LEFT", -8, 0)
-        f.send = send
-    end
-
     if opts.plus then
         local plus = CreateFrame("Button", nil, f, "BackdropTemplate")
         plus:SetFrameLevel(f:GetFrameLevel() + 1)
@@ -1088,8 +1075,6 @@ local function DrawCategorySection(def, y)
                 parts[#parts + 1] = words[part[2]]:format(BreakUpLargeNumbers(part[1]))
             end
             sec.extra:SetText(table.concat(parts, " · "))
-        elseif def.id == "mail" then
-            ns.PaintMailHeader(sec, snap ~= nil, cols * rowH - SPACING)
         elseif def.id == "vendor" then
             sec.extra:SetText(#items > 0 and (L["Sells for "] .. Money(vendorValue)) or "")
             sec.sell:SetEnabled(not snap and MerchantFrame and MerchantFrame:IsShown() and #vendorList > 0)
@@ -1136,11 +1121,11 @@ end
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
     SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
-    searchW = 180, rowW = 540, -- the search box and the letter button beside it; the view tabs, Bags/Bank and character picker together
-    searchRow = 28 } -- the search box's own row, in a narrow window
+    searchW = 290, rowW = 540, -- the search box and the Send to alts button beside it; the view tabs, Bags/Bank and character picker together
+    searchRow = 34 } -- the search box's own row, in a narrow window
 -- The tabs row and search box in their usual places, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
-local SEARCH_ROW = 28 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
+local SEARCH_ROW = 34 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
 local function PlaceToolbar()
     if not main.tabBox then return end
     main.tabBox:ClearAllPoints()
@@ -1734,13 +1719,16 @@ local function CreateMainFrame()
     end)
     main.search = search
 
-    -- pick items for your alts (MailPick.lua): beside the search box
-    local letter = CreateFrame("Button", nil, main)
-    GoldIcon(letter, "Letter")
-    letter:SetPoint("RIGHT", search, "LEFT", -8, 0)
-    letter:SetFrameLevel(main:GetFrameLevel() + 17)
-    letter:SetScript("OnClick", function() ns.TogglePicking() end)
-    TooltipOn(letter, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
+    -- pick items for your alts (MailPick.lua): beside the search box, the only button for it
+    local send = CreateFrame("Button", nil, main, "UIPanelButtonTemplate")
+    send:SetSize(126, 22) -- as tall as the search box
+    send:SetPoint("RIGHT", search, "LEFT", -12, 0)
+    send:SetFrameLevel(main:GetFrameLevel() + 17)
+    send:SetText(L["Send to alts"])
+    ns.ButtonFace(send, { symbol = "Letter" })
+    send:SetScript("OnClick", function() ns.SendToAlts() end)
+    main.sendToAlts = send
+    TooltipOn(send, L["Send to alts"], L["Choose an alt, then click the items they should get. They're kept until you reach a mailbox, where there's a Send now button for each alt."])
     ns.BuildMailPick(main)
 
     -- in the title bar with the lock and cog, the same size as them

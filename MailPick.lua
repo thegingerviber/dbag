@@ -1,4 +1,4 @@
--- dBag: picking items for your alts, in three ways. The letter button beside
+-- dBag: picking items for your alts, in three ways. The Send to alts button beside
 -- the search box opens a window beside your bags (MailPost.lua): choose an alt
 -- there, then click what they should get. For just one or two items, the
 -- shortcut (Alt+right-click) opens a short list of alts, or drag the item onto
@@ -273,8 +273,12 @@ function ns.DonePicking(closed)
     end
 end
 
-function ns.TogglePicking()
-    if picking then ns.DonePicking() else ns.StartPicking() end
+-- The Send to alts button at the top of your bags: starts picking, or
+-- finishes. At a mailbox, it brings back the list if you'd closed it.
+function ns.SendToAlts()
+    if picking then ns.DonePicking()
+    elseif ns.MailOpen() and #ns.MailQueue() > 0 and not ns.PostShown() then ns.ShowPost()
+    else ns.StartPicking() end
 end
 
 ----------------------------------------------------------------------

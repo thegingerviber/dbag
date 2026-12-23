@@ -10,7 +10,7 @@ end
 
 -- the window's real layout sizes (Core.lua) and the room dbag's parts need
 local K = { BORDER = 10, TITLE_H = 34, PADDING = 22, HEADER_H = 104, SIDE_BOTTOM = 44,
-    buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 180, rowW = 540 }
+    buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 290, rowW = 540 }
 
 -- Reads an uncompressed 32-bit TGA strip; says whether every line across
 -- its repeating direction has something drawn in it.

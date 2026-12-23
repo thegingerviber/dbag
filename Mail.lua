@@ -269,19 +269,3 @@ f:SetScript("OnEvent", function(_, event, a, b)
         Manual(L["Press Send on the mail window"])
     end
 end)
-
-----------------------------------------------------------------------
--- The Mail to Alt heading in the bags: how much is waiting, and a button
-----------------------------------------------------------------------
--- width: how wide the section is. The button's name is cut to fit a narrow one.
-function ns.PaintMailHeader(sec, isSnapshot, width)
-    sec.send:SetShown(not isSnapshot)
-    local room = (width or 0) - 50 - sec.title:GetStringWidth() - sec.count:GetStringWidth()
-    local wide = room >= 120
-    sec.send:SetText(wide and L["Send to alts"] or L["Send"])
-    sec.send:SetWidth(wide and 116 or 78)
-    sec.extra:SetText("")
-end
-function ns.MailHeaderClick()
-    if mailOpen then ns.ShowPost() else ns.StartPicking() end
-end

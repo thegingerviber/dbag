@@ -181,8 +181,31 @@ describe("the bag window with everything loaded", function()
         window:Hide(); window:GetScript("OnHide")(window)
         assert.is_false(ns.Picking()); assert.is_false(window:IsShown())
         assert.equal("Alt-Forever#1", ns.MailWho(0, 3, CLOTH))
-        ns.MailHeaderClick(); assert.is_true(window:IsShown())
+        ns.SendToAlts(); assert.is_true(window:IsShown())
         game.Event("MAIL_CLOSED"); assert.is_false(window:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("has one Send to alts button, which always does something", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        local buttons, window = {}, nil
+        for _, f in ipairs(game.frames) do if f:GetText() == "Send to alts" and f:GetScript("OnClick") then buttons[#buttons + 1] = f end end
+        assert.equal(1, #buttons)
+        local send = buttons[1]
+        send:Click(); game.RunTimers()
+        assert.is_true(ns.Picking())
+        Choose(game)
+        for _, f in ipairs(game.frames) do
+            if f.done and f.head then window = f end
+            if f.dim and f.slot == 3 then f:Click() end
+        end
+        send:Click(); assert.is_false(ns.Picking()); assert.is_false(window:IsShown())
+        -- at a mailbox: the list opens by itself, comes back if closed, and a press on it adds more
+        game.Event("MAIL_SHOW"); assert.is_true(window:IsShown())
+        window:Hide()
+        send:Click(); assert.is_true(window:IsShown()); assert.is_false(ns.Picking())
+        send:Click(); assert.is_true(window:IsShown()); assert.is_true(ns.Picking())
         assert.same({}, errors)
     end)
 
