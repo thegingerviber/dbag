@@ -1,0 +1,125 @@
+-- Buttons that follow the theme (Buttons.lua)
+local function Logic() local ns = {}; assert(loadfile("Logic.lua"))("dbag", ns); return ns.Logic end
+local function Themes() local ns = {}; assert(loadfile("Theme.lua"))("dbag", ns); return ns end
+
+-- A texture, font or button that remembers what's done to it
+local function Thing(kind)
+    local t = { kind = kind, alpha = 1, shown = true, scripts = {}, regions = {}, on = true }
+    local m = {
+        GetObjectType = function() return kind end,
+        SetAlpha = function(self, a) self.alpha = a end,
+        SetShown = function(self, v) self.shown = v end,
+        SetVertexColor = function(self, r, g, b) self.color = { r, g, b } end,
+        SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
+        SetGradient = function(self, _, low, high) self.low, self.high = low, high end,
+        CreateTexture = function(self) local r = Thing("Texture"); self.regions[#self.regions + 1] = r; return r end,
+        GetRegions = function(self) return unpack(self.regions) end,
+        GetNormalFontObject = function(self) return self.normal end,
+        GetHighlightFontObject = function(self) return self.over end,
+        GetDisabledFontObject = function(self) return self.off end,
+        SetNormalFontObject = function(self, f) self.normal = f end,
+        SetHighlightFontObject = function(self, f) self.over = f end,
+        SetDisabledFontObject = function(self, f) self.off = f end,
+        IsEnabled = function(self) return self.on end,
+        SetEnabled = function(self, v) self.on = v; self:Run(v and "OnEnable" or "OnDisable") end,
+        HookScript = function(self, name, fn) self.scripts[name] = fn end,
+        Run = function(self, name) self.scripts[name](self) end,
+    }
+    for _, k in ipairs({ "SetTexture", "SetPoint", "SetAllPoints", "SetHeight", "SetWidth", "CopyFontObject" }) do m[k] = function() end end
+    return setmetatable(t, { __index = m })
+end
+
+local function Setup()
+    local ns, repaint = Themes(), {}
+    ns.Logic = Logic()
+    local current = "hunterpack"
+    ns.Theme = function() return ns.THEME_BY_ID[current] end
+    ns.Themed = function(fn) repaint[#repaint + 1] = fn; fn(ns.Theme()) end
+    local chunk = assert(loadfile("Buttons.lua"))
+    setfenv(chunk, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {},
+        CreateColor = function(r, g, b) return { r, g, b } end }, { __index = _G }))
+    chunk("dbag", ns)
+    return ns, function(id) current = id; for _, fn in ipairs(repaint) do fn(ns.Theme()) end end
+end
+
+local function RedButton()
+    local b = Thing("Button")
+    b.regions = { Thing("Texture"), Thing("Texture"), Thing("FontString") }
+    b.normal, b.over, b.off = "gold", "white", "grey"
+    return b, b.regions[1], b.regions[3]
+end
+
+describe("themed buttons", function()
+    it("hide the red art on a painted theme, and bring it back on Blizzard's", function()
+        local ns, Theme = Setup()
+        local b, red, words = RedButton()
+        ns.ButtonFace(b)
+        local fill = b.regions[4]
+        assert.equal(0, red.alpha)
+        assert.equal(1, words.alpha)
+        assert.is_true(fill.shown)
+        assert.same({ ns.Theme().text[1], ns.Theme().text[2], ns.Theme().text[3] }, b.normal.color)
+        Theme("blizzard")
+        assert.equal(1, red.alpha)
+        assert.is_false(fill.shown)
+        assert.same({ "gold", "white", "grey" }, { b.normal, b.over, b.off })
+        Theme("warlock")
+        assert.equal(0, red.alpha)
+        assert.is_true(fill.shown)
+    end)
+
+    it("fade while they can't be used, but leave Blizzard's own look alone", function()
+        local ns, Theme = Setup()
+        local b = RedButton()
+        ns.ButtonFace(b)
+        b:SetEnabled(false); assert.equal(0.45, b.alpha)
+        Theme("blizzard"); assert.equal(1, b.alpha)
+        Theme("mage"); assert.equal(0.45, b.alpha)
+        b:SetEnabled(true); assert.equal(1, b.alpha)
+    end)
+
+    it("darken while pressed, and not when greyed out", function()
+        local ns = Setup()
+        local b = RedButton()
+        ns.ButtonFace(b)
+        local fill = b.regions[4]
+        local rest = fill.high[1]
+        b:Run("OnMouseDown"); assert.is_true(fill.high[1] < rest)
+        b:Run("OnMouseUp"); assert.equal(rest, fill.high[1])
+        b:Run("OnMouseDown"); b:Run("OnHide"); assert.equal(rest, fill.high[1])
+        b:SetEnabled(false); b:Run("OnMouseDown"); assert.equal(rest, fill.high[1])
+    end)
+
+    it("colour dBag's own symbols, or hide them where the game has its own", function()
+        local ns, Theme = Setup()
+        local b, icon = Thing("Button"), Thing("Texture")
+        b.regions = { Thing("Texture"), icon }
+        ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 } })
+        assert.equal(1, icon.alpha)
+        assert.equal(ns.Theme().text[1], icon.color[1])
+        Theme("blizzard")
+        assert.same({ 1, 0.89, 0.1 }, icon.color)
+        local c, cross = Thing("Button"), Thing("Texture")
+        c.regions = { Thing("Texture"), cross }
+        ns.ButtonFace(c, { icon = cross })
+        assert.is_false(cross.shown)
+        Theme("priest")
+        assert.is_true(cross.shown)
+    end)
+
+    it("have words that stand out on every painted theme", function()
+        local ns, logic = Themes(), Logic()
+        local function Light(c)
+            local v = {}
+            for i = 1, 3 do v[i] = c[i] <= 0.03928 and c[i] / 12.92 or ((c[i] + 0.055) / 1.055) ^ 2.4 end
+            return 0.2126 * v[1] + 0.7152 * v[2] + 0.0722 * v[3]
+        end
+        for _, th in ipairs(ns.THEMES) do
+            if not th.native then
+                local top = logic.ButtonShades(th.dark)
+                local ratio = (Light(th.text) + 0.05) / (Light(top) + 0.05)
+                assert.is_true(ratio >= 4.5, th.id .. " contrast " .. ratio)
+            end
+        end
+    end)
+end)

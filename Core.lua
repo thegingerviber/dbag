@@ -678,6 +678,7 @@ local function CreateSection(id, opts)
         sell:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         sell:SetText(L["Sell"])
         sell:SetScript("OnClick", function() ns.SellVendor() end)
+        ns.ButtonFace(sell)
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", sell, "LEFT", -8, 0)
         f.sell = sell
@@ -688,6 +689,7 @@ local function CreateSection(id, opts)
         send:SetSize(50, 18)
         send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         send:SetScript("OnClick", function() ns.MailHeaderClick() end)
+        ns.ButtonFace(send)
         TooltipOn(send, L["Send to alts"],
             L["Choose an alt, then click the items they should get. At a mailbox, this opens the list of what's waiting, with a Send now button for each alt."])
         f.extra:ClearAllPoints()
@@ -1505,8 +1507,8 @@ end
 ----------------------------------------------------------------------
 -- The window: solid bevelled metal band, studs, bag portrait, title bar
 ----------------------------------------------------------------------
--- The title-bar buttons (sort, lock, cog) match Blizzard's close button:
--- a red button with a yellow symbol
+-- The title-bar buttons (sort, lock, cog, close): filled with the theme's
+-- colour, or red with a yellow symbol like Blizzard's own on the Blizzard theme
 local ICON_GOLD = { 1, 0.89, 0.1 }
 local TITLE_BTN = 22
 local function GoldIcon(button, file)
@@ -1518,9 +1520,9 @@ local function GoldIcon(button, file)
         button.icon = button:CreateTexture(nil, "ARTWORK")
         button.icon:SetPoint("TOPLEFT", 5, -5)
         button.icon:SetPoint("BOTTOMRIGHT", -5, 5)
-        button.icon:SetVertexColor(ICON_GOLD[1], ICON_GOLD[2], ICON_GOLD[3])
         button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         button:SetPushedTextOffset(1, -1)
+        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD })
     end
     button.icon:SetTexture(MEDIA .. file)
 end
@@ -1638,14 +1640,12 @@ local function CreateMainFrame()
     gear:SetSize(20, 20)
     gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
     GoldIcon(gear, "Gear")
-    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     gear:SetScript("OnClick", function() ns.ToggleSettings() end)
 
     -- Window lock, beside the cog
     local lock = CreateFrame("Button", nil, chrome)
     lock:SetSize(20, 20)
     lock:SetPoint("RIGHT", gear, "LEFT", -3, 0)
-    lock:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     lock:SetScript("OnClick", function() dbagDB.locked = not dbagDB.locked; UpdateLockIcon() end)
     TooltipOn(lock, function() return dbagDB.locked and L["Window locked (click to unlock)"] or L["Lock window position"] end)
     main.lock = lock

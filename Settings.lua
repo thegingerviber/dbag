@@ -288,6 +288,7 @@ local function Dropdown(parent, label, x, y, options, get, set, hint)
         local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         b:SetPoint("TOPLEFT", x + LABEL_W, y)
         b:SetSize(COL_W - LABEL_W - 14, 24)
+        ns.ButtonFace(b)
         b:SetScript("OnClick", function()
             local cur = get()
             local choices = {}

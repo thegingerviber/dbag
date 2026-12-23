@@ -121,6 +121,7 @@ local function Build()
     f.close:SetSize(90, 22)
     f.close:SetPoint("BOTTOMRIGHT", -PAD, 23)
     f.close:SetText(CLOSE or L["Close"])
+    ns.ButtonFace(f.close)
     f.close:SetScript("OnClick", function() f:Hide() end)
     Tip(f.close, L["Close"], L["Close this window. /dbag changes brings it back."])
 

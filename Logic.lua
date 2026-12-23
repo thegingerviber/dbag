@@ -1051,6 +1051,17 @@ function Logic.AmmoParts(counts)
     return out
 end
 
+-- The top and bottom shades of a painted button, from its theme's shaded
+-- metal: lighter above, darker below, and darker all over while it's pressed
+function Logic.ButtonShades(dark, pressed)
+    local k, top, bottom = pressed and 0.7 or 1, {}, {}
+    for i = 1, 3 do
+        top[i] = math.min(1, dark[i] * 1.15 * k)
+        bottom[i] = dark[i] * 0.7 * k
+    end
+    return top, bottom
+end
+
 -- How far in from each window edge (left, right, top, bottom) the dark panel
 -- starts under a painted frame: the usual border, or less where a bar's inner
 -- edge sits closer to the edge, so the panel always tucks under the bar

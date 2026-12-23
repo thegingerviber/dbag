@@ -14,6 +14,7 @@ Theme.lua
 Fonts.lua
 Logic.lua
 Art.lua
+Buttons.lua
 Window.lua
 Inventory.lua
 Core.lua
