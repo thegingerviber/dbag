@@ -87,7 +87,7 @@ end
 -- that breathes, a sparkle now and then, and their badge (for anyone who can't
 -- tell the colours apart). It pops as you pick it. Set(who) works as on a badge.
 local EDGE = 1.5
-local DIM, BRIGHT, BREATH = 0.35, 0.85, 1.2 -- the glow swells between these, this many seconds each way
+local DIM, BRIGHT, BREATH = 0.25, 0.55, 1.2 -- the glow swells between these, this many seconds each way
 local GLOW = 47 -- the glow reaches 5 past the icon (tools/make_sparkle.py)
 local SPARKLES = { { -13, 13, 20 }, { 12, -13, 16 } } -- from the icon's middle, and how big
 
@@ -135,7 +135,7 @@ local function Effects(button)
     fx.flash = Light("PickGlow", GLOW + 6, 3)
     fx.flash:SetAlpha(0)
     fx.pop = fx.flash:CreateAnimationGroup()
-    Anim(fx.pop, "Alpha", 0.4, 1, 0)
+    Anim(fx.pop, "Alpha", 0.4, 0.7, 0)
     local grow = Anim(fx.pop, "Scale", 0.4)
     if grow.SetScaleFrom then
         grow:SetScaleFrom(0.8, 0.8)
