@@ -71,13 +71,13 @@ end
 -- Chooses the alt in the Send to alts window
 local function Choose(game)
     for _, f in ipairs({ unpack(game.frames) }) do
-        if f.first and f:IsShown() and f.alt and f.alt.key == "Alt-Forever#1" then f:Click() end
+        if f.first and f:IsShown() and f.alt == "Alt-Forever#1" then f:Click() end
     end
     game.RunTimers()
 end
 
 local function Window(game) for _, f in ipairs(game.frames) do if f.done and f.add then return f end end end
--- An alt's row in the window's list, once they've been chosen
+-- An alt's pouch in the window
 local function AltRow(game, key)
     for _, f in ipairs(game.frames) do if f.send and f.items and f.alt == key and f:IsShown() then return f end end
 end
@@ -87,22 +87,23 @@ local function ClickItem(game, slot)
 end
 
 describe("the bag window with everything loaded", function()
-    it("lights up the alt you're picking for, and offers another", function()
+    it("opens the pouch of the alt you're picking for, and closes the others", function()
         local game, ns, errors = Load()
-        ns.ShowBags(); ns.StartPicking(); Choose(game)
-        local window, row = Window(game), AltRow(game, "Alt-Forever#1")
-        assert.is_true(row.on); assert.is_truthy(row.info:GetText():find("Now click items", 1, true))
-        assert.is_false(row.send:IsShown()); assert.is_true(window.add:IsShown())
-        ClickItem(game, 3)
-        assert.is_false(row.info:IsShown())
-        window.add:Click()
-        assert.is_true((select(2, ns.PickingFor()))); assert.is_false(window.add:IsShown())
-        ns.ChooseAlt("New-Forever#2")
-        assert.is_true(window.add:IsShown()) -- both are on the list now, but there's still a way back to the cards
-        assert.equal("Choose a different alt", window.add.text:GetText())
-        assert.is_truthy(AltRow(game, "New-Forever#2").on); assert.is_falsy(AltRow(game, "Alt-Forever#1").on)
-        AltRow(game, "Alt-Forever#1"):Click()
+        ns.ShowBags(); ns.StartPicking(); game.RunTimers()
+        local one, two = AltRow(game, "Alt-Forever#1"), AltRow(game, "New-Forever#2")
+        assert.is_true(one.shut:IsShown()); assert.is_true(two.shut:IsShown())
+        one:Click()
         assert.equal("Alt-Forever#1", ns.PickingFor().key)
+        assert.is_true(one.flap:IsShown()); assert.is_false(one.shut:IsShown()); assert.is_true(one.line:IsShown())
+        assert.is_truthy(one.info:GetText():find("Now click items", 1, true)); assert.is_false(one.send:IsShown())
+        assert.is_true(two.shut:IsShown())
+        game.RunTimers()
+        ClickItem(game, 3)
+        assert.is_false(one.info:IsShown()); assert.equal(1, one.count:GetText()); assert.is_true(one.items[1]:IsShown())
+        assert.is_false(Window(game).add:IsShown()) -- only two alts, so both always show
+        two:Click()
+        assert.is_true(two.flap:IsShown()); assert.is_true(one.shut:IsShown()); assert.is_false(one.items[1]:IsShown())
+        assert.equal(1, one.count:GetText())
         assert.same({}, errors)
     end)
 
@@ -139,30 +140,14 @@ describe("the bag window with everything loaded", function()
         ns.ShowBags(); ns.StartPicking(); game.RunTimers()
         local said = {}
         for _, f in ipairs(game.frames) do
-            if f.first and f.alt and f:IsShown() then said[f.alt.key] = f.last:GetText() end
+            if f.first and f.alt and f:IsShown() then said[f.alt] = f.last:GetText() end
         end
         assert.equal("One", said["Alt-Forever#1"]) -- the surname
         assert.is_truthy(said["New-Forever#2"]:find("Log in once first", 1, true))
         assert.same({}, errors)
     end)
 
-    it("glows on the card you click for a moment, then folds the cards away", function()
-        local game, ns, errors = Load()
-        ns.ShowBags(); ns.StartPicking(); game.RunTimers()
-        local card
-        for _, f in ipairs(game.frames) do if f.first and f:IsShown() and f.alt.key == "Alt-Forever#1" then card = f end end
-        assert.is_false(card.glow:IsShown())
-        card:Click()
-        assert.equal("Alt-Forever#1", ns.PickingFor().key) -- ready to click items straight away
-        assert.is_true(card:IsShown()); assert.is_true(card.glow:IsShown())
-        assert.is_nil(AltRow(game, "Alt-Forever#1"))
-        game.RunTimers()
-        assert.is_false(card:IsShown())
-        assert.is_true(AltRow(game, "Alt-Forever#1").glow:IsShown())
-        assert.same({}, errors)
-    end)
-
-    it("has a search box when there are a lot of alts, and puts recent ones first", function()
+    it("with a lot of alts: a search box, recent ones first, and the empty pouches fold away", function()
         local more = {}
         for i = 1, 9 do more[i] = { "Zed" .. i, i == 5 and "MAGE" or "ROGUE" } end
         local game, ns, errors = Load(nil, nil, more)
@@ -171,18 +156,21 @@ describe("the bag window with everything loaded", function()
         local window = Window(game)
         local function Shown()
             local out = {}
-            for _, f in ipairs(game.frames) do if f.first and f:IsShown() then out[#out + 1] = f.alt.name end end
+            for _, f in ipairs(game.frames) do if f.first and f:IsShown() then out[#out + 1] = f.name end end
             return out
         end
-        assert.is_true(window.searchBox:IsShown()); assert.is_true(window.recent:IsShown())
+        assert.is_true(window.searchBox:IsShown())
         assert.equal(11, #Shown())
         assert.equal("Zed3 Alt", Shown()[1]); assert.equal("Zed7 Alt", Shown()[2]); assert.equal("Alt One", Shown()[3])
         local function Type(text) window.search:SetText(text); window.search:GetScript("OnTextChanged")(window.search) end
-        Type("mage"); assert.same({ "Zed5 Alt" }, Shown()); assert.is_false(window.recent:IsShown())
+        Type("mage"); assert.same({ "Zed5 Alt" }, Shown())
         Type("nobody"); assert.same({}, Shown()); assert.is_true(window.empty:IsShown())
-        Type("zed3"); ns.ChooseAlt("More-Forever#3"); game.RunTimers()
-        assert.is_false(window.searchBox:IsShown())
-        ns.ChangeAlt(); assert.equal(11, #Shown()) -- the search starts empty again
+        Type("zed3"); AltRow(game, "More-Forever#3"):Click()
+        assert.is_true(AltRow(game, "More-Forever#3").flap:IsShown())
+        game.RunTimers()
+        assert.same({ "Zed3 Alt" }, Shown()); assert.is_false(window.searchBox:IsShown())
+        assert.is_true(window.add:IsShown())
+        window.add:Click(); assert.equal(11, #Shown()) -- the search starts empty again
         assert.same({}, errors)
     end)
 

@@ -146,51 +146,13 @@ local function Effects(button)
     return fx
 end
 
--- The same glow around something wider, such as an alt's card, in step with the
--- items': the picture's corners keep their shape and its sides stretch.
-local GLOW_OUT, GLOW_CORNER, GLOW_CUT = 5, 14.7, 20 / 64 -- how far it reaches, and its corners on screen and in the picture
-local SOFT = 0.7 -- a dark card shows it up more than an icon does, so a little less looks the same
-function ns.EdgeGlow(parent)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetPoint("TOPLEFT", -GLOW_OUT, GLOW_OUT)
-    f:SetPoint("BOTTOMRIGHT", GLOW_OUT, -GLOW_OUT)
-    f.parts = {}
-    local cut = { { 0, GLOW_CUT }, { GLOW_CUT, 1 - GLOW_CUT }, { 1 - GLOW_CUT, 1 } }
-    for col = 1, 3 do
-        for row = 1, 3 do
-            if col ~= 2 or row ~= 2 then -- nothing behind the words
-                local t = f:CreateTexture(nil, "ARTWORK")
-                t:SetTexture(MEDIA .. "PickGlow")
-                t:SetBlendMode("ADD")
-                t:SetTexCoord(cut[col][1], cut[col][2], cut[row][1], cut[row][2])
-                local x1, x2 = col > 1 and GLOW_CORNER or 0, col < 3 and -GLOW_CORNER or 0
-                local y1, y2 = row > 1 and -GLOW_CORNER or 0, row < 3 and GLOW_CORNER or 0
-                if col == 2 then
-                    t:SetPoint(row == 1 and "TOPLEFT" or "BOTTOMLEFT", x1, 0)
-                    t:SetPoint(row == 1 and "TOPRIGHT" or "BOTTOMRIGHT", x2, 0)
-                    t:SetHeight(GLOW_CORNER)
-                elseif row == 2 then
-                    t:SetPoint(col == 1 and "TOPLEFT" or "TOPRIGHT", 0, y1)
-                    t:SetPoint(col == 1 and "BOTTOMLEFT" or "BOTTOMRIGHT", 0, y2)
-                    t:SetWidth(GLOW_CORNER)
-                else
-                    t:SetPoint((row == 1 and "TOP" or "BOTTOM") .. (col == 1 and "LEFT" or "RIGHT"))
-                    t:SetSize(GLOW_CORNER, GLOW_CORNER)
-                end
-                f.parts[#f.parts + 1] = t
-            end
-        end
-    end
+-- The same slow swell for anything else lit in an alt's colour (a frame with
+-- the light on it), so it keeps time with their items
+function ns.Breathe(f)
     local g = f:CreateAnimationGroup()
     g:SetLooping("BOUNCE")
     Anim(g, "Alpha", BREATH, DIM, BRIGHT):SetSmoothing("IN_OUT")
     f:SetScript("OnShow", function() g:Stop(); g:Play() end)
-    f:Hide()
-    function f:Light(r, gr, b)
-        for _, t in ipairs(self.parts) do t:SetVertexColor(r, gr, b, SOFT) end
-        self:Show()
-    end
-    return f
 end
 
 function ns.ItemHighlight(button)

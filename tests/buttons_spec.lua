@@ -250,4 +250,20 @@ describe("themed buttons", function()
         end
         assert.equal(20, found)
     end)
+
+    it("have a mail pouch for the Send to alts window in every painted theme", function()
+        local ns = Setup()
+        local files = { "Media/Pouch.tga", "Media/PouchEdge.tga" }
+        for _, th in ipairs(ns.THEMES) do
+            if th.art then files[#files + 1] = "Media/" .. ns.ART_SETS[th.art].folder .. "/Pouch.tga" end
+        end
+        assert.is_true(#files > 20)
+        for _, path in ipairs(files) do
+            local f = assert(io.open(path, "rb"), path)
+            local head = f:read(18)
+            assert.equal(18 + 512 * 256 * 4, f:seek("end"), path)
+            assert.same({ 2, 512, 256, 32 }, { head:byte(3), head:byte(13) + head:byte(14) * 256, head:byte(15) + head:byte(16) * 256, head:byte(17) })
+            f:close()
+        end
+    end)
 end)
