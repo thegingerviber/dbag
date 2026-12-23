@@ -1,19 +1,19 @@
 1.6.0
-- New: Send to alts. Choose an alt, click the items they should get, then press Send now for each alt at a mailbox
-- New: Alt+right-click an item to choose which alt gets it, or drag it onto their name in the sidebar
-- New: items picked for an alt light up in that alt's class colour
-- New: painted backgrounds for the bags, Settings and Send to alts in all 20 painted themes, with matching buttons and scroll bars
-- New: alts are shown with their surname. Log in on each one once so dBag can learn it
-- New: Auto-sell and the Sell button sell everything in Vendor, 12 at a time with a short pause, until it's empty. Grey junk goes first and gear last
-- New: the Selling page shows which gear your rules pick out before anything is sold
-- New: the Font list shows each font in its own lettering
-- New: Undo for Auto-size and Reset to defaults on the Window page, and a note when the bags are drawn smaller to fit your screen
-- Changed: settings are tidier, with short explanations on the page. General is first, and Look is now called Theme
-- Changed: Options > AddOns > dBag now has one button that opens dBag's settings
-- Fixed: scrolling the mouse wheel over a slider in settings no longer changes it
-- Fixed: stacks marked for Mail to Alt, Vendor or the Auction House could be lost when you switched character
-- Fixed: settings reopen on the page you left, even after switching to a class without the Ammo page
-- Fixed: a half-typed name is no longer saved as your Mail to Alt recipient. Press Enter to save it
+- New: Send to alts, revamped with new artwork and one-click posting
+- New: quick send. Alt+right-click an item to pick an alt, or drag it onto their name
+- New: picked items glow in your alt's class colour
+- New: painted backgrounds, buttons and scroll bars for all 20 painted themes
+- New: alts show their surname. Log in on each one once to add it
+- New: selling clears your whole Vendor section, junk first and gear last
+- New: see which gear your rules will sell before it goes
+- New: fonts are shown in their own style in the list
+- New: Undo for Auto-size and Reset to defaults
+- Changed: tidier settings. General comes first, and Look is now called Theme
+- Changed: the game's Options page now has one button that opens dBag's settings
+- Fixed: the mouse wheel no longer changes sliders by accident
+- Fixed: marked items could be lost when switching character
+- Fixed: settings reopen on the page you left
+- Fixed: half-typed names are no longer saved for Mail to Alt. Press Enter to save
 
 1.5.3
 - New: minimalist frame design for every painted theme, with a slim border, crest and title header. The full frames are still the default (Settings > Look > Frame design)

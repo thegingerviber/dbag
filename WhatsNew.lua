@@ -13,12 +13,12 @@ ns.CHANGELOG = {
     {
         version = "1.6.0", date = "December 2026",
         notes = {
-            "Send to alts: press the new envelope button at the top of your bags, choose an alt, then click everything they should get. At a mailbox, there's a Send now button for each alt.",
-            "Just one item? Alt+right-click it and choose an alt, or drag it onto their name in the sidebar. Items you've picked light up in that alt's class colour.",
-            "Every painted theme has had a makeover: new backgrounds for your bags, Settings and Send to alts, plus matching buttons and scroll bars.",
-            "Got alts with the same first name? dBag now shows surnames too. Log in on each one once so it can learn them.",
-            "Selling now clears your whole Vendor section in one go. Grey junk goes first and gear last, so Buyback keeps what you'd miss most.",
-            "Tidier settings, with short explanations on each page. Selling shows which gear your rules pick out before anything is sold, and each font in the list shows in its own lettering.",
+            "Send to alts: revamped with new artwork and one-click posting. Look for the envelope button on your bags.",
+            "Quick send: Alt+right-click an item to pick an alt, or drag it onto their name.",
+            "New look: painted backgrounds, buttons and scroll bars for every painted theme.",
+            "Surnames: alts now show their full name. Log in on each one once to add it.",
+            "Selling: clears your whole Vendor section in one go, junk first and gear last.",
+            "Settings: tidier pages, a preview of what gear will sell, and fonts shown in their own style.",
         },
     },
     {
