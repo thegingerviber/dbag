@@ -22,17 +22,27 @@ end
 
 -- Themes with painted buttons: Media\<Folder>\Buttons.tga, 256 x 128, holding a
 -- long button for words and a square one for symbols (tools/cut_buttons.py makes
--- it, and prints cap: how wide the long one's fixed ends are in the file).
-ns.BUTTON_ART = { Hunter = { cap = 36 } }
+-- it, and prints cap: how wide the long one's fixed ends are in the file; or
+-- tools/strap_buttons.py, which cuts them from the theme's own header band).
+-- period: the middle is a run of stitches this far apart, so it's cut to a whole
+-- number of them, never stretched out of shape. ink: the words' and symbols'
+-- colour, where the theme's light text is too bright for the art.
+ns.BUTTON_ART = { Hunter = { cap = 34, period = 10, ink = { 0.87, 0.73, 0.51 } } }
 local ART_W, ART_H = 256, 128
 local LONG = { x = 4, y = 4, w = 248, h = 48 }
 local SQUARE = { x = 4, y = 64, w = 48, h = 48 }
 
--- The theme's painted buttons: the file and its cap, or nil
+-- The theme's painted buttons: the file and its entry above, or nil
 function ns.ButtonArt(th)
     local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
     local art = set and ns.BUTTON_ART[set.folder]
-    if art then return MEDIA .. set.folder .. "\\Buttons", art.cap end
+    if art then return MEDIA .. set.folder .. "\\Buttons", art end
+end
+
+-- The colour of a painted button's words and symbols
+function ns.ButtonInk(th)
+    local _, art = ns.ButtonArt(th)
+    return art and art.ink or th.text
 end
 
 -- One label style for every painted button: the game's button text, recoloured
@@ -40,7 +50,8 @@ local label
 local function LabelFont(th)
     if not label then label = CreateFont("dbagButtonLabel") end
     label:CopyFontObject(GameFontNormal)
-    label:SetTextColor(th.text[1], th.text[2], th.text[3])
+    local c = ns.ButtonInk(th)
+    label:SetTextColor(c[1], c[2], c[3])
     return label
 end
 
@@ -48,10 +59,12 @@ end
 --   opts.symbol: which symbol, named as in CELL above. A button with words
 --                shows it beside them, on themes with their own set
 --   opts.icon: the texture for it, on a button without words
+--   opts.wide: that button is wider than it's tall, so it needs the long art
 --   opts.gold: the symbol's colour on the Blizzard theme; without it, the
 --              symbol only shows on painted themes
 function ns.ButtonFace(b, opts)
     local icon, gold, symbol = opts and opts.icon, opts and opts.gold, opts and opts.symbol
+    local square = icon and not opts.wide
     local red = {} -- what the game (or RedButton.tga) draws
     for _, r in ipairs({ b:GetRegions() }) do
         if r ~= icon and r:GetObjectType() == "Texture" then red[#red + 1] = r end
@@ -86,17 +99,18 @@ function ns.ButtonFace(b, opts)
     glow:SetPoint("BOTTOMRIGHT", -1, 1)
     glow:SetVertexColor(1, 1, 1, 0.14)
 
-    -- The painted look. Words sit on the long button, whose ends keep their shape
+    -- The painted look. Words, and a symbol on a wide
+    -- button, sit on the long one, whose ends keep their shape
     -- while its middle stretches; a symbol on its own sits on the square one.
-    local face, shine, cap = {}, {}, nil -- shine: the same again, lit up under the mouse
-    for i = 1, icon and 1 or 3 do
+    local face, shine, art = {}, {}, nil -- shine: the same again, lit up under the mouse
+    for i = 1, square and 1 or 3 do
         face[i] = b:CreateTexture(nil, "BACKGROUND", nil, 1)
         shine[i] = b:CreateTexture(nil, "HIGHLIGHT")
         shine[i]:SetBlendMode("ADD")
         shine[i]:SetAlpha(0.3)
     end
     for _, set in ipairs({ face, shine }) do
-        if icon then
+        if square then
             set[1]:SetAllPoints()
         else
             set[1]:SetPoint("TOPLEFT")
@@ -107,27 +121,38 @@ function ns.ButtonFace(b, opts)
             set[2]:SetPoint("BOTTOMRIGHT", set[3], "BOTTOMLEFT")
         end
     end
-    local function Ends() -- as wide as the button's height asks for
-        if icon or not cap then return end
-        local w = math.min(b:GetHeight() * cap / LONG.h, b:GetWidth() / 2)
+    local function Cut(t, x1, x2)
+        local from = square and SQUARE or LONG
+        t:SetTexCoord((from.x + x1) / ART_W, (from.x + x2) / ART_W, from.y / ART_H, (from.y + from.h) / ART_H)
+    end
+    local function Fit() -- ends as wide as the button's height asks for, and the middle to suit
+        if not art then return end
+        local cap, middle = art.cap, LONG.w - 2 * art.cap
+        local scale = b:GetHeight() / LONG.h
+        local w = math.min(cap * scale, b:GetWidth() / 2)
+        if art.period and scale > 0 then
+            local fits = math.floor((b:GetWidth() - 2 * w) / scale / art.period + 0.5)
+            middle = math.max(1, math.min(fits, math.floor(middle / art.period))) * art.period
+        end
         for _, set in ipairs({ face, shine }) do
-            set[1]:SetWidth(w)
-            set[3]:SetWidth(w)
+            if square then
+                Cut(set[1], 0, SQUARE.w)
+            else
+                set[1]:SetWidth(w)
+                set[3]:SetWidth(w)
+                Cut(set[1], 0, cap)
+                Cut(set[2], cap, cap + middle)
+                Cut(set[3], LONG.w - cap, LONG.w)
+            end
         end
     end
     local function Paint(file)
-        local from = icon and SQUARE or LONG
-        local cuts = icon and { 0, from.w } or { 0, cap, from.w - cap, from.w }
         for _, set in ipairs({ face, shine }) do
-            for i, t in ipairs(set) do
-                t:SetTexture(file)
-                t:SetTexCoord((from.x + cuts[i]) / ART_W, (from.x + cuts[i + 1]) / ART_W,
-                    from.y / ART_H, (from.y + from.h) / ART_H)
-            end
+            for _, t in ipairs(set) do t:SetTexture(file) end
         end
-        Ends()
+        Fit()
     end
-    b:HookScript("OnSizeChanged", Ends)
+    b:HookScript("OnSizeChanged", Fit)
 
     local beside -- the symbol beside a button's words
     if symbol and not icon then
@@ -149,7 +174,8 @@ function ns.ButtonFace(b, opts)
         end
         if beside then
             beside:SetShown(set ~= nil)
-            beside:SetVertexColor(th.text[1], th.text[2], th.text[3])
+            local c = ns.ButtonInk(th)
+            beside:SetVertexColor(c[1], c[2], c[3])
             local words = b:GetFontString()
             if words then -- the pair sits in the middle
                 words:ClearAllPoints()
@@ -194,7 +220,7 @@ function ns.ButtonFace(b, opts)
         local painted = not th.native
         for _, r in ipairs(red) do r:SetAlpha(painted and 0 or 1) end
         local file
-        file, cap = ns.ButtonArt(th)
+        file, art = ns.ButtonArt(th)
         if file then Paint(file) end
         for _, t in ipairs(flat) do t:SetShown(painted and not file) end
         for i = 1, #face do
@@ -203,7 +229,7 @@ function ns.ButtonFace(b, opts)
         end
         for _, e in ipairs(edges) do e:SetVertexColor(th.trim[1], th.trim[2], th.trim[3], 1) end
         if icon then
-            local c = painted and th.text or gold
+            local c = painted and ns.ButtonInk(th) or gold
             icon:SetShown(c ~= nil)
             if c then icon:SetVertexColor(c[1], c[2], c[3]) end
         end
