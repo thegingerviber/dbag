@@ -3,8 +3,8 @@ package-as: dbag
 
 # The changelog shown on CurseForge for each upload
 manual-changelog:
-  filename: CHANGELOG.txt
-  markup-type: plain
+  filename: CHANGELOG.md
+  markup-type: markdown
 ignore:
   - tests
   - tools
@@ -14,4 +14,4 @@ ignore:
   - .github
   - README.md
   - PROJECT-NOTES.md
-  - CHANGELOG.txt
+  - CHANGELOG.md

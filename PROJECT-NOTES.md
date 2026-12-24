@@ -112,7 +112,7 @@ Still to agree with Dave:
 
 ## Releasing
 1. Bump `## Version` in `dbag.toc`.
-2. Add that version to `CHANGELOG.txt` (plain text) and `WhatsNew.lua` (in-game notes). Dave approves the wording.
+2. Add that version to `CHANGELOG.md` and `WhatsNew.lua` (in-game notes). Dave approves the wording before every upload. Style (Dave, 24 December): a `### version` heading, one line saying which game version it is for, then bullets as **Topic:** what it does, and **Fix.** what is right now. New things first, fixes last.
 3. Merge to `main`, and wait a few seconds before the next step, or the release can start on the old code.
 4. After Dave says yes to the upload, run **Release to CurseForge** in GitHub Actions with the same version. Pushing any tag also starts an upload.
 
