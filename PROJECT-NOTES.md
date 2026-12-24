@@ -12,12 +12,10 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - `README.md` lists what each file does and how to add a painted theme.
 
 ## Where things stand
-- **Released version:** 1.5.3 (tagged 22 December 2026)
-- **In progress:** settings menu clean-up as 1.6.0, on the `settings-cleanup` branch (1.5.4 was never released; its fixes are in 1.6.0). Built from the mock-ups Dave approved on 23 December, waiting for Dave to try it in game and approve the update notes
-- **In progress:** post for your alts, on the `mail-queue` branch (built on `settings-cleanup`). Phase: **Concept**, waiting for Dave to try it in game
-- Both are merged on `settings-and-mail`, the build to test on Dave's PC. The next release is 1.6.0 (test builds were numbered up to 1.7.1, never public): Dave wants the number raised only for a release
-- **In progress:** themed buttons, on `strap-buttons` (built on `alts-button`). Dave found flat ones and ChatGPT's bright painted ones stood out too much, so every painted theme's buttons are cut from its own header band: run `tools/strap_buttons.py Media` after changing or adding a theme's `MiniHeader.tga`. The symbols on them are ChatGPT's: a 4 x 2 sheet, `tools/cut_icons.py`
-- **In progress:** the "Send to alts" window (MailPost.lua), on `alts-button`. Phase: **Full build**. It sits beside the bags while you pick and beside the mail window at a mailbox. Each alt has a mail pouch ("Parcels", which Dave picked on 23 December from five ChatGPT designs); the chosen one is open, and at a mailbox so is every pouch with something in it, each with Send now. Clicking the open pouch closes it. The window is one fixed size and scrolls; recently used alts come first. More than four alts: it starts with three and a "Show more" button. More than nine: a search box. The pouches are made from each theme's own header and clasp: run `tools/make_pouches.py Media` after changing or adding a theme. Painted scroll bars (ns.PAINTED_BARS in Window.lua, tools/make_scroll.py): all 20 painted themes, each a strap and sleeve like Hunter's leather one. Painted backgrounds (ns.PAINTED_BACKS in Window.lua, tools/make_backs.py): all 20 painted themes, 512x512 except Hunter's older 1024 ones. Hunter has Campfire night behind the bags, Mail desk in Send to alts and Trail map (15% darker, for the small text) in Settings; the others follow the same three scenes. Waiting for Dave to try it in game
+- **Released version:** 1.6.0 (tagged 24 December 2026): settings clean-up, Send to alts, themed buttons, painted backgrounds and scroll bars. The way back is 1.5.3. Phase: **Release**, done
+- Dave wants the version number raised only for a release, not for test builds
+- **Themed buttons:** Dave found flat ones and ChatGPT's bright painted ones stood out too much, so every painted theme's buttons are cut from its own header band: run `tools/strap_buttons.py Media` after changing or adding a theme's `MiniHeader.tga`. The symbols on them are ChatGPT's: a 4 x 2 sheet, `tools/cut_icons.py`
+- **The "Send to alts" window** (MailPost.lua): it sits beside the bags while you pick and beside the mail window at a mailbox. Each alt has a mail pouch ("Parcels", which Dave picked on 23 December from five ChatGPT designs); the chosen one is open, and at a mailbox so is every pouch with something in it, each with Send now. Clicking the open pouch closes it. The window is one fixed size and scrolls; recently used alts come first. More than four alts: it starts with three and a "Show more" button. More than nine: a search box. The pouches are made from each theme's own header and clasp: run `tools/make_pouches.py Media` after changing or adding a theme. Painted scroll bars (ns.PAINTED_BARS in Window.lua, tools/make_scroll.py): all 20 painted themes, each a strap and sleeve like Hunter's leather one. Painted backgrounds (ns.PAINTED_BACKS in Window.lua, tools/make_backs.py): all 20 painted themes, 512x512 except Hunter's older 1024 ones. Hunter has Campfire night behind the bags, Mail desk in Send to alts and Trail map (15% darker, for the small text) in Settings; the others follow the same three scenes
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -52,7 +50,7 @@ Still to agree with Dave:
 ## Quirks
 - Never give an edit box its own `GetFontObject()`: it copies itself without end and WoW closes with STACK_OVERFLOW. Use `ns.UseBoxFont`. `tests/fonts_spec.lua` checks for it.
 - WoW saves crash reports in its `Errors` folder. They include the Lua stack, so read them first.
-- Sending mail: we used to think addons can't send in Forever. Other addons report that they can, if the letter is given about 0.3s to settle before `SendMail` and about 1s passes before the next. 1.6.0 does that, and falls back to the player pressing Send. Not yet confirmed by Dave in game.
+- Sending mail: we used to think addons can't send in Forever. Other addons report that they can, if the letter is given about 0.3s to settle before `SendMail` and about 1s passes before the next. 1.6.0 does that, and falls back to the player pressing Send. Dave confirmed it in game on 23 December.
 - `UnitName("player")` gives the first name and then the surname. Mail needs both. dBag saves the surname at login (`rec.surname`); nil means not seen since 1.6.0.
 - Marked stacks (mail, vendor, auction) are saved per character in `rec.marks`; read them with `ns.Marks()`.
 - Item buttons are protected, so picking items for alts puts dBag's own covers on top and never changes the buttons.
@@ -115,5 +113,6 @@ Still to agree with Dave:
 2. Add that version to `CHANGELOG.md` and `WhatsNew.lua` (in-game notes). Dave approves the wording before every upload. Style (Dave, 24 December): a `### version` heading, one line saying which game version it is for, then bullets as **Topic:** what it does, and **Fix.** what is right now. New things first, fixes last.
 3. Merge to `main`, and wait a few seconds before the next step, or the release can start on the old code.
 4. After Dave says yes to the upload, run **Release to CurseForge** in GitHub Actions with the same version. Pushing any tag also starts an upload.
+5. Once it's live, refresh the CurseForge overview's wording and pictures if the look or a feature changed. Show Dave first.
 
 `.pkgmeta` lists the files left out of the download, including this one.
