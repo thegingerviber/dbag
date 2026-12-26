@@ -11,10 +11,21 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.6.0", date = "December 2026",
+        notes = {
+            "Send to alts: revamped with new artwork and one-click posting. Look for the envelope button on your bags.",
+            "Quick send: Alt+right-click an item to pick an alt, or drag it onto their name.",
+            "New look: painted backgrounds, buttons and scroll bars for every painted theme.",
+            "Surnames: alts now show their full name. Log in on each one once to add it.",
+            "Selling: clears your whole Vendor section in one go, junk first and gear last.",
+            "Settings: tidier pages, a preview of what gear will sell, and fonts shown in their own style.",
+        },
+    },
+    {
         version = "1.5.3", date = "December 2026",
         notes = {
-            "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Look > Frame design.",
-            "Pick your font! There are five new ones plus the game's own. Find them in Settings > Look > Font.",
+            "New minimalist design for every painted theme: a slim border with your crest and title in a header strip. Prefer the big frames? They're still the default. Switch in Settings > Theme > Frame design.",
+            "Pick your font! There are five new ones plus the game's own. Find them in Settings > Theme > Font.",
             "Settings and What's New now match your theme, and the scroll bar no longer sits over the edge.",
         },
     },
@@ -110,6 +121,7 @@ local function Build()
     f.close:SetSize(90, 22)
     f.close:SetPoint("BOTTOMRIGHT", -PAD, 23)
     f.close:SetText(CLOSE or L["Close"])
+    ns.ButtonFace(f.close)
     f.close:SetScript("OnClick", function() f:Hide() end)
     Tip(f.close, L["Close"], L["Close this window. /dbag changes brings it back."])
 
@@ -120,7 +132,7 @@ local function Build()
     f.keepLabel:SetPoint("LEFT", f.keep, "RIGHT", 2, 1)
     f.keepLabel:SetText(L["Show after each update"])
     f.keep:SetScript("OnClick", function(self) dbagDB.showNotes = self:GetChecked() and true or false end)
-    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › Help."])
+    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › General."])
     f.look = { title = "", paint = function(t) Layout(f, t) end }
     ns.DressWindow(f, f.look)
     return f

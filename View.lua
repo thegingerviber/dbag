@@ -236,7 +236,7 @@ local function MenuRow(i)
     r.forget:SetScript("OnLeave", function(self) ns.UseFont(self.x, "GameFontDisableSmall"); GameTooltip_Hide() end)
     r.forget:SetScript("OnClick", function()
         local rec = ns.CharacterRecord(r.key) or {}
-        StaticPopup_Show("DBAG_FORGET_CHARACTER", rec.name or r.key, nil, r.key)
+        StaticPopup_Show("DBAG_FORGET_CHARACTER", Logic.FullName(rec, r.key), nil, r.key)
     end)
     -- gold sits on the name line, and the details line stops short of the
     -- buttons, so nothing overlaps
@@ -300,7 +300,7 @@ function ns.OpenCharacterMenu()
         r.key = c.key
         local cr, cg, cb = ClassColor(rec.class)
         r.dot:SetVertexColor(cr, cg, cb)
-        r.name:SetText(rec.name or c.key)
+        r.name:SetText(Logic.FullName(rec, c.key))
         r.name:SetTextColor(cr, cg, cb)
         local seen = rec.snapBankAt and L["bank saved %s"]:format(Logic.Ago(now - rec.snapBankAt))
             or L["bank not saved yet"]
@@ -533,12 +533,21 @@ local function SideRow(i)
     r.dot:SetPoint("LEFT", 11, 0)
     r.name = ns.Text(r, "GameFontHighlightSmall")
     r.name:SetPoint("LEFT", r.dot, "RIGHT", 8, 0)
+    r.name:SetPoint("RIGHT", -2, 0) -- a long full name is cut short; the tooltip has it all
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
     ns.FlatHighlight(r)
-    r:SetScript("OnClick", function() ns.ShowView(r.key, "bags") end)
+    r.bg = r:CreateTexture(nil, "BACKGROUND") -- lit while you hold an item (ns.GlowAlts)
+    r.bg:SetAllPoints()
+    r.bg:Hide()
+    -- drop an item on an alt to send it to them (MailPick.lua); a plain click shows their bags
+    r:SetScript("OnReceiveDrag", function() ns.DropOnAlt(r.key) end)
+    r:SetScript("OnClick", function() if not ns.DropOnAlt(r.key) then ns.ShowView(r.key, "bags") end end)
     r:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.name:GetText())
         GameTooltip:AddLine(L["Click to see their bags. Their bank is in the character menu."], 1, 1, 1, true)
+        if self.canPost then GameTooltip:AddLine(L["Drag an item here to send it to them."], 0.5, 0.85, 1, true) end
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -549,14 +558,17 @@ end
 local function PaintSideList(th)
     if not sideList then return end
     local current, n = Current(), 0
+    local post = {}
+    for _, a in ipairs(ns.MailAltList()) do post[a.key] = true end
     for _, c in ipairs(ns.Characters()) do
         if c.key ~= current then
             n = n + 1
             local r = SideRow(n)
-            r.key = c.key
+            r.key, r.canPost = c.key, post[c.key]
             local cr, cg, cb = ClassColor(c.rec.class)
             r.dot:SetVertexColor(cr, cg, cb)
-            r.name:SetText((c.rec.name or c.key) .. (c.key == ns.MyKey() and (" (" .. L["you"] .. ")") or ""))
+            r.bg:SetColorTexture(cr, cg, cb, 0.18)
+            r.name:SetText(Logic.FullName(c.rec, c.key) .. (c.key == ns.MyKey() and (" (" .. L["you"] .. ")") or ""))
             r.name:SetTextColor(cr, cg, cb)
             r:Show()
         end
@@ -567,6 +579,11 @@ local function PaintSideList(th)
     sideList:Show()
     sideList.line:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.3)
     sideList.title:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+end
+
+-- While you hold an item, the alts you can send it to glow in their colour
+function ns.GlowAlts(on)
+    for _, r in ipairs(sideRows) do r.bg:SetShown(on and r.canPost or false) end
 end
 
 -- Extra sidebar height the list needs (Core makes the window tall enough)

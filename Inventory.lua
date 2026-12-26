@@ -42,6 +42,12 @@ function ns.BankBagIDs()
     return bankIDs
 end
 
+ns.BagIDs = function() -- the bags you carry, without the keyring
+    local t, keyring = {}, Enum.BagIndex and Enum.BagIndex.Keyring
+    for _, bag in ipairs(BagIDs()) do if bag ~= keyring then t[#t + 1] = bag end end
+    return t
+end
+
 function ns.IsBankBag(bag)
     for i, id in ipairs(ns.BankBagIDs()) do if id == bag then return i end end
 end
@@ -103,6 +109,18 @@ function ns.CharacterRecord(key) return dbagInventory and dbagInventory[key] end
 -- Recording
 ----------------------------------------------------------------------
 local ammoWarned = false
+
+-- This character's marked stacks (Mail to Alt, Vendor, Auction House):
+-- "bag:slot" -> { id = itemID, to = section, who = alt's key for mail }.
+-- Kept per character: a bag slot means something different on each of them.
+local noMarks = {} -- before login
+function ns.Marks() return rec and rec.marks or noMarks end
+
+-- Forever's UnitName gives the surname second (elsewhere that's the realm)
+local function SaveName()
+    local first, last = UnitName("player")
+    if first then rec.name, rec.surname = first, last or "" end
+end
 
 -- The warning itself: a raid-warning style message mid-screen, its sound,
 -- and a line in chat. preview: shown from the settings' Test button.
@@ -211,7 +229,7 @@ local function AddCounts(tooltip, itemID)
                 if b > 0 then parts[#parts + 1] = L["Bags %d"]:format(b) end
                 if k > 0 then parts[#parts + 1] = L["Bank %d"]:format(k) end
                 if e > 0 then parts[#parts + 1] = L["Equipped %d"]:format(e) end
-                rows[#rows + 1] = { name = ClassColor(r.class, r.name), n = n, detail = table.concat(parts, ", ") }
+                rows[#rows + 1] = { name = ClassColor(r.class, Logic.FullName(r)), n = n, detail = table.concat(parts, ", ") }
                 total = total + n
             end
         end
@@ -246,7 +264,7 @@ function ns.GoldTooltip(owner)
     end
     table.sort(rows, function(a, c) return (a.gold or 0) > (c.gold or 0) end)
     for _, r in ipairs(rows) do
-        GameTooltip:AddDoubleLine(ClassColor(r.class, r.name), GetMoneyString(r.gold, true), 1, 1, 1, 1, 1, 1)
+        GameTooltip:AddDoubleLine(ClassColor(r.class, Logic.FullName(r)), GetMoneyString(r.gold, true), 1, 1, 1, 1, 1, 1)
     end
     if #rows > 1 then GameTooltip:AddDoubleLine(L["Total"], GetMoneyString(total, true), 1, 0.82, 0, 1, 1, 1) end
     GameTooltip:Show()
@@ -264,7 +282,7 @@ f:SetScript("OnEvent", function(_, event, arg)
     end
     if event == "PLAYER_LOGIN" then
         dbagInventory = dbagInventory or {}
-        local name, realm = UnitName("player"), GetRealmName()
+        local name, realm = (UnitName("player")), GetRealmName()
         local class = select(2, UnitClass("player"))
         -- keyed by the game's character id too: Forever allows two characters
         -- with the same name on one realm (see Logic.CharacterKey)
@@ -272,7 +290,15 @@ f:SetScript("OnEvent", function(_, event, arg)
         local known = dbagInventory[myKey] ~= nil
             or Logic.AdoptOldRecord(dbagInventory, myKey, name .. "-" .. realm, class)
         rec = dbagInventory[myKey] or {}
-        rec.name, rec.class = name, class
+        rec.class = class
+        SaveName()
+        rec.marks = rec.marks or {}
+        -- marks were shared by every character before 1.6.0: whoever logs in
+        -- first takes them; any that don't fit their bags drop out by themselves
+        if dbagDB and dbagDB.slotAssign then
+            for k, m in pairs(dbagDB.slotAssign) do rec.marks[k] = rec.marks[k] or m end
+            dbagDB.slotAssign = nil
+        end
         -- each character keeps its own theme; a new one starts on its class's
         if not rec.theme then
             rec.theme = Logic.StartingTheme(not known, class, dbagDB and dbagDB.theme, ns.CLASS_THEMES or {})

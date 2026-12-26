@@ -109,6 +109,40 @@ function Logic.VendorByRule(info, f, rule)
     return false
 end
 
+-- The order to sell in: grey junk, then everything else, then gear from the
+-- lowest quality up. Buyback only keeps the last 12 sales, so what you'd most
+-- want back is sold last. list: { bag, slot, itemID, quality = n, gear = bool }
+function Logic.SellOrder(list)
+    local out = {}
+    for i, e in ipairs(list) do
+        local q = e.quality or 1
+        out[i] = { e = e, i = i, rank = q == 0 and 0 or (e.gear and 1 + q or 1) }
+    end
+    table.sort(out, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.i < b.i -- otherwise as they were
+    end)
+    for i, o in ipairs(out) do out[i] = o.e end
+    return out
+end
+
+-- "Worn Sword, Old Boots and 4 more": as many names as fit on a line
+function Logic.NamesLine(names, room)
+    local line, used = "", 0
+    for i, name in ipairs(names) do
+        if i > 1 and (i > 3 or #line + #name + 2 > (room or 50)) then break end
+        line, used = (i > 1 and line .. ", " or "") .. name, i
+    end
+    return line, #names - used
+end
+
+-- What to say about the size the bags are really drawn at, when the window
+-- wouldn't fit the screen as chosen: "slots", "columns", "both" or nil
+function Logic.FitNote(cols, size, chosenCols, chosenSize)
+    if cols ~= chosenCols and size ~= chosenSize then return "both" end
+    return (size ~= chosenSize and "slots") or (cols ~= chosenCols and "columns") or nil
+end
+
 -- Category order: the order you set, then any category it doesn't mention
 -- (a new one in an update) in its usual place at the end. Unknown ids drop out.
 function Logic.CategoryOrder(defaults, saved)
@@ -642,18 +676,67 @@ function Logic.ArtLayout(set, w, h, k)
     return out
 end
 
+-- A character's name in full. WoW Forever names have two parts, and only the
+-- two together are unique, so mail needs both. rec.surname is nil until dBag
+-- has seen the character log in since it started saving surnames.
+function Logic.FullName(rec, key)
+    local first = rec.name or (key and key:match("^[^-]+")) or "?"
+    if rec.surname and rec.surname ~= "" then return first .. " " .. rec.surname end
+    return first
+end
+
 -- Characters you can mail from this one: same realm (the list passed in
 -- already is), not yourself, and not the other faction once we know it.
--- Most recently mailed first, then by name. chars: { { key, rec } }
-function Logic.MailAlts(chars, myKey, myFaction, recent)
-    recent = recent or {}
+-- By name, so the order never changes under your mouse. chars: { { key, rec } }
+-- known: false when their surname hasn't been saved yet.
+function Logic.MailAltList(chars, myKey, myFaction)
     local out = {}
     for _, c in ipairs(chars) do
         local r = c.rec or {}
         if c.key ~= myKey and (not r.faction or not myFaction or r.faction == myFaction) then
-            out[#out + 1] = r.name or c.key:match("^[^-]+")
+            out[#out + 1] = { key = c.key, name = Logic.FullName(r, c.key), class = r.class, known = r.surname ~= nil }
         end
     end
+    table.sort(out, function(x, y)
+        if x.name ~= y.name then return x.name < y.name end
+        return x.key < y.key
+    end)
+    return out
+end
+
+-- Splits that list for choosing from: the few mailed most recently, latest
+-- first, then everyone else by name. recent: full name -> when
+function Logic.RecentAlts(alts, recent, most)
+    local first, rest = {}, {}
+    recent = recent or {}
+    for _, a in ipairs(alts) do if recent[a.name] then first[#first + 1] = a end end
+    table.sort(first, function(x, y)
+        if recent[x.name] ~= recent[y.name] then return recent[x.name] > recent[y.name] end
+        return x.name < y.name
+    end)
+    local top = {}
+    while #first > most do first[#first] = nil end
+    for _, a in ipairs(first) do top[a] = true end
+    for _, a in ipairs(alts) do if not top[a] then rest[#rest + 1] = a end end
+    return first, rest
+end
+
+-- The alts whose name or class has every word typed
+function Logic.FindAlts(alts, text)
+    local out = {}
+    for _, a in ipairs(alts) do
+        local hay, hit = (a.name .. " " .. (a.class or "")):lower(), true
+        for word in text:lower():gmatch("%S+") do hit = hit and hay:find(word, 1, true) ~= nil end
+        if hit then out[#out + 1] = a end
+    end
+    return out
+end
+
+-- The same alts' names, most recently mailed first
+function Logic.MailAlts(chars, myKey, myFaction, recent)
+    recent = recent or {}
+    local out = {}
+    for i, a in ipairs(Logic.MailAltList(chars, myKey, myFaction)) do out[i] = a.name end
     table.sort(out, function(x, y)
         local rx, ry = recent[x] or 0, recent[y] or 0
         if rx ~= ry then return rx > ry end
@@ -662,24 +745,78 @@ function Logic.MailAlts(chars, myKey, myFaction, recent)
     return out
 end
 
--- How many name buttons fit in `room` pixels, keeping `more` pixels for a
--- "more" button when they don't all fit. widths: each button's width.
-function Logic.FitButtons(widths, room, gap, more)
-    local used = 0
-    for i, w in ipairs(widths) do
-        used = used + w + (i > 1 and gap or 0)
-        if used > room then
-            -- not all fit: count again with the "more" button's room kept back
-            local n, u = 0, more + gap
-            for _, w2 in ipairs(widths) do
-                if u + w2 + gap > room then break end
-                n, u = n + 1, u + w2 + gap
-            end
-            return n, true
-        end
+-- Picking items for alts. marks: "bag:slot" -> { id, to, who }, this
+-- character's own; who is the alt's key. A click puts the stack on that alt's
+-- list, moves it there from another alt's, or takes it off again.
+-- Returns true when it's now on the list.
+function Logic.PickMail(marks, slotKey, itemID, who)
+    local m = marks[slotKey]
+    if m and m.id == itemID and m.to == "mail" and m.who == who then
+        marks[slotKey] = nil
+        return false
     end
-    return #widths, false
+    marks[slotKey] = { id = itemID, to = "mail", who = who }
+    return true
 end
+
+-- Who a slot's item is waiting for: an alt's key, "" (nobody picked yet) or nil
+function Logic.MailWho(marks, assign, slotKey, itemID)
+    local m = marks[slotKey]
+    if m and m.id == itemID then
+        if m.to == "mail" then return m.who or "" end
+        return nil
+    end
+    if assign and assign[itemID] == "mail" then return "" end
+    return nil
+end
+
+function Logic.TakeOffMail(marks, assign, slotKey, itemID)
+    local m = marks[slotKey]
+    if m and m.id == itemID and m.to == "mail" then marks[slotKey] = nil
+    elseif assign and assign[itemID] == "mail" then assign[itemID] = nil end
+end
+
+-- What's waiting, one group per alt in the alts' order, each { id, name,
+-- class, known, items }. Items with no alt picked go to the "always send to"
+-- name from settings, or into a last group with none = true.
+function Logic.GroupMail(entries, alts, always)
+    local byKey, out = {}, {}
+    local list = {}
+    for _, a in ipairs(alts) do
+        local g = { id = a.key, name = a.name, class = a.class, known = a.known, items = {} }
+        list[#list + 1], byKey[a.key] = g, g
+    end
+    local rest
+    always = (always or ""):match("^%s*(.-)%s*$")
+    if always ~= "" then
+        for _, g in ipairs(list) do
+            if g.name:lower() == always:lower() then rest = g break end
+        end
+        rest = rest or { id = "name:" .. always, name = always, known = true, items = {} }
+    else
+        rest = { id = "none", none = true, items = {} }
+    end
+    if not byKey[rest.id] then list[#list + 1] = rest end
+    for _, e in ipairs(entries) do
+        local g = byKey[e.who] or rest
+        g.items[#g.items + 1] = e
+    end
+    for _, g in ipairs(list) do if #g.items > 0 then out[#out + 1] = g end end
+    return out
+end
+
+-- How much is waiting: stacks with someone to go to, how many alts that is,
+-- and stacks nobody has been chosen for
+function Logic.MailWaiting(groups)
+    local stacks, alts, nobody = 0, 0, 0
+    for _, g in ipairs(groups) do
+        if g.none then nobody = nobody + #g.items
+        else stacks, alts = stacks + #g.items, alts + 1 end
+    end
+    return stacks, alts, nobody
+end
+
+function Logic.Letters(stacks, max) return math.ceil(stacks / (max or 12)) end
 
 -- Free space, split the way a player thinks about it: ordinary bag space
 -- for loot, and each special bag (quiver, ammo pouch, reagent bag...) on its
@@ -761,6 +898,7 @@ end
 -- (lowercase). Bare /dbag opens the settings (KAN-51); /dbag bags opens bags.
 local SLASH = {
     [""] = "settings", config = "settings", settings = "settings", options = "settings",
+    post = "post", mail = "post",
     bags = "bags", open = "bags", show = "bags",
     view = "view", theme = "theme", cols = "cols", reset = "reset", lock = "lock",
     clear = "clear", clearall = "clearall", minimap = "minimap",
@@ -953,6 +1091,14 @@ function Logic.ArtFill(set, border)
     return out
 end
 
+-- The part of a square picture that fills a w x h window without stretching it:
+-- left, right, top, bottom, as fractions. It keeps the bottom, where the scene is.
+function Logic.Cover(w, h)
+    if not w or not h or w <= 0 or h <= 0 then return 0, 1, 0, 1 end
+    if w >= h then return 0, 1, 1 - h / w, 1 end
+    return 0.5 - w / h / 2, 0.5 + w / h / 2, 0, 1
+end
+
 -- The narrowest window a painted theme fits without its ornaments crowding
 -- dbag's parts (dbag widens the window to this when needed)
 function Logic.ArtMinWidth(set, h, k)
@@ -968,6 +1114,28 @@ end
 Logic.WINDOW_KEYS = { "columns", "slotSize", "headerSize", "scale", "bgAlpha", "locked", "point" }
 function Logic.ResetWindow(db, defaults)
     for _, k in ipairs(Logic.WINDOW_KEYS) do db[k] = defaults[k] end
+end
+
+-- The Window page's settings as they are now, for its Undo button
+function Logic.WindowSnapshot(db)
+    local s = {}
+    for _, k in ipairs(Logic.WINDOW_KEYS) do
+        local v = db[k]
+        if type(v) == "table" then v = { unpack(v) } end
+        s[k] = v
+    end
+    return s
+end
+
+-- Which settings page to open on: the last one used, saved by its section's
+-- name. Some classes have no Ammo page, so a page's number isn't the
+-- same for every character. A number saved by versions before 1.5.4 matches
+-- nothing (the pages have moved since), so it opens on the first page.
+function Logic.PageIndex(pages, saved)
+    for i, page in ipairs(pages) do
+        if page.section == saved then return i end
+    end
+    return 1
 end
 
 ----------------------------------------------------------------------

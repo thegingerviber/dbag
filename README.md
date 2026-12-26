@@ -11,10 +11,13 @@ Hunter-themed bags for World of Warcraft: Forever. One window with every categor
 | `Theme.lua` | Picks and applies the theme; category colours |
 | `Logic.lua` | Sorting rules, search keywords, sort planning, settings upgrades. No WoW API calls, so it can be tested outside the game |
 | `Art.lua` | Painted themes: each one's artwork, frame slicing and ornament layout |
+| `Buttons.lua` | Buttons that follow the theme (the Blizzard theme keeps red ones) |
 | `Inventory.lua` | Item counts and gold across your characters, low-ammo warning |
 | `Core.lua` | The bag window, views, item buttons, events, slash commands |
 | `Sort.lua` | Carries out the category sort, one move at a time |
-| `Mail.lua` | The Mail to Alt section |
+| `Mail.lua` | Post for your alts: what's waiting, and sending it |
+| `MailPick.lua` | Picking items for alts in the bags |
+| `MailPost.lua` | The Send to alts window: choosing an alt, your picks, and Send now at a mailbox |
 | `Settings.lua` | The settings window |
 | `Diagnostics.lua` | `/dbag report`, debug messages, conflict warnings |
 

@@ -9,10 +9,11 @@
 
 local ADDON = ...
 
-dCore = { VERSION = "0.2.0" } -- must match ## Version in dCore.toc
+dCore = { VERSION = "0.3.0" } -- must match ## Version in dCore.toc
 local dCore = dCore
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
+local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 -- "#rrggbb" -> { r, g, b, 1 }
 function dCore.Hex(h)
@@ -89,9 +90,290 @@ end
 -- Finds a theme from what a player types: its id or name, any capitals
 function dCore.Find(text)
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-    for _, t in ipairs(dCore.THEMES) do
-        if t.id == text or t.name:lower() == text then return t end
+    -- names first: "horde" is the faction, though the Orc theme's id is "horde"
+    for _, t in ipairs(dCore.THEMES) do if t.name:lower() == text then return t end end
+    return dCore.THEME_BY_ID[text]
+end
+
+----------------------------------------------------------------------
+-- What the player picked in one addon, so the others can match it. An addon
+-- with its own Theme or Font setting calls Share when it starts and whenever
+-- they change; one that has nothing picked follows dCore.shared, and asks to
+-- be told of changes with OnShared. Nothing is saved here.
+----------------------------------------------------------------------
+dCore.shared = {} -- theme = a theme id, font = a font id; nil until shared
+local followers = {}
+function dCore.OnShared(fn) followers[#followers + 1] = fn end
+function dCore.Share(themeId, fontId)
+    local now = dCore.shared
+    if now.theme == themeId and now.font == fontId then return end
+    now.theme, now.font = themeId, fontId
+    for _, fn in ipairs(followers) do fn(now) end
+end
+
+----------------------------------------------------------------------
+-- Pictures: Media\<kind>\<theme's art>.tga, for the painted themes
+--   Backs: a dim painted scene, square, for behind a window (dCore.Back)
+--   Buttons: see dCore.ButtonFace    Icons: see dCore.Symbol
+--   (dCore.Shape has shapes that are the same in every theme)
+--   Scroll: a scroll bar, 64 x 256 (dBag's tools/make_scroll.py says how it's cut)
+----------------------------------------------------------------------
+function dCore.Art(kind, theme)
+    return theme.art and (MEDIA .. kind .. "\\" .. theme.art) or nil
+end
+
+-- The part of a square picture that covers a w x h area without stretching.
+-- It keeps the bottom, where the painted scenes are. For SetTexCoord.
+function dCore.Cover(w, h)
+    if not w or not h or w <= 0 or h <= 0 then return 0, 1, 0, 1 end
+    if w >= h then return 0, 1, 1 - h / w, 1 end
+    return 0.5 - w / h / 2, 0.5 + w / h / 2, 0, 1
+end
+
+-- Paints a window's background texture, w x h in size: the theme's scene, or
+-- its plain colour
+function dCore.Back(tex, theme, w, h, alpha)
+    local file = dCore.Art("Backs", theme)
+    if file then
+        tex:SetTexture(file)
+        tex:SetTexCoord(dCore.Cover(w, h))
+        tex:SetVertexColor(1, 1, 1, alpha or 1)
+    else
+        tex:SetTexture(WHITE)
+        tex:SetTexCoord(0, 1, 0, 1)
+        tex:SetVertexColor(theme.panel[1], theme.panel[2], theme.panel[3], alpha or 1)
     end
+end
+
+-- A plain white shape, to be coloured or used as a mask (tools/make-shapes.py):
+-- Node and Circle, each with a Ring; NodeGlow is twice the size of its square
+function dCore.Shape(name) return MEDIA .. "Shapes\\" .. name end
+
+-- White symbols, to be coloured: a grid four across and two down
+local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter = 5, Done = 6, Sell = 7 }
+-- Puts a symbol on a texture. false on the Blizzard theme, which has none.
+function dCore.Symbol(tex, name, theme)
+    local file, n = dCore.Art("Icons", theme), CELL[name]
+    if not (file and n) then return false end
+    local x, y = n % 4, math.floor(n / 4)
+    tex:SetTexture(file)
+    tex:SetTexCoord(x / 4, (x + 1) / 4, y / 2, (y + 1) / 2)
+    return true
+end
+
+----------------------------------------------------------------------
+-- Fonts. The bundled ones are free under the SIL Open Font License; each
+-- one's licence sits beside it in Media\Fonts.
+-- head: titles and headings; body: everything else; grow: added to the size
+-- cyrillic: has Russian letters too, so it's offered on a Russian game
+-- Ids are saved in players' settings, so never rename or remove one.
+----------------------------------------------------------------------
+local OWN, GAME = MEDIA .. "Fonts\\", "Fonts\\"
+local FIRA, FRIZ = OWN .. "FiraSans-Medium.ttf", GAME .. "FRIZQT__.TTF"
+local BASE = STANDARD_TEXT_FONT or FRIZ -- the game's font as it was when dCore loaded
+
+dCore.FONTS = {
+    { id = "game", name = "Game font", cyrillic = true, all = true },
+    { id = "philosopher", group = "dBag fonts", name = "Philosopher + Fira Sans", head = OWN .. "Philosopher-Regular.ttf", body = FIRA, cyrillic = true },
+    { id = "marcellus", group = "dBag fonts", name = "Marcellus + Fira Sans", head = OWN .. "Marcellus-Regular.ttf", body = FIRA },
+    { id = "almendra", group = "dBag fonts", name = "Almendra + Fira Sans", head = OWN .. "Almendra-Bold.ttf", body = FIRA },
+    { id = "philosopherall", group = "dBag fonts", name = "Philosopher", head = OWN .. "Philosopher-Regular.ttf", body = OWN .. "Philosopher-Regular.ttf", cyrillic = true },
+    { id = "barlow", group = "dBag fonts", name = "Barlow Condensed", head = OWN .. "BarlowCondensed-Medium.ttf", body = OWN .. "BarlowCondensed-Medium.ttf", grow = 1 }, -- it runs small
+    { id = "friz", group = "WoW fonts", name = "Friz Quadrata", head = FRIZ, body = FRIZ },
+    { id = "arial", group = "WoW fonts", name = "Arial Narrow", head = GAME .. "ARIALN.TTF", body = GAME .. "ARIALN.TTF" },
+    { id = "morpheus", group = "WoW fonts", name = "Morpheus + Friz Quadrata", head = GAME .. "MORPHEUS.TTF", body = FRIZ },
+    { id = "skurri", group = "WoW fonts", name = "Skurri + Friz Quadrata", head = GAME .. "SKURRI.TTF", body = FRIZ },
+}
+-- A font without the letters your game's language needs would show boxes
+local locale = GetLocale and GetLocale() or "enUS"
+dCore.FONT_BY_ID = {}
+for i = #dCore.FONTS, 1, -1 do
+    local f = dCore.FONTS[i]
+    local fits = f.all or not (locale == "koKR" or locale == "zhCN" or locale == "zhTW" or (locale == "ruRU" and not f.cyrillic))
+    if fits then dCore.FONT_BY_ID[f.id] = f else table.remove(dCore.FONTS, i) end
+end
+-- The font to use: the one with this id, or the game's own
+function dCore.Font(id) return dCore.FONT_BY_ID[id] or dCore.FONT_BY_ID.game end
+
+-- One addon's text. getId() says which font it uses now; after that changes,
+-- call kit:Apply(). "Game font" leaves the text following the game (and any
+-- addon that changes the game's fonts).
+function dCore.TextKit(getId)
+    local kit = { texts = {}, headings = {} }
+    local function Font() return dCore.Font(getId()) end
+
+    -- The chosen face at the game style's own size. If the file won't load,
+    -- the game's own font stays.
+    local function Face(fs, template)
+        local font = Font()
+        if not font.body then return end
+        local _, size, flags = _G[template]:GetFont()
+        if fs:SetFont(font.body, (size or 12) + (font.grow or 0), flags or "") == false then fs:SetFontObject(template) end
+    end
+    -- A new piece of text in one of the game's styles ("GameFontNormal")
+    function kit:Text(parent, template, layer)
+        local fs = parent:CreateFontString(nil, layer or "OVERLAY", template)
+        self.texts[fs] = template
+        Face(fs, template)
+        return fs
+    end
+    -- A new title or heading, at a given size
+    function kit:Heading(parent, size)
+        local fs = parent:CreateFontString(nil, "OVERLAY")
+        self.headings[fs] = size
+        if fs:SetFont(Font().head or BASE, size, "") == false then fs:SetFont(BASE, size, "") end
+        return fs
+    end
+    function kit:Apply()
+        for fs, template in pairs(self.texts) do
+            -- a style brings its own colour: keep the one in use
+            local r, g, b, a = fs:GetTextColor()
+            fs:SetFontObject(template)
+            Face(fs, template)
+            if r then fs:SetTextColor(r, g, b, a) end
+        end
+        for fs, size in pairs(self.headings) do
+            if fs:SetFont(Font().head or BASE, size, "") == false then fs:SetFont(BASE, size, "") end
+        end
+    end
+    return kit
+end
+
+----------------------------------------------------------------------
+-- Painted buttons, the same as dBag's. The button stays the game's own
+-- (UIPanelButtonTemplate) underneath, so clicks, greying out and tooltips work
+-- as before; only what's drawn changes. The Blizzard theme keeps the red ones.
+-- Buttons\<art>.tga is 256 x 128: a long one for words, whose ends keep their
+-- shape, and a square one for symbols.
+----------------------------------------------------------------------
+local ART_W, ART_H = 256, 128
+local LONG = { x = 4, y = 4, w = 248, h = 48 }
+local SQUARE = { x = 4, y = 64, w = 48, h = 48 }
+local CAP = 34 -- how wide the long one's ends are
+local STITCH = { hunter = 10 } -- stitches this far apart: the middle is a whole number of them
+
+-- The colour of a painted button's words and symbols: the theme's light text,
+-- warmed halfway to its metal so they don't shout
+function dCore.Ink(theme)
+    local a, b = theme.text, theme.trim
+    return { (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2, 1 }
+end
+
+local labels = {}
+local function LabelFont(theme)
+    local font = labels[theme.id]
+    if not font then
+        font = CreateFont("dCoreButtonLabel_" .. theme.id)
+        font:CopyFontObject(GameFontNormal)
+        local c = dCore.Ink(theme)
+        font:SetTextColor(c[1], c[2], c[3])
+        labels[theme.id] = font
+    end
+    return font
+end
+
+-- Dresses a button, once, after it has its own textures. symbol (optional)
+-- makes it a square one showing that symbol instead of words on the painted
+-- themes; the Blizzard theme then shows whatever the button had.
+-- Returns an object with :Paint(theme).
+function dCore.ButtonFace(b, symbol)
+    local red = {} -- what the game draws
+    for _, r in ipairs({ b:GetRegions() }) do
+        if r:GetObjectType() == "Texture" then red[#red + 1] = r end
+    end
+    local normal, over, off = b:GetNormalFontObject(), b:GetHighlightFontObject(), b:GetDisabledFontObject()
+    local face, shine, stitch, painted = {}, {}, 1, false -- shine: the same again, lit up under the mouse
+    for i = 1, symbol and 1 or 3 do
+        face[i] = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+        shine[i] = b:CreateTexture(nil, "HIGHLIGHT")
+        shine[i]:SetBlendMode("ADD")
+        shine[i]:SetAlpha(0.3)
+    end
+    for _, set in ipairs({ face, shine }) do
+        if symbol then
+            set[1]:SetAllPoints()
+        else
+            set[1]:SetPoint("TOPLEFT")
+            set[1]:SetPoint("BOTTOMLEFT")
+            set[3]:SetPoint("TOPRIGHT")
+            set[3]:SetPoint("BOTTOMRIGHT")
+            set[2]:SetPoint("TOPLEFT", set[1], "TOPRIGHT")
+            set[2]:SetPoint("BOTTOMRIGHT", set[3], "BOTTOMLEFT")
+        end
+    end
+    local icon
+    if symbol then
+        icon = b:CreateTexture(nil, "ARTWORK")
+        icon:SetPoint("TOPLEFT", 5, -5)
+        icon:SetPoint("BOTTOMRIGHT", -5, 5)
+    end
+    local function Cut(t, x1, x2)
+        local from = symbol and SQUARE or LONG
+        t:SetTexCoord((from.x + x1) / ART_W, (from.x + x2) / ART_W, from.y / ART_H, (from.y + from.h) / ART_H)
+    end
+    local function Fit() -- ends as wide as the button's height asks for, and the middle to suit
+        local width, height = b:GetSize()
+        local scale = height / LONG.h
+        if not painted or scale <= 0 then return end
+        local w = math.min(CAP * scale, width / 2)
+        local most = math.floor((LONG.w - 2 * CAP) / stitch)
+        local fits = math.floor((width - 2 * w) / scale / stitch + 0.5)
+        local middle = math.max(1, math.min(fits, most)) * stitch
+        for _, set in ipairs({ face, shine }) do
+            if symbol then
+                Cut(set[1], 0, SQUARE.w)
+            else
+                set[1]:SetWidth(w)
+                set[3]:SetWidth(w)
+                Cut(set[1], 0, CAP)
+                Cut(set[2], CAP, CAP + middle)
+                Cut(set[3], LONG.w - CAP, LONG.w)
+            end
+        end
+    end
+    local pressed = false
+    local function Shade()
+        local shade = pressed and 0.7 or 1
+        for _, t in ipairs(face) do t:SetVertexColor(shade, shade, shade) end
+        b:SetAlpha(painted and not b:IsEnabled() and 0.45 or 1)
+    end
+    local function Press(on)
+        pressed = on and b:IsEnabled() and true or false
+        Shade()
+    end
+    b:HookScript("OnSizeChanged", Fit)
+    b:HookScript("OnMouseDown", function() Press(true) end)
+    b:HookScript("OnMouseUp", function() Press(false) end)
+    b:HookScript("OnHide", function() Press(false) end)
+    b:HookScript("OnEnable", function() Press(false) end)
+    b:HookScript("OnDisable", function() Press(false) end)
+
+    local dress = {}
+    function dress:Paint(theme)
+        local file = dCore.Art("Buttons", theme)
+        painted, stitch = file ~= nil, STITCH[theme.art] or 1
+        for _, r in ipairs(red) do r:SetAlpha(painted and 0 or 1) end
+        for _, set in ipairs({ face, shine }) do
+            for _, t in ipairs(set) do
+                if file then t:SetTexture(file) end
+                t:SetShown(painted)
+            end
+        end
+        if icon then
+            icon:SetShown(dCore.Symbol(icon, symbol, theme))
+            local c = dCore.Ink(theme)
+            icon:SetVertexColor(c[1], c[2], c[3])
+        end
+        if normal then -- it has a label
+            local font = painted and LabelFont(theme)
+            b:SetNormalFontObject(font or normal)
+            b:SetHighlightFontObject(font or over or normal)
+            b:SetDisabledFontObject(font or off or normal)
+        end
+        Fit()
+        Shade()
+    end
+    return dress
 end
 
 ----------------------------------------------------------------------
@@ -106,7 +388,7 @@ local BORDER = {
     period = 36,   -- how long a bar runs before its pattern repeats
 }
 dCore.BORDER = BORDER
-local BORDERS = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Borders\\"
+local BORDERS = MEDIA .. "Borders\\"
 
 local function PaintedBorder(frame)
     local border = { corners = {}, bars = {} }

@@ -2,7 +2,7 @@
 ## Title: dBag
 ## Notes: One bag window with colour-coded categories, smart search and sorting, your bank and alts at a glance, and painted themes for every class and race.
 ## Author: Dave
-## Version: 1.5.3
+## Version: 1.6.0
 ## Category: Bags & Inventory
 ## X-Curse-Project-ID: 1850132
 ## Dependencies: dCore
@@ -15,6 +15,7 @@ Theme.lua
 Fonts.lua
 Logic.lua
 Art.lua
+Buttons.lua
 Window.lua
 Inventory.lua
 Core.lua
@@ -22,6 +23,8 @@ View.lua
 Sort.lua
 Selling.lua
 Mail.lua
+MailPick.lua
+MailPost.lua
 Ammo.lua
 Settings.lua
 Diagnostics.lua

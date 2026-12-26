@@ -53,7 +53,7 @@ local function BuildReport()
     local assigned = 0
     for _ in pairs(dbagDB.assign) do assigned = assigned + 1 end
     local marked, chars = 0, 0
-    for _ in pairs(dbagDB.slotAssign or {}) do marked = marked + 1 end
+    for _ in pairs(ns.Marks()) do marked = marked + 1 end
     for _ in pairs(dbagInventory or {}) do chars = chars + 1 end
     add("Marked stacks: %d   Characters recorded: %d   Showing: %s   Mail to: %s", marked, chars,
         ns.Source and ns.Source() or "?", (dbagDB.mailTo ~= "" and dbagDB.mailTo) or "-")
@@ -112,6 +112,7 @@ local function ShowReport()
         refresh:SetSize(110, 22)
         refresh:SetPoint("BOTTOMLEFT", 24, 23)
         refresh:SetText(L["Refresh"])
+        ns.ButtonFace(refresh)
         refresh:SetScript("OnClick", function() f.text = BuildReport(); box:SetText(f.text) end)
         refresh:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

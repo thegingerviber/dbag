@@ -10,7 +10,7 @@ end
 
 -- the window's real layout sizes (Core.lua) and the room dbag's parts need
 local K = { BORDER = 10, TITLE_H = 34, PADDING = 22, HEADER_H = 104, SIDE_BOTTOM = 44,
-    buttonsW = 97, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 150, rowW = 540 }
+    buttonsW = 136, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 150, rowW = 540 }
 
 -- Reads an uncompressed 32-bit TGA strip; says whether every line across
 -- its repeating direction has something drawn in it.
@@ -61,7 +61,7 @@ describe("painted themes", function()
         for _, key in ipairs(keys) do
             it("pair " .. key .. " hides on a narrow window", function()
                 set.accent = key
-                assert.same({}, Logic.ArtAccents(set, set.minWidth))
+                assert.same({}, Logic.ArtAccents(set, 700))
             end)
 
             it("pair " .. key .. " gives way to the tabs row and search box", function()
@@ -258,4 +258,26 @@ describe("painted themes", function()
         end
         for _, s in pairs(SETS) do s._topK = nil end
     end)
+
+    it("a painted background fills any window without stretching, and keeps its bottom", function()
+        for _, s in ipairs({ { 360, 380 }, { 900, 600 }, { 500, 900 }, { 400, 400 } }) do
+            local l, r, t, b = Logic.Cover(s[1], s[2])
+            assert.is_true(math.abs((r - l) / (b - t) - s[1] / s[2]) < 1e-6)
+            assert.equal(1, b)
+            assert.is_true(l >= 0 and r <= 1 and t >= 0)
+        end
+        assert.same({ 0, 1, 0, 1 }, { Logic.Cover(0, 0) })
+    end)
+
+    -- The Send to alts window (MailPost.lua's sizes). Full designs are drawn at
+    -- 0.55 there and minimalist ones at full size (ns.DressWindow, Window.lua).
+    for id, set in pairs(SETS) do it(id .. " stays clear of the Send to alts window", function()
+        local W, h, SIDE, TOP, FOOT = 360, 400, 24, 64, 36
+        local k = set.mini and 1 or 0.55
+        for _, p in ipairs(Logic.ArtParts(set, W / k, h / k, true)) do
+            local x = math.min(W - SIDE, p[3] * k) - math.max(SIDE, p[1] * k)
+            local y = math.min(h - FOOT, p[4] * k) - math.max(TOP, p[2] * k)
+            assert.is_false(x > 0.5 and y > 0.5, p.name .. " touches it")
+        end
+    end) end
 end)

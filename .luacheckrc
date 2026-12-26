@@ -32,14 +32,14 @@ read_globals = {
     "SetItemButtonTexture", "HideUIPanel", "StaticPopup_Show", "ToggleBag", "RaidNotice_AddMessage",
     "hooksecurefunc", "TooltipDataProcessor", "ItemLocation",
     -- C_ namespaces and enums
-    "C_AddOns", "C_Bank", "C_Container", "C_Item", "C_NewItems", "C_PlayerInteractionManager", "C_Timer", "Enum",
+    "C_AddOns", "C_UI", "CreateFont", "ReloadUI", "C_Bank", "C_Container", "C_Item", "C_NewItems", "C_PlayerInteractionManager", "C_Timer", "Enum",
     -- game state
-    "GetMoney", "GetMoneyString", "BreakUpLargeNumbers", "GetCursorInfo", "GetCursorPosition", "CursorHasItem", "MainMenuBarBackpackButton", "UnitGUID", "C_MerchantFrame", "wipe", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemLink", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "BuyMerchantItem", "MerchantFrame", "GetInventoryItemID", "BreakUpLargeNumbers", "NUM_BAG_SLOTS", "bit", "ColorPickerFrame", "ShowUIPanel", "ITEM_QUALITY_COLORS",
+    "GetMoney", "GetMoneyString", "BreakUpLargeNumbers", "GetCursorInfo", "GetCursorPosition", "IsMouseButtonDown", "CursorHasItem", "MainMenuBarBackpackButton", "UnitGUID", "C_MerchantFrame", "wipe", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemLink", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "BuyMerchantItem", "MerchantFrame", "GetInventoryItemID", "BreakUpLargeNumbers", "NUM_BAG_SLOTS", "bit", "ColorPickerFrame", "ShowUIPanel", "ITEM_QUALITY_COLORS",
     "ClearCursor", "InCombatLockdown", "GetInventoryItemID", "GetInventoryItemLink", "GetInventoryItemTexture",
     "GetKeyRingSize", "GetRealmName", "GetTime", "GetBuildInfo", "GetLocale", "UnitClass", "UnitLevel", "UnitName",
     "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "PlaySound", "GetAddOnMemoryUsage",
     "UpdateAddOnMemoryUsage", "debugprofilestop", "SpellIsTargeting", "HandleModifiedItemClick", "DressUpFrame", "IsModifierKeyDown", "geterrorhandler", "CloseBankFrame",
-    "ClearSendMail", "ClickSendMailItemButton", "SendMail", "time", "date", "wipe",
+    "ClearSendMail", "ClickSendMailItemButton", "SendMail", "GetSendMailPrice", "SetSendMailMoney", "SetSendMailCOD", "MailFrame", "CLASS_ICON_TCOORDS", "time", "date", "wipe",
     -- constants and tables
     "SOUNDKIT", "NUM_BAG_SLOTS", "NUM_CONTAINER_FRAMES", "ATTACHMENTS_MAX_SEND", "BACKPACK_TOOLTIP", "KEYRING",
     "STANDARD_TEXT_FONT", "NEW_ITEM_ATLAS_BY_QUALITY", "RAID_CLASS_COLORS", "ChatTypeInfo", "YES", "NO",

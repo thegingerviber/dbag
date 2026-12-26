@@ -1,6 +1,0 @@
-1.5.3
-- New: minimalist frame design for every painted theme, with a slim border, crest and title header. The full frames are still the default (Settings > Look > Frame design)
-- New: choose your font, with five new ones plus the game's own (Settings > Look > Font)
-- Changed: Settings, What's New and the troubleshooting report now match your theme
-- Changed: Hide empty sections and Reset manual sorting are now on the Categories page in settings
-- Fixed: the What's New scroll bar no longer sits over the edge of the window

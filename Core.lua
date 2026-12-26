@@ -53,7 +53,6 @@ local defaults = {
     ammoBuy = false, ammoBuyID = "current", ammoKeep = "fill", -- ammo restock at vendors (off)
     useBank = true,                           -- show the bank in dbag instead of Blizzard's window
     mailTo = "",                              -- the alt the Mail section sends to
-    slotAssign = {},                          -- "bag:slot" -> { id = itemID, to = "mail"/"vendor" }: one stack, not every stack
     debug = false,
     assign = {},
     catOrder = {}, catColor = {}, catName = {}, catHidden = {}, -- your category order, colours, names, hidden ones
@@ -83,8 +82,7 @@ local main
 local holders, buttons = {}, {}
 local catSections, bagSections = {}, {}
 local searchText, filter = "", nil  -- filter: nil (All) or a section id
-local vendorList, ahList, mailList = {}, {}, {}
-ns.GetMailList = function() return mailList end
+local vendorList, ahList = {}, {}
 ns.GetVendorList = function() return vendorList end
 local ahOpen = false
 
@@ -224,11 +222,13 @@ local function VendorRule()
 end
 local function Categorize(bag, slot, info, f)
     local key = bag .. ":" .. slot
-    local sa = dbagDB.slotAssign[key]
-    if sa then
-        if sa.id == info.itemID and SectionExists(sa.to) then return Shown(sa.to) end
-        dbagDB.slotAssign[key] = nil -- a different item is here now: the mark was for the old one
+    local sa = ns.Marks()[key]
+    if sa and not (sa.id == info.itemID and SectionExists(sa.to)) then
+        ns.Marks()[key], sa = nil, nil -- a different item is here now: the mark was for the old one
     end
+    -- while you pick items for alts, everything stays where it was when you started
+    if ns.Picking() then sa = ns.MarkBeforePicking(key, info.itemID) end
+    if sa then return Shown(sa.to) end
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
     local ctx = { quest = q and (q.isQuestItem or q.questID) and true or false,
@@ -308,7 +308,7 @@ function ns.SpecialBagIDs()
 end
 ns.IsSlotLocked = function(bag, slot)
     local key = bag .. ":" .. slot
-    return dbagDB.slotAssign[key] and true or false -- stacks marked for mail or vendor stay put
+    return ns.Marks()[key] and true or false -- stacks marked for mail or vendor stay put
 end
 
 local function BagNameAndIcon(bag)
@@ -353,16 +353,17 @@ end
 function ns.ToggleAssign(bag, slot, target)
     local info = GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return end
+    if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info) then return end -- the list of alts takes it from here
     local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     local key = bag .. ":" .. slot
-    local sa = dbagDB.slotAssign[key]
+    local sa = ns.Marks()[key]
     if Logic.PER_STACK[target] and dbagDB.assign[info.itemID] ~= target then
         -- Mail to Alt and Vendor take this one stack, not every stack of the item
         if sa and sa.id == info.itemID and sa.to == target then
-            dbagDB.slotAssign[key] = nil
+            ns.Marks()[key] = nil
             print(TAG .. L["%s is back to automatic sorting."]:format(name))
         else
-            dbagDB.slotAssign[key] = { id = info.itemID, to = target }
+            ns.Marks()[key] = { id = info.itemID, to = target }
             print(TAG .. L["this stack of %s now shows in %s."]:format(name, SECTION_BY_ID[target].title))
         end
     elseif dbagDB.assign[info.itemID] == target then
@@ -431,6 +432,8 @@ local function GetButton(bag, slot)
     o.dot = Disc(b:CreateTexture(nil, "OVERLAY", nil, 4))
     o.dot:SetSize(8, 8)
     o.dot:SetPoint("CENTER", o.dotRing)
+    -- whose post it's in: lit up in their class colour, with their class icon
+    o.mail = ns.ItemHighlight(b)
     overlay[b] = o
 
     -- Shortcuts run before Blizzard's own click handling, which stays untouched.
@@ -539,12 +542,14 @@ local function UpdateButton(b, e, showDot)
     o.hasItem = info ~= nil
     -- Skip the work if this button already shows exactly this: same item,
     -- count, lock, binding and section, same view, filter and search
+    local who = info and ns.MailWho(e.bag, e.slot, info.itemID)
     local key = (info and (info.hyperlink .. "|" .. (info.stackCount or 1) .. "|" .. tostring(info.isLocked)
         .. "|" .. tostring(info.isBound) .. "|" .. tostring(e.cat)) or "empty")
-        .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp
+        .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp .. "|" .. tostring(who)
 
     if o.key == key then return end
     o.key = key
+    o.mail:Set(who)
     SafeCall("new glow", UpdateNewGlow, b, e)
     if not info then
         SetTexture_(b, nil)
@@ -607,13 +612,13 @@ local function AssignCursorItem(sectionId)
     if Logic.PER_STACK[sectionId] and ns.lastPickup and C_Container.GetContainerItemID(ns.lastPickup[1], ns.lastPickup[2]) == itemID then
         local bag, slot = ns.lastPickup[1], ns.lastPickup[2]
         ClearCursor()
-        dbagDB.slotAssign[bag .. ":" .. slot] = { id = itemID, to = sectionId }
+        ns.Marks()[bag .. ":" .. slot] = { id = itemID, to = sectionId }
         print(TAG .. L["this stack of %s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
         ns.RefreshAfterAssign()
         return true
     end
     dbagDB.assign[itemID] = sectionId
-    Logic.ClearStackMark(dbagDB.slotAssign, ns.lastPickup, itemID) -- it's leaving Mail to Alt etc.
+    Logic.ClearStackMark(ns.Marks(), ns.lastPickup, itemID) -- it's leaving Mail to Alt etc.
     ClearCursor()
     print(TAG .. L["%s now shows in %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], SECTION_BY_ID[sectionId].title))
     ns.RefreshAfterAssign()
@@ -669,25 +674,14 @@ local function CreateSection(id, opts)
 
     if id == "vendor" then
         local sell = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        sell:SetSize(50, 18)
+        sell:SetSize(78, 20)
         sell:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
         sell:SetText(L["Sell"])
         sell:SetScript("OnClick", function() ns.SellVendor() end)
+        ns.ButtonFace(sell, { symbol = "Sell" })
         f.extra:ClearAllPoints()
         f.extra:SetPoint("RIGHT", sell, "LEFT", -8, 0)
         f.sell = sell
-    end
-
-    if id == "mail" then
-        local send = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        send:SetSize(50, 18)
-        send:SetPoint("RIGHT", f, "TOPRIGHT", -4, -SECTION_H / 2)
-        send:SetText(L["Letter"])
-        send:SetScript("OnClick", function() if ns.SendMailBatch then ns.SendMailBatch() end end)
-        TooltipOn(send, L["Letter to your alt"], L["At a mailbox: fills in the mail window with up to 12 items from this section and the alt chosen in dBag's settings. Then press its Send button (the game doesn't let addons send mail). Postage applies."])
-        f.extra:ClearAllPoints()
-        f.extra:SetPoint("RIGHT", send, "LEFT", -8, 0)
-        f.send = send
     end
 
     if opts.plus then
@@ -773,6 +767,7 @@ local function Entry(bag, slot, info, f, cat)
 end
 
 local cols, size, rowH -- set at the start of each redraw
+local drawn = {}       -- the last redraw's real columns and slot size
 -- Fitting on screen: the next columns/slot size to try (from FinishLayout),
 -- the height of the last layout, and whether this redraw had to fit
 local fitNext, fitLastH, fitted, fitNoWiden = {}, 0, false, false
@@ -820,6 +815,7 @@ local function DrawItems(list, top, showDot)
         Place(b, i, top, scale)
         UpdateButton(b, e, showDot)
         b:Show()
+        if ns.Picking() then ns.CoverForPicking(b, e) end
         end
     end
     return math.ceil(#list / cols)
@@ -997,9 +993,10 @@ local function ScanBags()
     for _, s in pairs(bagSections) do s:Hide() end
     for _, g in pairs(groups) do wipe(g) end
     for _, g in pairs(perBag) do wipe(g) end
-    wipe(allSlots); wipe(wornCache); wipe(vendorList); wipe(ahList); wipe(mailList)
+    wipe(allSlots); wipe(wornCache); wipe(vendorList); wipe(ahList)
     poolUsed = 0
     if ns.HideGhosts then ns.HideGhosts() end
+    ns.HidePickCovers()
     if snap then needRetry = false; GetBagList(); ScanSnapshot(); ComputeSpace(); return end
 
     local dragging = CursorItemID() ~= nil
@@ -1036,15 +1033,13 @@ local function ScanBags()
                     local kind = Logic.AmmoKind(f.subclassID)
                     ammo[kind] = ammo[kind] + count
                 end
-                if cat == "mail" then
-                    if not info.isBound and not info.isLocked then mailList[#mailList + 1] = { bag, slot, info.itemID } end
-                elseif cat == "vendor" then
+                if cat == "vendor" then
                     vendorValue = vendorValue + f.sell * count
-                    if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot, info.itemID } end
+                    if f.sell > 0 and not info.isLocked then vendorList[#vendorList + 1] = { bag, slot, info.itemID, quality = info.quality, gear = Logic.IsGear(f) } end
                 end
             else
                 e = Entry(bag, slot, nil, nil, nil)
-                dbagDB.slotAssign[bag .. ":" .. slot] = nil -- the marked stack has gone (sold, mailed, moved)
+                ns.Marks()[bag .. ":" .. slot] = nil -- the marked stack has gone (sold, mailed, moved)
             end
             list[#list + 1] = e
             allSlots[#allSlots + 1] = e
@@ -1080,8 +1075,6 @@ local function DrawCategorySection(def, y)
                 parts[#parts + 1] = words[part[2]]:format(BreakUpLargeNumbers(part[1]))
             end
             sec.extra:SetText(table.concat(parts, " · "))
-        elseif def.id == "mail" then
-            ns.PaintMailHeader(sec, #mailList, snap ~= nil, cols * rowH - SPACING)
         elseif def.id == "vendor" then
             sec.extra:SetText(#items > 0 and (L["Sells for "] .. Money(vendorValue)) or "")
             sec.sell:SetEnabled(not snap and MerchantFrame and MerchantFrame:IsShown() and #vendorList > 0)
@@ -1127,7 +1120,7 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 97, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 136, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
     searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
     searchRow = 28 } -- the search box's own row, in a narrow window
 -- The tabs row and search box in their usual places, below the title bar
@@ -1266,6 +1259,7 @@ local function FinishLayout(y)
         end
         main.side.rows.all.count:SetText(all)
         for _, row in pairs(main.side.rows) do row:Paint() end
+        if ns.GlowAlts then ns.GlowAlts(scan.dragging and not snap) end
     end
     -- footer: free loot space, then each special bag's free slots by its icon
     local sp = scan.space
@@ -1336,6 +1330,7 @@ local function Refresh()
         scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW()
         if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
     end
+    ns.PaintMailCount()
     if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
@@ -1402,6 +1397,10 @@ local function Refresh()
     end
     until not again
     main.fitted = fitted
+    -- what was drawn, and for which settings (ns.ShownSize)
+    drawn.cols, drawn.size = cols, size
+    drawn.forCols, drawn.forSize, drawn.forScale = dbagDB.columns, dbagDB.slotSize, dbagDB.scale
+    if ns.OnRedraw then ns.OnRedraw() end
 
     local st, ms = ns.stats, debugprofilestop() - t0
     st.refreshes, st.lastMs, st.totalMs = st.refreshes + 1, ms, st.totalMs + ms
@@ -1493,24 +1492,34 @@ end
 ----------------------------------------------------------------------
 -- The window: solid bevelled metal band, studs, bag portrait, title bar
 ----------------------------------------------------------------------
--- The title-bar buttons (sort, lock, cog) match Blizzard's close button:
--- a red button with a yellow symbol
+-- The title-bar buttons (sort, lock, cog, close): filled with the theme's
+-- colour, or red with a yellow symbol like Blizzard's own on the Blizzard theme
 local ICON_GOLD = { 1, 0.89, 0.1 }
 local TITLE_BTN = 22
-local function GoldIcon(button, file)
+-- width: for one longer than the rest; its ends keep their shape
+local function GoldIcon(button, file, width)
     if not button.icon then
-        button:SetSize(TITLE_BTN, TITLE_BTN)
-        local face = button:CreateTexture(nil, "BACKGROUND")
-        face:SetAllPoints()
-        face:SetTexture(MEDIA .. "RedButton")
+        button:SetSize(width or TITLE_BTN, TITLE_BTN)
+        for i = 1, width and 3 or 1 do
+            local face = button:CreateTexture(nil, "BACKGROUND")
+            face:SetTexture(MEDIA .. "RedButton")
+            if not width then
+                face:SetAllPoints()
+            else
+                local at = i == 1 and "LEFT" or i == 3 and "RIGHT" or "CENTER"
+                face:SetPoint(at)
+                face:SetSize(i == 2 and width - 16 or 8, TITLE_BTN)
+                face:SetTexCoord(({ 0, 8, 14 })[i] / 22, ({ 8, 14, 22 })[i] / 22, 0, 1)
+            end
+        end
         button.icon = button:CreateTexture(nil, "ARTWORK")
-        button.icon:SetPoint("TOPLEFT", 5, -5)
-        button.icon:SetPoint("BOTTOMRIGHT", -5, 5)
-        button.icon:SetVertexColor(ICON_GOLD[1], ICON_GOLD[2], ICON_GOLD[3])
+        button.icon:SetSize(TITLE_BTN - 8, TITLE_BTN - 8)
+        button.icon:SetPoint("CENTER")
         button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
         button:SetPushedTextOffset(1, -1)
+        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD, symbol = file, wide = width ~= nil })
     end
-    button.icon:SetTexture(MEDIA .. file)
+    button:SetSymbol(file)
 end
 
 local function UpdateLockIcon()
@@ -1626,14 +1635,12 @@ local function CreateMainFrame()
     gear:SetSize(20, 20)
     gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
     GoldIcon(gear, "Gear")
-    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     gear:SetScript("OnClick", function() ns.ToggleSettings() end)
 
     -- Window lock, beside the cog
     local lock = CreateFrame("Button", nil, chrome)
     lock:SetSize(20, 20)
     lock:SetPoint("RIGHT", gear, "LEFT", -3, 0)
-    lock:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     lock:SetScript("OnClick", function() dbagDB.locked = not dbagDB.locked; UpdateLockIcon() end)
     TooltipOn(lock, function() return dbagDB.locked and L["Window locked (click to unlock)"] or L["Lock window position"] end)
     main.lock = lock
@@ -1723,6 +1730,8 @@ local function CreateMainFrame()
     end)
     main.search = search
 
+    ns.BuildMailPick(main)
+
     -- in the title bar with the lock and cog, the same size as them
     local sort = CreateFrame("Button", nil, main.chrome)
     sort:SetPoint("RIGHT", main.lock, "LEFT", -3, 0)
@@ -1737,7 +1746,17 @@ local function CreateMainFrame()
         end
     end)
     TooltipOn(sort, L["Sort into categories"],
-        L["Moves items so your bags follow the section order, and stacks partial stacks. Right-click for Blizzard's Clean Up."])
+        L["Tidies your bags into section order. Right-click for Blizzard's Clean Up."])
+
+    -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
+    local send = CreateFrame("Button", nil, main.chrome)
+    send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
+    GoldIcon(send, "Letter", 36) -- a whole number of stitches on the Hunter art
+    send:SetScript("OnClick", function() ns.SendToAlts() end)
+    send.count = send:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall") -- stacks waiting
+    send.count:SetPoint("BOTTOMRIGHT", 1, -1)
+    main.sendToAlts = send
+    TooltipOn(send, L["Send to alts"], L["Pick items to post to your other characters."])
     main.sortButton = sort
 
 
@@ -1785,7 +1804,7 @@ local function CreateMainFrame()
             if not itemID then return false end
             if id then return AssignCursorItem(id) end
             dbagDB.assign[itemID] = nil
-            Logic.ClearStackMark(dbagDB.slotAssign, ns.lastPickup, itemID)
+            Logic.ClearStackMark(ns.Marks(), ns.lastPickup, itemID)
             ClearCursor()
             print(TAG .. L["%s is back to automatic sorting."]:format(C_Item.GetItemNameByID(itemID) or L["Item"]))
             ns.RefreshAfterAssign()
@@ -1944,7 +1963,7 @@ local function CreateMainFrame()
             end
         end
         chrome:SetFrameLevel(top)
-        bg:SetColorTexture(th.panel[1], th.panel[2], th.panel[3], dbagDB.bgAlpha or 0.97)
+        ns.PaintBack(bg, "BackBags", th, dbagDB.bgAlpha or 0.97)
         Gradient(shade, "VERTICAL", 0, 0, 0, 0.30, 0)
         band.TOP:SetVertexColor(unpack(th.trim)); band.LEFT:SetVertexColor(unpack(th.trim))
         band.BOTTOM:SetVertexColor(unpack(th.dark)); band.RIGHT:SetVertexColor(unpack(th.dark))
@@ -1973,6 +1992,8 @@ local function CreateMainFrame()
         RequestRefresh()
     end)
 
+    main:HookScript("OnSizeChanged", function() ns.FitBack(bg) end)
+
     local pt = dbagDB.point
     if pt then main:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
     else main:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -80, 120) end
@@ -1999,6 +2020,7 @@ local function CreateMainFrame()
             end
         end
         self.search:SetText("")
+        ns.StopPicking()
         if ns.SyncBlizzardClosed then ns.SyncBlizzardClosed() end
     end)
 
@@ -2138,9 +2160,15 @@ end
 function handlers.MERCHANT_SHOW()
     if dbagDB.openAtVendor or dbagDB.autoSell then Show() end
     RequestRefresh()
-    if dbagDB.autoSell then C_Timer.After(0.3, function() SafeCall("auto-sell", ns.SellVendor) end) end
-    -- after selling, and once the vendor's list has loaded
-    if ns.AutoBuyAmmo then C_Timer.After(0.8, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
+    -- after any selling, and once the vendor's list has loaded
+    local function BuyAmmo()
+        if ns.AutoBuyAmmo then C_Timer.After(0.5, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
+    end
+    C_Timer.After(0.3, function()
+        if not dbagDB.autoSell then return BuyAmmo() end
+        if not (MerchantFrame and MerchantFrame:IsShown()) then return end -- walked away already
+        SafeCall("auto-sell", ns.SellVendor, BuyAmmo)
+    end)
 end
 
 function handlers.PLAYER_ENTERING_WORLD()
@@ -2267,6 +2295,7 @@ local function Help()
     print("  /dbag — " .. L["settings window"] .. " · /dbag bags — " .. L["open or close your bags"])
     print("  /dbag view categories | onebag | bags · /dbag theme <name>")
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
+    print("  /dbag post — " .. L["pick items for your alts"])
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
     print("  /dbag changes — " .. L["what's new in this version"])
@@ -2280,6 +2309,8 @@ SlashCmdList.DBAG = function(msg)
         ns.ToggleSettings()
     elseif action == "bags" then
         Toggle()
+    elseif action == "post" then
+        main:Show(); ns.StartPicking()
     elseif action == "view" then
         main:Show(); SetView(rest)
     elseif action == "theme" then
@@ -2308,7 +2339,7 @@ SlashCmdList.DBAG = function(msg)
         RequestRefresh()
     elseif action == "clearall" then
         wipe(dbagDB.assign)
-        wipe(dbagDB.slotAssign)
+        wipe(ns.Marks())
         RequestRefresh()
     elseif action == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
@@ -2338,6 +2369,7 @@ ns.UpdateTitle = function()
 end
 ns.SetSource = function(id)
     if id == "bank" and not bankOpen then id = "bags" end
+    ns.StopPicking()
     source = id
     snap = nil
     if ns.PaintViews then ns.PaintViews() end
@@ -2351,6 +2383,7 @@ ns.IsBankOpen = function() return bankOpen end
 ns.GetSnapshot = function() return snap end
 -- Shows a saved snapshot (see the `snap` note at the top)
 ns.SetSnapshot = function(s)
+    ns.StopPicking()
     snap = s
     wipe(snapInfo)
     lookStamp = lookStamp + 1
@@ -2428,7 +2461,54 @@ ns.SetTheme = function(id)
 end
 ns.CacheSize = function() local n = 0 for _ in pairs(factCache) do n = n + 1 end return n end
 ns.ButtonCount = function() local n = 0 for _, t in pairs(buttons) do for _ in pairs(t) do n = n + 1 end end return n end
+ns.BagsOpen = function() return main ~= nil and main:IsShown() end
+-- Undo for Auto-size and Reset: the Window settings from just before
+local undo
+ns.CanUndoWindow = function() return undo ~= nil end
+ns.UndoWindow = function()
+    if not undo then return end
+    for _, k in ipairs(Logic.WINDOW_KEYS) do dbagDB[k] = undo[k] end
+    undo = nil
+    local pt = dbagDB.point
+    if pt then
+        main:ClearAllPoints()
+        main:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+    else
+        ns.ResetPosition()
+    end
+    ApplyLook()
+    UpdateLockIcon()
+    ns.Refresh()
+end
+-- The columns and slot size the bags are really drawn at, which can differ
+-- from the settings when the window wouldn't fit the screen. nil when the
+-- bags haven't been drawn since the settings last changed.
+ns.ShownSize = function()
+    if drawn.forCols ~= dbagDB.columns or drawn.forSize ~= dbagDB.slotSize or drawn.forScale ~= dbagDB.scale then return nil end
+    return drawn.cols, drawn.size
+end
+-- Is this item still in the Vendor section? (checked before each sale)
+ns.InVendor = function(bag, slot, info)
+    return info.hyperlink ~= nil and Categorize(bag, slot, info, Facts(info.hyperlink)) == "vendor"
+end
+-- Names of the gear in your bags that the Selling rules send to Vendor,
+-- leaving out anything placed by hand
+ns.VendorMatches = function()
+    local names = {}
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        for slot = 1, GetContainerNumSlots(bag) do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            local f = info and info.hyperlink and Facts(info.hyperlink)
+            if f and not dbagDB.assign[info.itemID] and not ns.Marks()[bag .. ":" .. slot]
+                and Logic.VendorByRule(info, f, VendorRule()) then
+                names[#names + 1] = info.hyperlink:match("%[(.-)%]") or C_Item.GetItemNameByID(info.itemID) or "?"
+            end
+        end
+    end
+    return names
+end
 ns.ResetWindow = function()
+    undo = Logic.WindowSnapshot(dbagDB)
     Logic.ResetWindow(dbagDB, defaults)
     ns.ResetPosition()
     ApplyLook()
@@ -2451,6 +2531,7 @@ end
 ns.AutoSizeWindow = function()
     local r = ns.WindowRecommendation()
     if not r then return nil end
+    undo = Logic.WindowSnapshot(dbagDB)
     dbagDB.columns, dbagDB.slotSize, dbagDB.scale = r.columns, r.slotSize, r.scale
     ApplyLook()
     RequestRefresh()
@@ -2482,7 +2563,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
         local o = owner and overlay[owner]
         if not (o and o.hasItem) then return end
         local info = GetContainerItemInfo(owner:GetParent():GetID(), owner:GetID())
-        local sa = dbagDB.slotAssign[owner:GetParent():GetID() .. ":" .. owner:GetID()]
+        local sa = ns.Marks()[owner:GetParent():GetID() .. ":" .. owner:GetID()]
         local assigned = info and (sa and sa.id == info.itemID and sa.to or dbagDB.assign[info.itemID])
         if ahOpen then return end -- shortcuts pause at the Auction House; nothing to add
         local a = ns.Theme().accent
@@ -2496,7 +2577,9 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
                 or L["dBag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
         end
         if mailKey then
-            tooltip:AddLine((assigned == "mail" and L["%s to take out of Mail to Alt"]
+            local asks = info and not info.isBound and ns.AsksWho and ns.AsksWho()
+            tooltip:AddLine((asks and (assigned == "mail" and L["%s to change who it's for"] or L["%s to send to an alt"])
+                or assigned == "mail" and L["%s to take out of Mail to Alt"]
                 or L["%s to Mail to Alt"]):format(mailKey), a[1], a[2], a[3])
         end
     end)

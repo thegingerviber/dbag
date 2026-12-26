@@ -6,8 +6,37 @@ local ADDON, ns = ...
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local FULL_SCALE = 0.55 -- the full frame is painted for the big bag window
 
+-- Themes with their own painted backgrounds (tools/make_backs.py): BackBags.tga
+-- behind the bags, BackMail.tga in Send to alts, BackSettings.tga in Settings. The rest have a plain colour.
+ns.PAINTED_BACKS = {
+    hunter = true, rogue = true, paladin = true, warrior = true, priest = true, mage = true, warlock = true,
+    shaman = true, druid = true, stormwind = true, ironforge = true, gnomeregan = true, kaldorei = true,
+    horde = true, mulgore = true, forsaken = true, zandalari = true, skyborne = true, factionhorde = true,
+    factionalliance = true,
+}
+
+-- Paints a window's background: the theme's picture (name) if it has one, or its
+-- plain colour. Call ns.FitBack when the window changes size.
+function ns.PaintBack(tex, name, th, alpha)
+    local set = name and th.art and ns.PAINTED_BACKS[th.art] and ns.ART_SETS and ns.ART_SETS[th.art]
+    tex.picture = set and "Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. set.folder .. "\\" .. name or nil
+    if tex.picture then
+        tex:SetTexture(tex.picture)
+        tex:SetVertexColor(1, 1, 1, alpha)
+        ns.FitBack(tex)
+    else
+        tex:SetTexCoord(0, 1, 0, 1)
+        tex:SetVertexColor(1, 1, 1, 1)
+        tex:SetColorTexture(th.panel[1], th.panel[2], th.panel[3], alpha)
+    end
+end
+function ns.FitBack(tex)
+    if tex.picture then tex:SetTexCoord(ns.Logic.Cover(tex:GetWidth(), tex:GetHeight())) end
+end
+
 -- Makes `f` follow the theme. Call it after setting f's own OnShow.
 --   opts.title: its title   opts.edge: border width when there's no painted frame
+--   opts.back: its painted background, for themes that have them (ns.PaintBack)
 --   opts.paint(theme): colours the window's own parts
 -- Contents start 54 below the top, inside the frame in either design.
 function ns.DressWindow(f, opts)
@@ -20,6 +49,10 @@ function ns.DressWindow(f, opts)
     title:SetPoint("TOPLEFT", 22, -18)
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetSize(24, 24)
+    local cross = close:CreateTexture(nil, "ARTWORK") -- on painted themes, in place of the game's
+    cross:SetPoint("TOPLEFT", 5, -5)
+    cross:SetPoint("BOTTOMRIGHT", -5, 5)
+    ns.ButtonFace(close, { icon = cross, symbol = "Close" })
     close:SetScript("OnClick", function() f:Hide() end) -- the template's default only closes Blizzard-managed windows
     close:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -79,13 +112,14 @@ function ns.DressWindow(f, opts)
         bg:ClearAllPoints()
         bg:SetPoint("TOPLEFT", fill[1], -fill[3])
         bg:SetPoint("BOTTOMRIGHT", -fill[2], fill[4])
-        bg:SetColorTexture(th.panel[1], th.panel[2], th.panel[3], 1) -- solid, so nothing behind shows through
+        ns.PaintBack(bg, opts.back, th, 1) -- solid, so nothing behind shows through
+        f.backFill = fill
         close:ClearAllPoints()
         close:SetPoint("CENTER", f, "TOPRIGHT", x, y)
         close:SetFrameLevel(f:GetFrameLevel() + 20) -- above the art
         if opts.paint then opts.paint(th) end
     end
-    f.Dress = Dress
+    f.Dress, f.back = Dress, bg
     f:HookScript("OnShow", Dress)
     local function Redo() if f:IsShown() then Dress() end end
     ns.Themed(Redo)
@@ -93,33 +127,138 @@ function ns.DressWindow(f, opts)
 end
 
 -- A scroll area with a slim bar to its right, 8 wide, which hides when
--- everything fits. Returns the scroll frame; scroll.bar:Paint(theme) colours it.
+-- everything fits, or while scroll.still is set. Returns the scroll frame;
+-- scroll.bar:Paint(theme) colours it, and scroll.OnScrolled is called as it moves.
+-- The bar is dBag's own, not the game's slider, so the thumb always follows the
+-- mouse and a click above or below it jumps there.
+-- Themes listed in PAINTED_BARS have a painted one (tools/make_scroll.py): all of
+-- the ones with painted backgrounds.
+ns.PAINTED_BARS = ns.PAINTED_BACKS
+
+-- One part of Scroll.tga (64 x 256, 12/7 of its real size): a top, a middle that
+-- stretches and a bottom, laid along `on`. x: its left in the picture, tall: its
+-- height there, last: how much of each end keeps its shape
+local function BarPart(bar, on, layer, x, tall, last)
+    local t, wide, stay = {}, 28 * 7 / 12, last * 7 / 12
+    for i = 1, 3 do
+        t[i] = bar:CreateTexture(nil, "ARTWORK", nil, layer)
+        t[i]:SetWidth(wide)
+    end
+    t[1]:SetHeight(stay)
+    t[1]:SetPoint("TOP", on, "TOP")
+    t[3]:SetHeight(stay)
+    t[3]:SetPoint("BOTTOM", on, "BOTTOM")
+    t[2]:SetPoint("TOP", t[1], "BOTTOM")
+    t[2]:SetPoint("BOTTOM", t[3], "TOP")
+    local y = { 2, 2 + last, 2 + tall - last, 2 + tall }
+    return function(file)
+        for i = 1, 3 do
+            t[i]:SetShown(file ~= nil)
+            if file then
+                t[i]:SetTexture(file)
+                t[i]:SetTexCoord(x / 64, (x + 28) / 64, y[i] / 256, y[i + 1] / 256)
+            end
+        end
+    end, function(light)
+        for i = 1, 3 do t[i]:SetVertexColor(light, light, light) end
+    end
+end
+
 function ns.SlimScroll(parent)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
-    local bar = CreateFrame("Slider", nil, parent)
-    bar:SetOrientation("VERTICAL")
+    local bar = CreateFrame("Frame", nil, parent)
+    local value, range, held = 0, 0, nil -- held: how far down the thumb you grabbed it
     bar:SetWidth(8)
-    bar:SetMinMaxValues(0, 0)
-    bar:SetValue(0)
+    bar:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    bar:SetHitRectInsets(-3, -6, 0, 0) -- easier to grab than it looks
+    bar:EnableMouse(true)
     local track = bar:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints()
     track:SetColorTexture(0, 0, 0, 0.45)
-    bar:SetThumbTexture(WHITE)
-    local thumb = bar:GetThumbTexture()
-    thumb:SetSize(6, 40)
+    local thumb = bar:CreateTexture(nil, "ARTWORK")
+    thumb:SetTexture(WHITE)
+    thumb:SetWidth(6)
+    bar.thumb = thumb
+    local PaintTrack = BarPart(bar, bar, 1, 34, 252, 24)
+    local PaintHandle, LightHandle = BarPart(bar, thumb, 2, 2, 96, 16)
     bar:Hide()
-    bar:SetScript("OnValueChanged", function(_, v) scroll:SetVerticalScroll(v) end)
-    scroll:SetScript("OnScrollRangeChanged", function(self, _, range)
-        range = range or self:GetVerticalScrollRange() or 0
-        local h = self:GetHeight()
-        bar:SetShown(range > 1)
-        bar:SetMinMaxValues(0, range)
-        thumb:SetHeight(math.max(24, h * h / math.max(h + range, 1)))
-        if bar:GetValue() > range then bar:SetValue(range) end
+
+    -- How long the thumb is, and how far it can travel
+    local function Sizes()
+        local h, seen = bar:GetHeight() or 0, scroll:GetHeight() or 0
+        local long = math.min(math.max(24, h * seen / math.max(seen + range, 1)), h)
+        return long, h - long
+    end
+    local function Place()
+        local long, travel = Sizes()
+        thumb:SetHeight(math.max(long, 1))
+        thumb:SetPoint("TOP", 0, range > 0 and -travel * value / range or 0)
+    end
+    function bar:GetValue() return value end
+    function bar:SetValue(v)
+        value = math.min(math.max(v or 0, 0), range)
+        scroll:SetVerticalScroll(value)
+        Place()
+        if scroll.OnScrolled then scroll.OnScrolled(value) end
+    end
+    local function Light()
+        local lit = held or bar:IsMouseOver()
+        thumb:SetAlpha(bar.picture and 0 or lit and 1 or 0.75)
+        LightHandle(lit and 1 or 0.85)
+    end
+    function bar:Paint(th)
+        local set = th.art and ns.PAINTED_BARS[th.art] and ns.ART_SETS and ns.ART_SETS[th.art]
+        bar.picture = set and "Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. set.folder .. "\\Scroll" or nil
+        PaintTrack(bar.picture)
+        PaintHandle(bar.picture)
+        track:SetShown(not bar.picture)
+        thumb:SetVertexColor(unpack(th.trim))
+        Light()
+    end
+    Light()
+
+    -- How far down the bar the mouse is
+    local function MouseDown()
+        local _, y = GetCursorPosition()
+        return (bar:GetTop() or 0) - y / bar:GetEffectiveScale()
+    end
+    local function Follow()
+        local _, travel = Sizes()
+        if travel > 0 then bar:SetValue((MouseDown() - held) / travel * range) end
+    end
+    local function LetGo()
+        held = nil
+        bar:SetScript("OnUpdate", nil)
+        Light()
+    end
+    bar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or range <= 0 then return end
+        local long, travel = Sizes()
+        held = MouseDown() - travel * value / range
+        if held < 0 or held > long then held = long / 2 end -- not on the thumb: bring it here
+        Follow()
+        Light()
+        bar:SetScript("OnUpdate", function() -- only while it's held
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return LetGo() end
+            Follow()
+        end)
     end)
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(_, d) bar:SetValue(bar:GetValue() - d * 40) end)
-    function bar:Paint(th) thumb:SetVertexColor(unpack(th.trim)) end
+    bar:SetScript("OnMouseUp", LetGo)
+    bar:SetScript("OnHide", LetGo)
+    bar:SetScript("OnEnter", Light)
+    bar:SetScript("OnLeave", Light)
+    bar:SetScript("OnSizeChanged", Place)
+
+    scroll:SetScript("OnScrollRangeChanged", function(self, _, most)
+        range = most or self:GetVerticalScrollRange() or 0
+        bar:SetShown(range > 1 and not self.still)
+        if value > range then bar:SetValue(range) else Place() end
+    end)
+    local function Wheel(_, d) if not scroll.still then bar:SetValue(value - d * 40) end end
+    for _, f in ipairs({ scroll, bar }) do
+        f:EnableMouseWheel(true)
+        f:SetScript("OnMouseWheel", Wheel)
+    end
     scroll.bar = bar
     return scroll
 end
