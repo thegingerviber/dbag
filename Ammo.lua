@@ -17,6 +17,12 @@ local function WeaponKind()
     return nil
 end
 
+-- The level you need to be to use this ammo
+local function AmmoLevel(id)
+    for _, a in ipairs(Logic.AMMO_LIST) do if a.id == id then return a.level end end
+    return select(5, C_Item.GetItemInfo(id)) or 1
+end
+
 -- Arrows and bullets in your bags: { [itemID] = count }
 local function AmmoInBags()
     local have = {}
@@ -118,8 +124,15 @@ function ns.AutoBuyAmmo()
     end
     ns.NoteVendorAmmo(sold) -- always, so the settings list knows this realm's ammo
     if not dbagDB.ammoBuy or InCombatLockdown() then return end
-    local have = AmmoInBags()
-    local id = Logic.ChooseAmmo(dbagDB.ammoBuyID or "current", sold, have, WeaponKind(), UnitLevel("player"))
+    if not Logic.AMMO_CLASSES[select(2, UnitClass("player"))] then return end -- the settings are shared by all your characters
+    local have, about = AmmoInBags(), {}
+    for soldID in pairs(sold) do
+        local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(soldID)
+        if classID == PROJECTILE then
+            about[soldID] = { kind = subclassID == 2 and "arrow" or "bullet", level = AmmoLevel(soldID) }
+        end
+    end
+    local id = Logic.ChooseAmmo(dbagDB.ammoBuyID or "current", sold, have, WeaponKind(), UnitLevel("player"), about)
     if not id then return end
 
     local i = index[id]

@@ -34,11 +34,43 @@ Logic.EQUIP_SLOTS = {
     INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 },
     INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 },
     INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_SHIELD = { 17 }, INVTYPE_HOLDABLE = { 17 },
-    INVTYPE_RANGED = { 18, 16 }, INVTYPE_RANGEDRIGHT = { 18, 16 }, INVTYPE_THROWN = { 18 },
+    INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 }, INVTYPE_THROWN = { 18 },
+    INVTYPE_RELIC = { 18 }, -- librams, idols and totems
     INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_BODY = { 4 },
     INVTYPE_CHEST = { 5 }, INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 },
     INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 }, INVTYPE_HAND = { 10 }, INVTYPE_CLOAK = { 15 },
 }
+
+-- When each class learns to hold a weapon in each hand, for telling whether an
+-- empty off hand is waiting for one. Anyone already holding two weapons
+-- clearly can, whatever this says.
+Logic.DUAL_WIELD = { ROGUE = 10, WARRIOR = 20, HUNTER = 20 }
+local ONE_HAND_OFF = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true }
+
+-- The item level a new item has to beat: the lowest of what you're wearing
+-- where it would go (0 for an empty slot), or nil if it isn't worn anywhere.
+--   worn(slot): the item level and equipLoc of what's in that slot, or nil
+--   class, level: yours, e.g. "ROGUE", 24
+-- Weapons go by what's in your hands. A two-hander fills both, so a one-hander,
+-- shield or off-hand item has to beat that; and a shield, or an off hand
+-- that can't hold a weapon, says nothing about a one-hander.
+function Logic.WornLevel(equipLoc, worn, class, level)
+    local slots = Logic.EQUIP_SLOTS[equipLoc]
+    if not slots then return nil end
+    local main, mainLoc = worn(16)
+    if mainLoc == "INVTYPE_2HWEAPON" and (slots[1] == 17 or slots[2] == 17) then return main end
+    local lowest
+    for _, slot in ipairs(slots) do
+        local lvl, loc = worn(slot)
+        local counts = true
+        if slot == 17 and equipLoc == "INVTYPE_WEAPON" then
+            if lvl then counts = ONE_HAND_OFF[loc] or false
+            else counts = (level or 1) >= (Logic.DUAL_WIELD[class] or math.huge) end
+        end
+        if counts and (not lowest or (lvl or 0) < lowest) then lowest = lvl or 0 end
+    end
+    return lowest
+end
 
 ----------------------------------------------------------------------
 -- Which section an item goes in
@@ -89,12 +121,12 @@ function Logic.Categorize(info, f, ctx, assign, sectionExists)
 end
 
 -- Gear for the Selling rule: weapons and armour you'd wear. Not bags,
--- quivers, ammo, shirts, tabards or fishing poles.
+-- quivers, ammo, shirts, tabards, fishing poles or odd ones such as mining picks.
 local NOT_GEAR = { INVTYPE_BAG = true, INVTYPE_QUIVER = true, INVTYPE_AMMO = true, INVTYPE_BODY = true,
     INVTYPE_TABARD = true, INVTYPE_NON_EQUIP = true, INVTYPE_NON_EQUIP_IGNORE = true, [""] = true }
 function Logic.IsGear(f)
     if not f or not f.equipLoc or NOT_GEAR[f.equipLoc] then return false end
-    if f.classID == 2 then return f.subclassID ~= 20 end -- 20: fishing pole
+    if f.classID == 2 then return f.subclassID ~= 20 and f.subclassID ~= 14 end -- 20: fishing pole, 14: miscellaneous (tools)
     return f.classID == 4
 end
 
@@ -103,6 +135,7 @@ end
 -- Only gear that sells for something.
 function Logic.VendorByRule(info, f, rule)
     if not Logic.IsGear(f) or (f.sell or 0) <= 0 then return false end
+    if Logic.PROF_TOOLS[info.itemID] then return false end -- a mining pick or skinning knife is a weapon to the game
     local q = info.quality or 1
     if rule.quality and rule.quality >= 0 and q <= rule.quality then return true end
     if rule.ilvl and rule.ilvl > 0 and f.ilvl and f.ilvl < rule.ilvl then return true end
@@ -855,21 +888,30 @@ Logic.AMMO_LIST = {
     { id = 11284, name = "Accurate Slugs", kind = "bullet", level = 40 },
 }
 
--- Which ammo to buy from this vendor, or nil.
+-- The classes that can use bows, guns and crossbows
+Logic.AMMO_CLASSES = { HUNTER = true, WARRIOR = true, ROGUE = true }
+
+-- Which ammo to buy from this vendor, or nil. The settings are shared by all your
+-- characters, so ammo that doesn't suit the one you're on is never bought.
 --   choice:  "current" or an item id
 --   sold:    { [itemID] = true } what this vendor sells
 --   have:    { [itemID] = count } ammo in your bags
 --   kind:    "arrow" / "bullet" for your ranged weapon, or nil
 --   level:   your level
+--   about:   { [itemID] = { kind, level } } for the ammo this vendor sells
 -- "current" means the ammo you carry most of; with none, the best ammo
 -- this vendor sells for your weapon that you're high enough level for.
-function Logic.ChooseAmmo(choice, sold, have, kind, level)
+function Logic.ChooseAmmo(choice, sold, have, kind, level, about)
     if choice ~= "current" then
-        return sold[choice] and choice or nil
+        local a = about and about[choice]
+        if not (sold[choice] and a and a.kind == kind and (a.level or 1) <= level) then return nil end
+        return choice
     end
     local best, most = nil, 0
     for id, n in pairs(have) do
-        if sold[id] and n > most then best, most = id, n end
+        local a = about and about[id]
+        local fits = not (a and kind) or a.kind == kind -- not arrows you're carrying for someone else
+        if sold[id] and fits and n > most then best, most = id, n end
     end
     if best then return best end
     local pick, pickLevel = nil, -1

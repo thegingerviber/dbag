@@ -195,15 +195,18 @@ end
 
 local EQUIP_SLOTS = Logic.EQUIP_SLOTS
 
+-- What's worn in a slot: its item level and where it goes, or nil
+local function WornIn(slot)
+    local link = GetInventoryItemLink("player", slot)
+    if not link then return nil end
+    return C_Item.GetDetailedItemLevelInfo(link) or 0, (select(4, GetItemInfoInstant(link)))
+end
+
 local wornCache = {}
 local function WornLevel(equipLoc)
     local v = wornCache[equipLoc]
     if v ~= nil then return v or nil end
-    for _, slot in ipairs(EQUIP_SLOTS[equipLoc] or {}) do
-        local link = GetInventoryItemLink("player", slot)
-        local lvl = link and C_Item.GetDetailedItemLevelInfo(link) or 0
-        if v == nil or lvl < v then v = lvl end
-    end
+    v = Logic.WornLevel(equipLoc, WornIn, select(2, UnitClass("player")), UnitLevel("player"))
     wornCache[equipLoc] = v or false
     return v
 end
@@ -484,7 +487,8 @@ end
 -- Builds a button for every bag slot ahead of time, out of combat, so
 -- opening your bags mid-fight never has to create one.
 local function WarmButtons()
-    if InCombatLockdown() or not main or snap then return end
+    if not main or snap then return end
+    if InCombatLockdown() then pendingCombat = true; return end -- after a /reload mid-fight: made when the fight ends
     for _, bag in ipairs(GetBagList()) do
         for slot = 1, SlotCount(bag) do GetButton(bag, slot) end
     end
@@ -2148,6 +2152,7 @@ function handlers.ADDON_LOADED(self, name)
     HookBagFunctions()
     self:RegisterEvent("MERCHANT_SHOW")
     self:RegisterEvent("MERCHANT_CLOSED")
+    self:RegisterEvent("PLAYER_LOGIN")
     self:RegisterEvent("PLAYER_ENTERING_WORLD")
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
     self:RegisterEvent("BANKFRAME_OPENED")
@@ -2169,6 +2174,12 @@ function handlers.MERCHANT_SHOW()
         if not (MerchantFrame and MerchantFrame:IsShown()) then return end -- walked away already
         SafeCall("auto-sell", ns.SellVendor, BuyAmmo)
     end)
+end
+
+-- The earliest your bags can be read. After a /reload in a fight, the game may
+-- still allow new buttons now but not a moment later.
+function handlers.PLAYER_LOGIN()
+    SafeCall("warm buttons", WarmButtons)
 end
 
 function handlers.PLAYER_ENTERING_WORLD()

@@ -445,3 +445,42 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 end)
+
+describe("a /reload in the middle of a fight", function()
+    it("makes the item buttons once the fight ends, ready for the next one", function()
+        local fighting = true
+        local game, ns, errors = Load({ InCombatLockdown = function() return fighting end })
+        game.Event("PLAYER_ENTERING_WORLD")
+        assert.equal(0, ns.ButtonCount()) -- making one now would block it for good
+        fighting = false
+        game.Event("PLAYER_REGEN_ENABLED")
+        assert.equal(16, ns.ButtonCount())
+        fighting = true
+        ns.ShowBags()
+        game.RunTimers()
+        assert.equal(16, ns.ButtonCount())
+        assert.same({}, errors)
+    end)
+
+    it("makes them at login when the game still allows it", function()
+        local fighting = false
+        local game, ns = Load({ InCombatLockdown = function() return fighting end })
+        fighting = true
+        game.Event("PLAYER_ENTERING_WORLD")
+        assert.equal(16, ns.ButtonCount())
+    end)
+end)
+
+describe("every class", function()
+    it("opens the bags and settings without an error, at level 1 and 60", function()
+        for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+            for _, level in ipairs({ 1, 60 }) do
+                local game, ns, errors = Load({ UnitClass = function() return class, class end, UnitLevel = function() return level end })
+                ns.ShowBags()
+                ns.ToggleSettings()
+                game.RunTimers()
+                assert.same({}, errors)
+            end
+        end
+    end)
+end)

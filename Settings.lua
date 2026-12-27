@@ -88,7 +88,7 @@ local TIPS = {
     [L["Mail to Alt sends to"]] = L["Where items you put in Mail to Alt go when you haven't picked an alt for them. Leave it on Ask each time to pick an alt yourself, with the envelope button at the top of your bags."],
     [L["This quality"]] = L["Weapons and armour of this quality or lower go to Vendor by themselves. Only gear: cloth, herbs and other trade goods are never moved. Anything you've moved by hand stays put. With Auto-sell to Vendor on, these sell as soon as you open a vendor."],
     [L["Below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell to Vendor on, these sell as soon as you open a vendor."],
-    [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level."],
+    [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level. If you pick one yourself, it's only bought when it fits your weapon and level."],
     [L["Keep"]] = L["How much to top up to. Fill my quiver / pouch fills it to the brim (or one stack, with no quiver). It never buys more than fits in your bags."],
     [L["Theme"]] = L["The look of dBag's windows: Blizzard's own, or a painted frame for a class or race. Each character keeps its own."],
     [L["Frame design"]] = L["Full is the big painted frame. Minimalist is a slim border with the crest and title in a header strip. For all your characters. The Blizzard theme doesn't use it."],
@@ -622,9 +622,7 @@ end
 
 -- Hunters only: arrows and bullets
 local function IsHunter() return select(2, UnitClass("player")) == "HUNTER" end
--- classes that can use bows, guns and crossbows
-local AMMO_CLASSES = { HUNTER = true, WARRIOR = true, ROGUE = true }
-local function UsesAmmo() return AMMO_CLASSES[select(2, UnitClass("player"))] or false end
+local function UsesAmmo() return Logic.AMMO_CLASSES[select(2, UnitClass("player"))] or false end
 
 function Sections.Ammo(p, x, y)
     if not UsesAmmo() then return y end
