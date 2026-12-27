@@ -36,6 +36,23 @@ describe("selling rule for gear", function()
         assert.is_false(Logic.VendorByRule({ quality = 1 }, pole, rule))
         assert.is_false(Logic.VendorByRule({ quality = 1 }, { equipLoc = "INVTYPE_HEAD", classID = 4, sell = 0 }, rule))
     end)
+    it("never touches profession tools, which the game counts as weapons", function()
+        local rule = { quality = 4, ilvl = 100 }
+        for id in pairs(Logic.PROF_TOOLS) do
+            for _, sub in ipairs({ 0, 4, 14, 15 }) do
+                local tool = { equipLoc = "INVTYPE_WEAPONMAINHAND", classID = 2, subclassID = sub, sell = 16, ilvl = 4 }
+                assert.equal("prof", Logic.Categorize({ itemID = id, quality = 1 }, tool, { vendorRule = rule }, {}, function() return true end))
+            end
+        end
+    end)
+    it("treats librams, idols and totems like any other gear", function()
+        for _, sub in ipairs({ 7, 8, 9 }) do
+            local relic = { equipLoc = "INVTYPE_RELIC", classID = 4, subclassID = sub, sell = 10, ilvl = 20 }
+            assert.equal("equip", Logic.AutoCategory({ itemID = 1, quality = 2 }, relic))
+            assert.is_false(Logic.VendorByRule({ itemID = 1, quality = 2 }, relic, { quality = 1, ilvl = 0 }))
+            assert.is_true(Logic.VendorByRule({ itemID = 1, quality = 2 }, relic, { quality = 2, ilvl = 0 }))
+        end
+    end)
     it("does nothing when off", function()
         assert.is_false(Logic.VendorByRule({ quality = 0 }, sword, { quality = -1, ilvl = 0 }))
     end)
@@ -78,8 +95,19 @@ describe("buying ammo", function()
         assert.is_nil(Logic.ChooseAmmo("current", sold, {}, nil, 30))
     end)
     it("buys the chosen ammo only if this vendor sells it", function()
-        assert.equal(3033, Logic.ChooseAmmo(3033, sold, {}, "bullet", 30))
-        assert.is_nil(Logic.ChooseAmmo(11284, sold, {}, "bullet", 60))
+        local about = { [3033] = { kind = "bullet", level = 25 }, [11284] = { kind = "bullet", level = 40 } }
+        assert.equal(3033, Logic.ChooseAmmo(3033, sold, {}, "bullet", 30, about))
+        assert.is_nil(Logic.ChooseAmmo(11284, sold, {}, "bullet", 60, about))
+    end)
+    it("never buys chosen ammo that doesn't suit your weapon or level", function()
+        local about = { [3033] = { kind = "bullet", level = 25 } }
+        assert.is_nil(Logic.ChooseAmmo(3033, sold, {}, "arrow", 30, about))
+        assert.is_nil(Logic.ChooseAmmo(3033, sold, {}, nil, 30, about))
+        assert.is_nil(Logic.ChooseAmmo(3033, sold, {}, "bullet", 24, about))
+    end)
+    it("doesn't top up arrows you're only carrying when you use a gun", function()
+        local about = { [2519] = { kind = "bullet", level = 10 }, [3030] = { kind = "arrow", level = 25 } }
+        assert.equal(2519, Logic.ChooseAmmo("current", sold, { [2519] = 50, [3030] = 600 }, "bullet", 30, about))
     end)
     it("fills the quiver, or one stack without one", function()
         assert.equal(1400, Logic.AmmoToBuy("fill", 600, 1400, 3000, 200))

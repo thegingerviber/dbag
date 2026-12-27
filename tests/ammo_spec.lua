@@ -7,6 +7,7 @@ local ITEMS = {
     [SOLID] = { classID = 6, subclassID = 3, stack = 200, name = "Solid Shot", minLevel = 25 },
     [HEAVY] = { classID = 6, subclassID = 3, stack = 200, name = "Heavy Shot", minLevel = 10 },
     [5000] = { classID = 2, subclassID = 3, name = "Gun" },
+    [5001] = { classID = 2, subclassID = 2, name = "Bow" },
 }
 
 local function Setup(db, bags, merchant)
@@ -133,5 +134,33 @@ describe("ammo restock on WoW Forever", function()
         game.env.GetMerchantItemLink = function() return "|Hitem:9999:|h" end
         RunAll(game)
         assert.equal(200, Bought(game))
+    end)
+
+    -- the settings are shared by every character, so each must cope with
+    -- whatever another one chose
+    it("only buys for a class, level and weapon that can use it", function()
+        local USES = { HUNTER = true, WARRIOR = true, ROGUE = true }
+        for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+            for level = 1, 60 do
+                for _, ranged in ipairs({ 5000, 5001, false }) do -- a gun, a bow, nothing
+                    for _, pick in ipairs({ HEAVY, "current" }) do
+                        local game = forever.Game({ items = ITEMS, ranged = ranged or nil, level = level, class = class,
+                            bags = { [0] = { size = 16, items = {} } }, merchant = { { id = HEAVY, price = 50, per = 200 } } })
+                        game.env.dbagDB = { ammoBuy = true, ammoBuyID = pick, ammoKeep = 400 }
+                        Buy(game, forever.Load(game, "Ammo.lua"))
+                        local can = USES[class] and ranged == 5000 and level >= 10
+                        assert.equal(can and 400 or 0, Bought(game), class .. " " .. level .. " " .. tostring(ranged) .. " " .. pick)
+                    end
+                end
+            end
+        end
+    end)
+
+    it("doesn't top up ammo a class can't use, even when it's carrying some", function()
+        local game = forever.Game({ items = ITEMS, class = "MAGE", level = 60,
+            bags = { [0] = { size = 16, items = { { SOLID, 50 } } } }, merchant = { { id = SOLID, price = 100, per = 200 } } })
+        game.env.dbagDB = { ammoBuy = true, ammoBuyID = "current", ammoKeep = 1000 }
+        Buy(game, forever.Load(game, "Ammo.lua"))
+        assert.equal(0, Bought(game))
     end)
 end)
