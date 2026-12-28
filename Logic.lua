@@ -944,24 +944,40 @@ end
 -- Stacks nobody has a plan for go on the asker's list, as if you'd picked them.
 -- Take one off again and the request ends: the rest is up to you. It also ends
 -- once there's nothing left to send. Returns true if anything changed.
+-- r.want: how many they asked for (nil for all of them). Those marks carry n, how
+-- many to take from that stack: Mail.lua splits it when you press Send now.
 function Logic.ApplyRequests(requests, marks, slots, bank, ok, settled)
     local changed = false
     for item, r in pairs(requests) do
         local seen, now, ready, over = r.seen or {}, {}, 0, not ok(r)
-        if not over then
-            for _, s in ipairs(slots) do
-                if s.item == item and not s.bound then
-                    local m = marks[s.key]
-                    if m and m.id ~= s.id then m = nil end -- left behind by something else
-                    local theirs = m ~= nil and m.to == "mail" and m.who == r.who
-                    if seen[s.key] and not theirs then over = true break end
-                    if not m then
-                        marks[s.key] = { id = s.id, to = "mail", who = r.who }
-                        theirs, changed = true, true
+        local left = r.want or math.huge
+        local free = {} -- stacks nobody has a plan for
+        for _, s in ipairs(over and {} or slots) do
+            if s.item == item and not s.bound then
+                local m = marks[s.key]
+                if m and m.id ~= s.id then m = nil end -- left behind by something else
+                local theirs = m ~= nil and m.to == "mail" and m.who == r.who
+                if seen[s.key] and not theirs then over = true break end
+                if theirs then
+                    -- without n, it's a whole stack you picked yourself, or they want them all
+                    local n = (r.want and m.n) and math.min(s.count, left) or s.count
+                    if n > 0 then
+                        if m.n and m.n ~= n then m.n, changed = n, true end
+                        now[s.key], ready, left = true, ready + n, math.max(left - n, 0)
+                    else
+                        marks[s.key], changed = nil, true
                     end
-                    if theirs then now[s.key], ready = true, ready + s.count end
+                elseif not m then
+                    free[#free + 1] = s
                 end
             end
+        end
+        while not over and left > 0 and #free > 0 do
+            local at = r.want and Logic.StackFor(free, left) or 1
+            local s = table.remove(free, at)
+            local n = math.min(s.count, left)
+            marks[s.key] = { id = s.id, to = "mail", who = r.who, n = r.want and n or nil }
+            now[s.key], ready, left, changed = true, ready + n, left - n, true
         end
         local banked = 0
         for _, bag in ipairs(bank or {}) do
@@ -970,6 +986,7 @@ function Logic.ApplyRequests(requests, marks, slots, bank, ok, settled)
                 if str and not bound and Logic.ItemKey(str) == item then banked = banked + n end
             end
         end
+        banked = math.min(banked, left)
         if over or (settled and ready + banked == 0) then
             requests[item], changed = nil, true
         else
@@ -977,6 +994,27 @@ function Logic.ApplyRequests(requests, marks, slots, bank, ok, settled)
         end
     end
     return changed
+end
+
+-- Which stack to take next when they want `left` more, so as few as possible need
+-- splitting: one that's exactly right, or the biggest that fits, or the smallest
+function Logic.StackFor(stacks, left)
+    local best
+    for i, s in ipairs(stacks) do
+        local b = best and stacks[best]
+        if not b then best = i
+        elseif s.count <= left then
+            if b.count > left or s.count > b.count then best = i end
+        elseif b.count > left and s.count < b.count then best = i end
+    end
+    return best
+end
+
+-- An amount someone typed or stepped to, out of `most`: nil means all of them
+function Logic.AskAmount(n, most)
+    n = math.floor(tonumber(n) or most)
+    if n >= most then return nil end
+    return math.max(n, 1)
 end
 
 -- The requests to show, oldest first

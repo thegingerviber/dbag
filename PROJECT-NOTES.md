@@ -21,6 +21,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
   - **Locked items** (Lock.lua): Ctrl+right-click, or Settings > Selling. A lock is per item id and per character (`rec.locked`). The shortcut's saved name is `keep`, because `keys.lock` is an old one that's cleared at every login. Locked items are left out of Vendor, Auction House and Mail to Alt in `Logic.Categorize` and `ns.MailWho`. At a vendor a cover sits over each one, because dBag can't stop Blizzard's own right-click selling
   - **Found elsewhere** (Elsewhere.lua): opens beside the bags with every search of 2 letters or more, and stays open, saying so when nothing matches (it used to hide, and Dave found it came and went while typing, 28 December). It reads the saved bags only. It shares its place with Send to alts, so the two never show together
   - **Post to me** (Requests.lua): the request is saved on the character who has the item (`rec.requests`), and `Logic.ApplyRequests` turns it into ordinary Mail to Alt marks when you log on to them. Taking a stack off ends the request
+  - **How many** (Requests.lua, Dave's ask, 28 December): the envelope still asks for all in one click, then the amount shows under the row. The request keeps `want` (nil = all) and its marks keep `n`. Mail.lua splits the stack into a free ordinary bag slot when you press Send now. `C_Container.SplitContainerItem` from an addon isn't confirmed on Forever yet
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -112,6 +113,7 @@ Still to agree with Dave:
 - [ ] The Send to alts window opens beside the bags on whichever side has room
 - [ ] Send now works with an unsent letter already open
 - [ ] Marks survive logging in on another character and back
+- [ ] Asking for part of a stack posts exactly that many, and the rest stays in the bags
 - [ ] A stack taken off a Post to me request isn't picked again, after a sort, a /reload or logging back in
 
 ## Decisions

@@ -144,6 +144,35 @@ describe("being asked to post something", function()
         assert.is_nil(R()); assert.same({}, marks)
     end)
 
+    it("takes only as many as they asked for, splitting as few stacks as it can", function()
+        R().want = 5
+        Apply({ Slot(1, POTION, 20), Slot(2, POTION, 3), Slot(3, POTION, 1), Slot(4, POTION, 8) })
+        assert.is_nil(marks["0:1"])
+        assert.equal(3, marks["0:2"].n); assert.equal(1, marks["0:3"].n); assert.equal(1, marks["0:4"].n)
+        assert.equal(5, R().ready); assert.equal(0, R().banked)
+        marks, R().seen = {}, nil
+        Apply({ Slot(1, POTION, 20), Slot(2, POTION, 3), Slot(3, POTION, 5) }) -- one that's exactly right
+        assert.same({ ["0:3"] = { id = POTION, to = "mail", who = "me", n = 5 } }, marks)
+        marks, R().seen, R().want = {}, nil, 6
+        Apply({ Slot(1, POTION, 4) }); assert.equal(4, R().ready); assert.equal(2, R().banked) -- 2 of the bank's 4
+        assert.is_false(Apply({ Slot(1, POTION, 4) }))
+        Apply({ Slot(1, POTION, 4), Slot(2, POTION, 4) }); assert.equal(2, marks["0:2"].n); assert.equal(0, R().banked)
+        Apply({ Slot(1, POTION, 9), Slot(2, POTION, 4) }) -- a stack has grown: still only 6
+        assert.equal(6, R().ready)
+    end)
+
+    it("leaves whole a stack you picked for them yourself", function()
+        R().want = 5
+        marks["0:1"] = { id = POTION, to = "mail", who = "me" }
+        Apply({ Slot(1, POTION, 20), Slot(2, POTION, 3) })
+        assert.is_nil(marks["0:1"].n); assert.is_nil(marks["0:2"])
+    end)
+
+    it("keeps an amount between 1 and all of them", function()
+        assert.equal(5, Logic.AskAmount("5", 20)); assert.equal(1, Logic.AskAmount(0, 20)); assert.equal(1, Logic.AskAmount(-4, 20))
+        assert.is_nil(Logic.AskAmount(20, 20)); assert.is_nil(Logic.AskAmount(99, 20)); assert.is_nil(Logic.AskAmount("", 20))
+    end)
+
     it("lists the oldest first, without the ones put off", function()
         requests.a = { at = 5, ready = 1 }; requests.b = { at = 3, ready = 1 }; requests.c = { at = 1, ready = 1 }
         local list = Logic.RequestList(requests, { c = true })

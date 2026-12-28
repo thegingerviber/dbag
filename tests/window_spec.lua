@@ -4,9 +4,10 @@
 local forever = require("tests.forever")
 local CLOTH, SWORD = 2589, 2488
 
+local split -- can the game split stacks?
 local function Load(extra, onlyOne, more)
     local items = { [CLOTH] = { classID = 7, name = "Linen Cloth", stack = 20 }, [SWORD] = { classID = 2, name = "Sword" } }
-    local game = forever.Game({ guid = "Player-1-ME", surname = "Smith", sendMail = true, items = items,
+    local game = forever.Game({ guid = "Player-1-ME", surname = "Smith", sendMail = true, split = split, items = items,
         bags = { [0] = { size = 16, items = { { CLOTH, 20 }, { SWORD, 1, bound = true }, { CLOTH, 5 } } } } })
     local env = game.env
     env.dbagInventory = { ["Alt-Forever#1"] = { name = "Alt", surname = "One", class = "DRUID", faction = "Alliance", bags = {}, bank = {}, equipped = {} },
@@ -755,12 +756,38 @@ describe("Found elsewhere and Post to me", function()
         row.post:Click()
         assert.equal(ns.MyKey(), rec.requests[tostring(POTION)].who)
         assert.is_true(row.tick:IsShown()); assert.is_true(Found(game).note:IsShown())
-        assert.is_truthy(Found(game).note.text:GetText():find("Alt will have this ready", 1, true))
+        assert.is_truthy(Found(game).note.text:GetText():find("Alt will have 6 ready", 1, true))
         rec.marks = { ["0:1"] = { id = POTION, to = "mail", who = ns.MyKey() }, ["0:2"] = { id = POTION, to = "mail", who = "x" } }
         rec.requests[tostring(POTION)].seen = { ["0:1"] = true } -- they'd logged on since
         row.post:Click()
         assert.same({}, rec.requests); assert.is_nil(rec.marks["0:1"]); assert.is_table(rec.marks["0:2"])
         assert.is_false(row.tick:IsShown()); assert.is_false(Found(game).note:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("lets you choose how many, with the buttons or by typing", function()
+        local shift
+        local game, ns, errors = Open({ IsShiftKeyDown = function() return shift end })
+        local rec = Druid(game)
+        ns.ShowBags(); Search(game, ns, "potion")
+        Row(game, "Alt-Forever#1").post:Click()
+        local note, r = Found(game).note, rec.requests[tostring(POTION)]
+        assert.is_nil(r.want); assert.equal(6, note.amount:GetText())
+        note.more:Click(); assert.is_nil(r.want)
+        note.less:Click(); assert.equal(5, r.want); assert.equal(5, note.amount:GetText())
+        assert.is_truthy(note.text:GetText():find("Alt will have 5 ready", 1, true))
+        shift = true; note.less:Click(); assert.equal(1, r.want); shift = false -- never none
+        assert.is_truthy(note.text:GetText():find("Alt will have 1 ready", 1, true))
+        note.more:Click(); assert.equal(2, r.want)
+        note.all:Click(); assert.is_nil(r.want)
+        local function Type(t) note.amount:SetText(t); note.amount:GetScript("OnTextChanged")(note.amount, true) end
+        Type("3"); assert.equal(3, r.want)
+        Type(""); assert.equal(3, r.want); Type("0"); assert.equal(3, r.want)
+        note.amount:GetScript("OnEditFocusLost")(note.amount); assert.equal(3, note.amount:GetText())
+        Type("50"); assert.is_nil(r.want)
+        -- changed after they've logged on: what was picked for it is let go
+        r.seen, rec.marks = { ["0:1"] = true }, { ["0:1"] = { id = POTION, to = "mail", who = ns.MyKey() } }
+        Type("4"); assert.same({}, rec.marks); assert.is_nil(r.seen)
         assert.same({}, errors)
     end)
 
@@ -845,6 +872,51 @@ describe("Found elsewhere and Post to me", function()
             assert.is_nil(ns.MailWho(0, 1, CLOTH)); assert.equal(ALT, ns.MailWho(0, 3, CLOTH))
             assert.same({}, rec.requests)
             assert.same({}, errors)
+        end)
+
+        local function Want(n) return function(_, _, rec) rec.requests[tostring(CLOTH)].want = n; rec.snapBank = nil end end
+        local function SendAll(game)
+            AltRow(game, ALT).send:Click()
+            for _ = 1, 30 do
+                game.RunTimers(); game.Event("BAG_UPDATE_DELAYED")
+                if game.posted and #game.posted > (game.gone or 0) then game.gone = #game.posted; game.LetterGoes() end
+            end
+        end
+        local function Sent(game)
+            local n = 0
+            for _, p in ipairs(game.posted or {}) do n = n + (p.count or 0) end
+            return n
+        end
+
+        it("splits a stack at the mailbox and sends only what was asked for", function()
+            split = true
+            local game, ns, errors, rec = Asked(Want(7))
+            split = nil
+            assert.equal("Alt One wants Linen Cloth x7. Ready to send at a mailbox.", Said(ns))
+            game.Event("MAIL_SHOW"); game.RunTimers()
+            assert.equal(20, game.env.C_Container.GetContainerItemInfo(0, 1).stackCount) -- untouched until Send now
+            SendAll(game)
+            assert.equal(1, #game.posted); assert.equal(7, Sent(game))
+            assert.equal(18, game.Count(CLOTH)); assert.same({}, rec.requests); assert.same({}, ns.Marks())
+            assert.is_nil(Said(ns)); assert.same({}, errors)
+        end)
+
+        it("sends nothing, and says why, when a stack can't be split", function()
+            local game, _, errors, rec = Asked(Want(3))
+            game.Event("MAIL_SHOW"); game.RunTimers()
+            SendAll(game)
+            assert.is_nil(game.posted); assert.equal(25, game.Count(CLOTH)); assert.equal(3, rec.requests[tostring(CLOTH)].want)
+            assert.same({}, errors)
+            split = true
+            local game2, _, errors2 = Asked(Want(3))
+            split = nil
+            local free = game2.env.C_Container.GetContainerNumFreeSlots
+            game2.env.C_Container.GetContainerNumFreeSlots = function(b) return 0, select(2, free(b)) end
+            game2.Event("MAIL_SHOW"); game2.RunTimers(); SendAll(game2)
+            assert.is_nil(game2.posted); assert.equal(25, game2.Count(CLOTH)); assert.same({}, errors2)
+            local said = false
+            for _, line in ipairs(game2.printed) do said = said or line:find("needs a free bag slot", 1, true) end
+            assert.is_truthy(said)
         end)
 
         it("Not now puts it off until you next log on; a right-click ends it", function()

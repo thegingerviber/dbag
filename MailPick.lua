@@ -332,7 +332,7 @@ function ns.StartPicking()
     local alts = ns.MailAltList()
     picking, current = true, #alts == 1 and alts[1].key or nil -- only one alt: it's for them
     wipe(before)
-    for key, m in pairs(ns.Marks()) do before[key] = { id = m.id, to = m.to, who = m.who } end
+    for key, m in pairs(ns.Marks()) do before[key] = { id = m.id, to = m.to, who = m.who, n = m.n } end
     ns.ShowPost()
     ns.Refresh()
 end
