@@ -49,6 +49,27 @@ end
 describe("painted themes", function()
     local Logic, SETS, ArtFile = Load()
 
+    it("leave the settings window's tabs, close button and pages clear, without a gap above", function()
+        local n = 0
+        for id, set in pairs(SETS) do
+            if not set.mini then
+                n = n + 1
+                local S, w = 0.55, 660
+                local row, top = Logic.ArtTabsRow(set, S, w, 22, 340)
+                assert.is_true(row >= 22 and row <= 58, id .. " tabs at " .. row)
+                assert.is_true(top >= row + 22 and top <= row + 30, id .. " pages at " .. top)
+                for h = 500, 640, 70 do
+                    for _, box in ipairs({ { 22, row - 12, 362, row + 12 }, { w - 50, row - 12, w - 26, row + 12 }, { 22, top, w - 22, top + 20 } }) do
+                        for i = 1, 4 do box[i] = box[i] / S end
+                        local clear, what = Logic.ClearOfArt(box, Logic.ArtParts(set, w / S, (top + h) / S), 0)
+                        assert.is_true(clear, id .. " touches " .. tostring(what))
+                    end
+                end
+            end
+        end
+        assert.is_true(n >= 20)
+    end)
+
     it("reads a corner given as several boxes", function()
         local set = { scale = 1, outset = 10, inner = { 20, 20, 20, 20 }, ornaments = {},
             corners = { tl = { 30, 40 }, tr = { 30, 40 }, bl = { { 100, 15 }, { 25, 60 } }, br = { 30, 40 } } }

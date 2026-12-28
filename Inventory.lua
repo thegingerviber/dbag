@@ -305,10 +305,12 @@ f:SetScript("OnEvent", function(_, event, arg)
             for k, m in pairs(dbagDB.slotAssign) do rec.marks[k] = rec.marks[k] or m end
             dbagDB.slotAssign = nil
         end
-        -- each character keeps its own theme; a new one starts on its class's
-        if not rec.theme then
-            rec.theme = Logic.StartingTheme(not known, class, dbagDB and dbagDB.theme, ns.CLASS_THEMES or {})
-        end
+        -- the look is dCore's now: hand over what was picked here before 1.7.0
+        -- (a character's own theme, or before 1.2.0 the one for them all). A new
+        -- character has nothing to hand over, and starts on its class's theme.
+        local old = dbagDB or {}
+        if rec.theme == nil then rec.theme = known and old.theme or false end -- false: nothing to hand over, next time either
+        local look = { theme = rec.theme, design = old.frameDesign, font = old.font ~= "game" and old.font or nil }
         rec.faction = UnitFactionGroup("player")
         rec.bags, rec.bank, rec.equipped = rec.bags or {}, rec.bank or {}, rec.equipped or {}
         dbagInventory[myKey] = rec
@@ -316,7 +318,7 @@ f:SetScript("OnEvent", function(_, event, arg)
             "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
             f:RegisterEvent(e)
         end
-        if ns.ApplyTheme then ns.SafeCall("theme", ns.ApplyTheme) end
+        ns.SafeCall("look", dCore.BringLook, look)
         ns.SafeCall("record", RecordBags)
     elseif event == "PLAYER_MONEY" then
         if rec then rec.gold = GetMoney() end

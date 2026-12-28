@@ -1,4 +1,4 @@
--- dbag fonts: the Font setting (Settings > Theme > Font). Every piece of
+-- dbag fonts: the Font setting (Settings > Theme and font), shared by all of Dave's addons. Every piece of
 -- text dbag writes is made through ns.Text or ns.Heading, so one setting
 -- changes them all. "Game font" leaves the text following the game (and any
 -- addon that changes the game's fonts), as dbag always has.
@@ -9,7 +9,7 @@ local _, ns = ...
 -- the game's font as it was when dbag loaded
 local BASE = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 
-local function Font() return dCore.Font(dbagDB and dbagDB.font) end
+local function Font() return dCore.LookFont() end
 ns.FONTS, ns.Font = dCore.FONTS, Font
 
 local texts, headings, boxes, hooks = {}, {}, {}, {}
@@ -68,23 +68,6 @@ end
 -- Runs when the font changes, for anything sized to fit its words
 function ns.OnFont(fn) hooks[#hooks + 1] = fn end
 
--- Font objects for showing a font's own name in its own lettering, in the Font
--- list: its headings' face and its text's face. nil for the game's own font.
-local samples = {}
-local function Sample(path, name, size)
-    if not (path and CreateFont) then return nil end
-    if samples[path] == nil then
-        local f = CreateFont("dbagFontSample" .. name)
-        f:CopyFontObject(GameFontHighlight)
-        samples[path] = f:SetFont(path, size, "") ~= false and f or false
-    end
-    return samples[path] or nil
-end
-function ns.FontSamples(font)
-    local size = 13 + (font.grow or 0)
-    return Sample(font.head, font.id .. "Head", size), Sample(font.body, font.id .. "Body", size)
-end
-
 -- The tallest a wrapped line of text gets in any of the fonts, so a page
 -- laid out once has room whichever is chosen
 function ns.TallestText(fs)
@@ -119,7 +102,6 @@ function ns.ApplyFonts()
     if ns.PaintViews then ns.PaintViews() end
     if ns.UpdateTitle then ns.UpdateTitle() end
     if ns.Refresh then ns.Refresh() end
-    ns.ShareLook()
 end
 
 -- Addons that change the game's fonts do it as you log in; put dbag's choice

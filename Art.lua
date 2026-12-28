@@ -622,7 +622,7 @@ end
 -- Which frame a theme uses: its painted one, or the slim one when the
 -- minimalist design is chosen
 function ns.ArtKey(id)
-    if id and dbagDB and dbagDB.frameDesign == "mini" and ART_SETS[id .. "_mini"] then return id .. "_mini" end
+    if id and dCore.LookDesign() == "mini" and ART_SETS[id .. "_mini"] then return id .. "_mini" end
     return id
 end
 

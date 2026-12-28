@@ -46,10 +46,14 @@ local function Load(extra, onlyOne, more)
     env.C_Container.GetBagName = noop
     env.C_Container.GetContainerItemID = noop
     env.C_Timer.NewTimer = noop
+    for _, style in ipairs({ "GameFontDisableSmall", "GameFontHighlight", "GameFontHighlightLarge", "GameFontHighlightSmall",
+        "GameFontNormal", "GameFontNormalLarge", "GameFontNormalSmall", "NumberFontNormal", "NumberFontNormalSmall" }) do
+        env[style] = { GetFont = function() return "game.ttf", 12, "" end }
+    end
     for k, v in pairs(extra or {}) do env[k] = v end
     local ns, errors = {}, {}
     -- the dCore addon, which the game loads first
-    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {})
+    for _, file in ipairs({ "dCore", "dCoreSettings" }) do setfenv(assert(loadfile("tests/" .. file .. ".lua")), env)("dCore", {}) end
     for line in io.lines("dbag.toc") do
         local file = line:match("^(%w+%.lua)")
         if file then
@@ -266,11 +270,7 @@ describe("the bag window with everything loaded", function()
         assert.equal(ns.Theme().id, shared.theme)
         assert.equal("game", shared.font)
         ns.SetTheme("kaldorei"); assert.equal("kaldorei", shared.theme)
-        for _, style in ipairs({ "GameFontDisableSmall", "GameFontHighlight", "GameFontHighlightLarge", "GameFontHighlightSmall",
-            "GameFontNormal", "GameFontNormalLarge", "GameFontNormalSmall", "NumberFontNormal", "NumberFontNormalSmall" }) do
-            game.env[style] = { GetFont = function() return "game.ttf", 12, "" end }
-        end
-        game.env.dbagDB.font = "marcellus"; ns.ApplyFonts(); assert.equal("marcellus", shared.font)
+        game.env.dCore.PickLook({ font = "marcellus" }); assert.equal("marcellus", shared.font)
         assert.same({}, errors)
     end)
 
@@ -629,12 +629,11 @@ describe("locked items in the window", function()
 
     it("list in Settings, each with a way to unlock it", function()
         local game, ns, errors = Load(KEYS)
-        game.env.dbagDB.settingsPage = "Vendor"
+        game.env.dCoreDB = { pages = { dBag = "General" } }
         ns.TallestText = function() return 12 end
         ns.SetLocked(CLOTH, true); ns.SetLocked(SWORD, true); game.RunTimers()
         ns.ToggleSettings()
-        for _, f in ipairs(game.frames) do if f.navName then f:Click() break end end
-        for _, f in ipairs(game.frames) do if f.navName == "Selling" then f:Click() end end
+        game.env.dCore.SettingsWindow().navs.dBag.buttons.Vendor:Click()
         local rows = {}
         for _, f in ipairs(game.frames) do if f.unlock then rows[#rows + 1] = f end end
         assert.equal(2, #rows); assert.equal("Linen Cloth", rows[1].name:GetText())
@@ -861,7 +860,7 @@ describe("Found elsewhere and Post to me", function()
         ns.MyRecord().requests = { ["2589"] = { who = "Alt-Forever#1", id = CLOTH, name = "Linen Cloth", at = 1 } }
         assert.is_true(#ns.THEMES > 15)
         for _, design in ipairs({ "full", "mini" }) do
-            game.env.dbagDB.frameDesign = design
+            game.env.dCore.PickLook({ design = design })
             for _, th in ipairs(ns.THEMES) do
                 ns.SetTheme(th.id); game.RunTimers()
                 Found(game).Dress()
@@ -1013,7 +1012,7 @@ describe("Found elsewhere and Post to me", function()
         forever.pictures = {}
         local game, ns, errors = Load()
         for _, design in ipairs({ "full", "mini" }) do
-            game.env.dbagDB.frameDesign = design
+            game.env.dCore.PickLook({ design = design })
             for _, th in ipairs(ns.THEMES) do ns.SetTheme(th.id); ns.ShowBags(); game.RunTimers() end
         end
         ns.bagWindow.find:Open(); ns.CloseSearch(); ns.LockBadge(ns.bagWindow); ns.ToggleSettings(); game.RunTimers()

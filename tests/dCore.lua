@@ -96,20 +96,62 @@ function dCore.Find(text)
 end
 
 ----------------------------------------------------------------------
--- What the player picked in one addon, so the others can match it. An addon
--- with its own Theme or Font setting calls Share when it starts and whenever
--- they change; one that has nothing picked follows dCore.shared, and asks to
--- be told of changes with OnShared. Nothing is saved here.
+-- The look the player picked: one theme for each character, and one font and
+-- frame design for them all. Every addon uses it, and it's changed on the
+-- "Theme and font" page (Settings.lua). Saved in dCoreDB.
+--   dCore.LookTheme()   the theme to use now: the one picked, or the class's own
+--   dCore.LookFont()    the font to use now
+--   dCore.LookDesign()  "full" or "mini": for addons with more than one frame
+--   dCore.PickLook({ theme = id, font = id, design = id })   any of them
+--   dCore.BringLook(...)  the same, but only fills in what hasn't been picked:
+--       for an addon whose own Theme or Font setting this took over from. Call
+--       it when the character logs in
+--   dCore.OnShared(fn)  fn({ theme =, font =, design = }) runs when it changes
 ----------------------------------------------------------------------
-dCore.shared = {} -- theme = a theme id, font = a font id; nil until shared
+dCore.shared = {} -- theme, font, design: the ids in use; nil until the first change
 local followers = {}
 function dCore.OnShared(fn) followers[#followers + 1] = fn end
-function dCore.Share(themeId, fontId)
-    local now = dCore.shared
-    if now.theme == themeId and now.font == fontId then return end
-    now.theme, now.font = themeId, fontId
+
+local function Saved()
+    if type(dCoreDB) ~= "table" then dCoreDB = {} end
+    if type(dCoreDB.themes) ~= "table" then dCoreDB.themes = {} end
+    return dCoreDB
+end
+dCore.Saved = Saved
+
+-- Two characters can share a name on one realm, so the game's own id comes first
+local function Me()
+    local id = UnitGUID and UnitGUID("player")
+    if id then return id end
+    local name = UnitName and UnitName("player")
+    return name and name .. "-" .. (GetRealmName and GetRealmName() or "") or nil
+end
+
+function dCore.LookTheme()
+    local me, _, class = Me(), nil, nil
+    if UnitClass then _, class = UnitClass("player") end
+    return dCore.Resolve(me and Saved().themes[me], class)
+end
+function dCore.LookFont() return dCore.Font(Saved().font) end
+function dCore.LookDesign() return Saved().design == "mini" and "mini" or "full" end
+
+local function Tell()
+    local now, theme, font, design = dCore.shared, dCore.LookTheme().id, dCore.LookFont().id, dCore.LookDesign()
+    if now.theme == theme and now.font == font and now.design == design then return end
+    now.theme, now.font, now.design = theme, font, design
     for _, fn in ipairs(followers) do fn(now) end
 end
+local function Set(look, fill)
+    local db, me = Saved(), Me()
+    if me and dCore.THEME_BY_ID[look.theme or ""] and not (fill and db.themes[me]) then db.themes[me] = look.theme end
+    if dCore.FONT_BY_ID[look.font or ""] and not (fill and db.font) then db.font = look.font end
+    if (look.design == "full" or look.design == "mini") and not (fill and db.design) then db.design = look.design end
+    Tell()
+end
+function dCore.PickLook(look) Set(look, false) end
+function dCore.BringLook(look) Set(look, true) end
+-- The old way, from before the look was saved here
+function dCore.Share(themeId, fontId) Set({ theme = themeId, font = fontId }, false) end
 
 ----------------------------------------------------------------------
 -- Pictures: Media\<kind>\<theme's art>.tga, for the painted themes

@@ -36,8 +36,7 @@ local SIDEBAR_W, SIDE_GAP, SIDE_ROW = 136, 10, 24
 
 local defaults = {
     schema = ns.SCHEMA,
-    theme = "hunterpack", frameDesign = "full", -- "full" or "mini" (minimalist), for the painted themes
-    font = "game", -- one of ns.FONTS (Fonts.lua)
+    theme = "hunterpack", -- before 1.2.0. The theme, frame design and font are saved by dCore now
     view = "categories",
     columns = 14, slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97,
     point = nil, locked = false,
@@ -2462,8 +2461,7 @@ ns.ApplyLook = function() ApplyLook() end
 ns.UpdateLockIcon = function() UpdateLockIcon() end
 ns.SetView = function(id) SetView(id) end
 ns.SetTheme = function(id)
-    ns.SaveTheme(id)
-    ns.ApplyTheme()
+    dCore.PickLook({ theme = id })
     print(TAG .. L["theme: %s"]:format(ns.Theme().name))
 end
 ns.CacheSize = function() local n = 0 for _ in pairs(factCache) do n = n + 1 end return n end

@@ -4,8 +4,10 @@ local forever = require("tests.forever")
 
 local THEME = { trim = { 1, 1, 1, 1 }, accent = { 1, 1, 1, 1 }, text = { 1, 1, 1, 1 }, muted = { 1, 1, 1, 1 }, panel = { 0, 0, 0, 1 } }
 
--- Opens settings as a class, on the page last saved, and returns what was built
-local function Open(class, db, opts)
+-- Opens settings as a class, on a page, and returns what was built, dBag's saved
+-- settings, and dCore
+local function Open(class, page, db, opts)
+    db = db or {}
     local game = forever.Game({ class = class })
     local env, made = game.env, {}
     env.CreateFrame = function(kind, name, _, template)
@@ -19,19 +21,18 @@ local function Open(class, db, opts)
     end
     env.UIParent, env.GameTooltip = forever.FakeFrame(), forever.FakeFrame()
     env.StaticPopupDialogs, env.UISpecialFrames = {}, {}
-    env.dbagDB = db
+    env.dbagDB, env.dCoreDB = db, { pages = { dBag = page } }
     db.minimap, db.keys, db.catHidden = db.minimap or {}, db.keys or {}, db.catHidden or {}
     for k, v in pairs({ columns = 14, slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 1, vendorGearQuality = -1,
         vendorGearIlvl = 0, ammoWarn = 200, ammoBuyID = "current", ammoKeep = "fill" }) do
         if db[k] == nil then db[k] = v end
     end
     local ns = {
-        THEMES = {}, VIEWS = {}, FONTS = opts and opts.fonts or {}, SECTIONS = {},
-        Theme = function() return THEME end, ThemeID = function() return "blizzard" end,
+        VIEWS = {}, SECTIONS = {}, Theme = function() return THEME end,
         Text = function() return forever.FakeFrame() end, TallestText = function() return 12 end,
-        Heading = function() end, DressWindow = function() end, Refresh = function() end, OnFont = function() end,
-        Font = function() return { id = "a" } end,
-        FontSamples = function(f) return f.head and f.id .. "-head", f.body and f.id .. "-body" end,
+        SafeCall = function(_, fn, ...) return fn(...) end,
+        DressWindow = function(f, o) f.Dress = function() o.size(58, 82); o.paint(THEME) end end,
+        Heading = function() end, Refresh = function() end, OnFont = function() end,
         AmmoChoices = function() return {} end, UseBoxFont = function() end,
         LockedList = function() return {} end,
         SlimScroll = function()
@@ -41,15 +42,21 @@ local function Open(class, db, opts)
             return scroll
         end,
     }
-    env.CreateFont = function() return forever.FakeFrame() end
-    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {}) -- the controls come from here
+    env.CreateFont = function(name) local f = forever.FakeFrame(); f.name = name; return f end
+    env.GameFontHighlight = { GetFont = function() return "game.ttf", 12, "" end }
+    env.GameFontHighlightSmall, env.GameFontNormal = env.GameFontHighlight, env.GameFontHighlight
+    -- the window and the controls come from here
+    for _, file in ipairs({ "dCore", "dCoreSettings" }) do setfenv(assert(loadfile("tests/" .. file .. ".lua")), env)("dCore", {}) end
     for k, v in pairs(opts and opts.ns or {}) do ns[k] = v end
     forever.Load(game, "Settings.lua", ns)
     ns.ToggleSettings()
-    local panel
-    for _, f in ipairs(made) do if f.name == "dbagSettingsFrame" then panel = f end end
-    panel:GetScript("OnShow")(panel)
-    return made, db
+    return made, db, env.dCore, env
+end
+
+-- as many categories as dBag has
+local TWELVE, COLOURS = {}, {}
+for i, id in ipairs({ "pinned", "equip", "cons", "camp", "ammo", "quest", "reagent", "ah", "mail", "prof", "misc", "vendor" }) do
+    TWELVE[i], COLOURS[id] = { id = id, title = id }, { 1, 1, 1 }
 end
 
 local function Find(made, test)
@@ -59,7 +66,7 @@ end
 describe("the settings window", function()
     it("has sliders that ignore the mouse wheel, so scrolling can't change what gets sold", function()
         for _, page in ipairs({ "Vendor", "Window", "Ammo" }) do
-            local made, sliders = Open("HUNTER", { settingsPage = page }), 0
+            local made, sliders = Open("HUNTER", page), 0
             for _, f in ipairs(made) do
                 if f.kind == "Slider" then
                     sliders = sliders + 1
@@ -73,31 +80,30 @@ describe("the settings window", function()
 
     it("remembers its page by name, whichever class you're on", function()
         for _, class in ipairs({ "HUNTER", "MAGE" }) do
-            local _, db = Open(class, { settingsPage = "Vendor" })
-            assert.equal("Vendor", db.settingsPage)
+            local _, _, d = Open(class, "Vendor")
+            assert.same({ "dBag", "Vendor" }, { d.SettingsPage() })
         end
     end)
 
     it("opens on the first page when this class doesn't have the last one", function()
-        local _, db = Open("MAGE", { settingsPage = "Ammo" })
-        assert.equal("General", db.settingsPage)
+        local _, _, d = Open("MAGE", "Ammo")
+        assert.same({ "dBag", "General" }, { d.SettingsPage() })
     end)
 
-    it("opens on the first page after a version that saved a page number", function()
-        local _, db = Open("HUNTER", { settingsPage = 8 })
-        assert.equal("General", db.settingsPage)
+    it("lists the look first when dBag's on its own, then General", function()
+        for class, ammo in pairs({ HUNTER = true, MAGE = false }) do
+            local _, _, d = Open(class)
+            local buttons = d.SettingsWindow().navs.dBag.buttons
+            for _, id in ipairs({ "look", "General", "Window", "Icons", "Categories", "Shortcuts", "Characters", "Vendor" }) do assert.is_table(buttons[id], id) end
+            assert.equal(ammo, buttons.Ammo ~= nil)
+        end
     end)
 
-    it("lists General first, and calls the look of the window Theme", function()
-        local made, names = Open("HUNTER", {}), {}
-        for _, f in ipairs(made) do names[#names + 1] = f.navName end
-        assert.same({ "General", "Theme", "Window", "Item icons", "Categories", "Shortcuts", "Ammo", "Mail and bank", "Selling" }, names)
-    end)
-
-    it("builds every page", function()
-        for _, page in ipairs({ "General", "Look", "Window", "Icons", "Categories", "Shortcuts", "Ammo", "Characters", "Vendor" }) do
-            local _, db = Open("HUNTER", { settingsPage = page })
-            assert.equal(page, db.settingsPage)
+    it("builds every page, each short enough for the window", function()
+        for _, page in ipairs({ "General", "Window", "Icons", "Categories", "Shortcuts", "Ammo", "Characters", "Vendor" }) do
+            local _, _, d = Open("HUNTER", page, nil, { ns = { SECTIONS = TWELVE, CAT_COLOR = COLOURS, DEFAULT_CAT_TITLE = {} } })
+            assert.same({ "dBag", page }, { d.SettingsPage() })
+            assert.is_true(d.SettingsWindow().page.bottom >= -528, page .. " ends at " .. d.SettingsWindow().page.bottom)
         end
     end)
 
@@ -105,7 +111,7 @@ describe("the settings window", function()
         local applied = 0
         local cats = { SECTIONS = { { id = "ah", title = "Auction" }, { id = "misc", title = "Misc" } },
             CAT_COLOR = { ah = { 1, 1, 1 }, misc = { 1, 1, 1 } }, DEFAULT_CAT_TITLE = {}, ApplyCategoryPrefs = function() applied = applied + 1 end }
-        local made, db = Open("MAGE", { settingsPage = "Categories" }, { ns = cats })
+        local made, db = Open("MAGE", "Categories", nil, { ns = cats })
         local ticks = {}
         for _, f in ipairs(made) do if f.tick then ticks[#ticks + 1] = f end end
         ticks[1]:Click()
@@ -117,10 +123,9 @@ describe("the settings window", function()
     end)
 
     describe("Font list", function()
-        local PAIR = { id = "a", name = "Fancy + Plain", group = "dBag fonts", head = "head.ttf", body = "body.ttf" }
         -- the lines of the open list, each drawn the way the game's menu does it
-        local function Lines(fonts)
-            local made = Open("HUNTER", { settingsPage = "Look", font = "a" }, { fonts = fonts })
+        local function Lines()
+            local made = Open("HUNTER", "look")
             local lines = {}
             local root = { CreateRadio = function(_, text)
                 local line = forever.FakeFrame()
@@ -136,15 +141,15 @@ describe("the settings window", function()
         end
 
         it("shows each name in its own lettering", function()
-            local line = Lines({ PAIR })["Fancy + Plain"]
-            assert.equal("a-head", line.font)
-            assert.equal("Fancy", line.fontString:GetText())
-            assert.equal("+ Plain", line.more:GetText())
+            local line = Lines()["Philosopher + Fira Sans"]
+            assert.is_truthy(line.font.name:find("Head$"))
+            assert.equal("Philosopher", line.fontString:GetText())
+            assert.equal("+ Fira Sans", line.more:GetText())
             assert.is_true(line.w > 80)
         end)
 
         it("leaves the game's own font as the game draws it", function()
-            local line = Lines({ { id = "game", name = "Game font" } })["Game font"]
+            local line = Lines()["Game font"]
             assert.is_nil(line.font)
             assert.is_nil(line.w)
             assert.equal("Game font", line.fontString:GetText())
@@ -155,7 +160,7 @@ describe("the settings window", function()
         local db, box
         before_each(function()
             local made
-            made, db = Open("HUNTER", { settingsPage = "Characters", mailTo = "Swift" })
+            made, db = Open("HUNTER", "Characters", { mailTo = "Swift" })
             box = Find(made, function(f) return f.kind == "EditBox" end)
             -- as in the game, giving up the cursor fires OnEditFocusLost
             box.ClearFocus = function(self) self:GetScript("OnEditFocusLost")(self) end

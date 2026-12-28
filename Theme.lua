@@ -45,22 +45,10 @@ ns.CAT_COLOR = {
     vendor = hex("#8a8a8a"),   -- grey
 }
 
--- The theme for the character you're on (saved with that character). Before
--- login has told dBag who you are, the theme last shared by everyone.
-function ns.ThemeID()
-    local rec = ns.MyRecord and ns.MyRecord()
-    return (rec and rec.theme) or (dbagDB and dbagDB.theme) or "hunterpack"
-end
-
-function ns.Theme()
-    return ns.THEME_BY_ID[ns.ThemeID()] or ns.THEMES[1]
-end
-
--- Changes the theme for the character you're on only
-function ns.SaveTheme(id)
-    local rec = ns.MyRecord and ns.MyRecord()
-    if rec then rec.theme = id elseif dbagDB then dbagDB.theme = id end
-end
+-- The theme for the character you're on: picked in the settings window's "Theme
+-- and font" page, which all of Dave's addons share, and saved by dCore
+function ns.Theme() return dCore.LookTheme() end
+function ns.ThemeID() return ns.Theme().id end
 
 local themed = {}
 function ns.Themed(fn)
@@ -71,15 +59,20 @@ end
 function ns.ApplyTheme()
     local t = ns.Theme()
     for _, fn in ipairs(themed) do ns.SafeCall("theme", fn, t) end
-    ns.ShareLook()
 end
 
--- Tells Dave's other addons which theme and font you've picked, so the ones
--- with nothing picked can match. Not before login, when the theme isn't known.
-function ns.ShareLook()
-    if ns.MyRecord and ns.MyRecord() then
-        ns.SafeCall("share look", dCore.Share, ns.Theme().id, ns.Font().id)
+-- The look changed, here or in another addon
+local design, font
+dCore.OnShared(function(now)
+    if not dbagDB then return end -- another addon started first
+    ns.SafeCall("theme", ns.ApplyTheme)
+    if now.font ~= font then
+        font = now.font
+        ns.SafeCall("font", ns.ApplyFonts)
+    elseif now.design ~= design and ns.Refresh then
+        ns.SafeCall("frame design", ns.Refresh)
     end
-end
+    design = now.design
+end)
 
 function ns.Alpha(c, a) return c[1], c[2], c[3], a end

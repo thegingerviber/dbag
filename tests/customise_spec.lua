@@ -154,17 +154,6 @@ describe("characters with the same name on one realm", function()
     end)
 end)
 
-describe("theme per character", function()
-    local classThemes = { MAGE = "mage", SHAMAN = "shaman" }
-    it("keeps the theme you had for a character dBag already knew", function()
-        assert.equal("hunterpack", Logic.StartingTheme(false, "MAGE", "hunterpack", classThemes))
-    end)
-    it("starts a new character on its class's theme", function()
-        assert.equal("shaman", Logic.StartingTheme(true, "SHAMAN", "hunterpack", classThemes))
-        assert.equal("hunterpack", Logic.StartingTheme(true, "ROGUE_UNKNOWN", "hunterpack", classThemes))
-    end)
-end)
-
 describe("ammo purchases (KAN-50)", function()
     it("whole stacks first, then the remainder", function()
         assert.same({ 200, 200, 200, 200, 50 }, Logic.AmmoPurchases(850, 200))

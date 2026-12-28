@@ -272,6 +272,7 @@ function forever.Load(game, file, ns)
         local logic = assert(loadfile("Logic.lua"))
         logic("dbag", ns)
     end
+    if not game.env.dCore then setfenv(assert(loadfile("tests/dCore.lua")), game.env)("dCore", {}) end -- the game loads it first
     local chunk = assert(loadfile(file))
     setfenv(chunk, game.env)
     chunk("dbag", ns)

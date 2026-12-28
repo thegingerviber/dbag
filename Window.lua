@@ -38,7 +38,9 @@ end
 --   opts.title: its title   opts.edge: border width when there's no painted frame
 --   opts.back: its painted background, for themes that have them (ns.PaintBack)
 --   opts.paint(theme): colours the window's own parts
--- Contents start 54 below the top, inside the frame in either design.
+--   opts.size(row, top): for a window with a row of tabs at the top (dCore's
+--     settings window): told where they and the pages go, before anything's drawn
+-- Otherwise contents start 54 below the top, inside the frame in either design.
 function ns.DressWindow(f, opts)
     local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     local plain = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -90,6 +92,10 @@ function ns.DressWindow(f, opts)
                 end
             end
         end
+        local row, top = 58, 82 -- under a plain title
+        if art and art.set.mini then row, top = 62, 86 -- under the header strip
+        elseif art then row, top = ns.Logic.ArtTabsRow(art.set, FULL_SCALE, f:GetWidth(), 22, 340) end
+        if opts.size then opts.size(row, top) end
         for _, a in pairs(arts) do a:SetShown(a == art) end
         plain:SetShown(art == nil)
         f.art = art
@@ -102,7 +108,7 @@ function ns.DressWindow(f, opts)
             fill = ns.Logic.ArtFill(art.set, 10)
             for i = 1, 4 do fill[i] = fill[i] * (mini and 1 or FULL_SCALE) end
             if mini then x, y, reach = -26, -25, { 10, 10, 10, 10 }
-            else x, y, reach = -38, -46, { 36, 36, 55, 38 } end
+            else x, y, reach = -38, opts.size and -row or -46, { 36, 36, 55, 38 } end
         else
             title:SetText(opts.title)
             title:SetTextColor(unpack(th.text))

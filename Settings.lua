@@ -1,19 +1,19 @@
--- dbag settings window. Opens from the gear in the title bar, a right-click
--- on the minimap button, /dbag config, or the button in Options > AddOns > dBag.
+-- dBag's settings: its pages in the window all of Dave's addons share (dCore's
+-- Settings.lua, which has the theme, frame design and font). Opens from the gear
+-- in the title bar, a right-click on the minimap button, /dbag config, or the
+-- button in Options > AddOns > dBag.
 
 local ADDON, ns = ...
 local L = ns.L
-local panel
 
-local PAD = 22
 -- Each page is one wide column: labels on the left, controls lined up on the
 -- right, a short hint under some controls. The full explanation of each one
 -- is in its tooltip.
-local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 624
-local CONTENT_X = PAD + NAV_W + 22
-local COL_W = WIN_W - CONTENT_X - PAD
+local LABEL_W, COL_W = 170, dCore.SETTINGS_WIDTH
+local PAGE_H = 528 -- room for the tallest page (the tests say if one doesn't fit)
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local Logic = ns.Logic
+local NAME = "dBag"
 
 -- The tick boxes, sliders, dropdowns, buttons and headings are dCore's, the
 -- same in all of Dave's addons. This file says where they go and what they do.
@@ -87,9 +87,6 @@ local TIPS = {
     [L["Below item level"]] = L["Weapons and armour below this item level go to Vendor by themselves. Only gear, and anything you've moved by hand stays put. With Auto-sell to Vendor on, these sell as soon as you open a vendor."],
     [L["Ammo to buy"]] = L["What I'm using now keeps buying the ammo you already carry. With none, it picks the best this vendor sells for your weapon and level. If you pick one yourself, it's only bought when it fits your weapon and level."],
     [L["Keep"]] = L["How much to top up to. Fill my quiver / pouch fills it to the brim (or one stack, with no quiver). It never buys more than fits in your bags."],
-    [L["Theme"]] = L["The look of dBag's windows: Blizzard's own, or a painted frame for a class or race. Each character keeps its own."],
-    [L["Frame design"]] = L["Full is the big painted frame. Minimalist is a slim border with the crest and title in a header strip. For all your characters. The Blizzard theme doesn't use it."],
-    [L["Font"]] = L["The lettering in dBag's windows, each shown in its own style. Game font follows the game, or an addon that changes its fonts. The first name is for headings, the second for everything else."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
     [L["Low ammo warning"]] = L["Warns you on screen when your arrows or bullets drop below this. Set to Off for no warning."],
     [L["Columns"]] = L["How many slots wide the bag window is."],
@@ -135,35 +132,8 @@ end
 
 local function Enable(widget, on) kit:Enable(widget, on) end
 
--- Draws a line of the Font list in the font it names. A pair such as
--- "Philosopher + Fira Sans" shows each name in its own font. Returns the
--- width and height the line needs; if anything's missing, the line stays as
--- the game drew it.
-local function ShowInFont(line, font)
-    local fs = line.fontString
-    local head, body = ns.FontSamples(font)
-    if not (fs and head) then return end
-    local first, second = font.name:match("^(.-) (%+ .+)$")
-    if not (second and body and line.AttachFontString) then first, second = font.name, nil end
-    fs:SetFontObject(head)
-    fs:SetText(first)
-    local w = math.ceil(fs:GetUnboundedStringWidth()) + 1
-    fs:SetWidth(w)
-    if second then
-        local more = line:AttachFontString()
-        more:SetFontObject(body)
-        more:SetPoint("LEFT", fs, "RIGHT", 4, 0)
-        more:SetText(second)
-        w = w + 4 + math.ceil(more:GetUnboundedStringWidth())
-    end
-    return w + 40, 20 -- 40: the round marker and the space either side
-end
-
-local lastDropdown -- what the last Dropdown call made, for greying it out or rewording its hint
 local function Dropdown(parent, label, x, y, options, get, set, hint)
-    y, lastDropdown = kit:Dropdown(parent, x, y, { label = label, tip = TIPS[label], options = options, get = get, set = set, hint = hint,
-        line = function(line, option) if option.font then return ShowInFont(line, option.font) end end })
-    return y
+    return kit:Dropdown(parent, x, y, { label = label, tip = TIPS[label], options = options, get = get, set = set, hint = hint })
 end
 
 ----------------------------------------------------------------------
@@ -187,48 +157,6 @@ local function RefreshAll()
     kit:Paint(ns.Theme())
 end
 local statuses = {} -- section -> re-reads what its page says about your bags (see ns.OnRedraw)
-
-function Sections.Look(p, x, y)
-    local themeOptions = {}
-    -- grouped: the standard look, then factions, classes, races, each A to Z
-    for _, group in ipairs({ "Standard", "Factions", "Classes", "Races" }) do
-        local members = {}
-        for _, th in ipairs(ns.THEMES) do if th.group == group then members[#members + 1] = th end end
-        table.sort(members, function(a, b) return a.name < b.name end)
-        if #members > 0 and group ~= "Standard" then themeOptions[#themeOptions + 1] = { header = L[group] } end
-        for _, th in ipairs(members) do themeOptions[#themeOptions + 1] = { value = th.id, text = th.name } end
-    end
-    y = Dropdown(p, L["Theme"], x, y, themeOptions, function() return ns.ThemeID() end, function(v)
-        ns.SaveTheme(v) -- this character only
-        ns.ApplyTheme()
-        kit:Paint(ns.Theme())
-    end, L["This character only"])
-    y = Dropdown(p, L["Frame design"], x, y, {
-        { value = "full", text = L["Full"] }, { value = "mini", text = L["Minimalist"] },
-    }, DB("frameDesign"), function(v)
-        dbagDB.frameDesign = v
-        ns.ApplyTheme()
-        ns.Refresh()
-    end, L["All your characters"])
-    local designDD = lastDropdown
-    refreshers[#refreshers + 1] = function() -- greyed out on the Blizzard look, which has no painted frame
-        local on = ns.Theme().art ~= nil
-        Enable(designDD, on)
-        designDD.hint:SetText(on and L["All your characters"] or L["Not used by the Blizzard theme"])
-    end
-    local fontOptions, group = {}, nil
-    for _, f in ipairs(ns.FONTS) do
-        if f.group and f.group ~= group then group = f.group; fontOptions[#fontOptions + 1] = { header = L[group] } end
-        fontOptions[#fontOptions + 1] = { value = f.id, text = L[f.name], font = f }
-    end
-    y = Dropdown(p, L["Font"], x, y, fontOptions, function() return ns.Font().id end, function(v)
-        dbagDB.font = v
-        ns.ApplyFonts()
-    end, L["All your characters"])
-    return Check(p, L["Show the category sidebar"], x, y - 4, DB("sidebar"), Set("sidebar"),
-        L["Lists every category with its colour dot and item count, down the left of the bag. Click one to show only that category."],
-        L["Lists your categories down the left of the bag."])
-end
 
 -- What the bank option was at login: it only changes over on a reload
 local bankAtLogin
@@ -352,6 +280,9 @@ function Sections.Window(p, x, y)
         DB("bgAlpha"), Set("bgAlpha", ns.ApplyTheme))
     y = Check(p, L["Lock window position"], x, y, DB("locked"), Set("locked", ns.UpdateLockIcon),
         nil, L["Stops the window being dragged by accident."])
+    y = Check(p, L["Show the category sidebar"], x, y, DB("sidebar"), Set("sidebar"),
+        L["Lists every category with its colour dot and item count, down the left of the bag. Click one to show only that category."],
+        L["Lists your categories down the left of the bag."])
     -- Auto-size (KAN-52): what suits this screen and what's in the bags
     local rec = Hint(p, "", x, y - 4, COL_W - 12)
     local function ShowRecommendation()
@@ -503,7 +434,7 @@ local function LockedItems(p, x, y)
     y = y - LOCK_ROWS * LOCK_ROW - 16
     local choose = Button(p, L["Choose items to lock"], x, y, function()
         ns.StartLocking()
-        if ns.Locking() then ns.ToggleSettings() end -- out of the way; Done brings it back
+        if ns.Locking() then dCore.CloseSettings() end -- out of the way; Done brings it back
     end, L["Opens your bags so you can click the items to lock."])
     all = Button(p, L["Unlock all"], 0, 0, function() StaticPopup_Show("DBAG_UNLOCK_ALL") end,
         L["Unlocks everything in this list."])
@@ -604,12 +535,11 @@ function Sections.Ammo(p, x, y)
     end
     FillAmmo()
     refreshers[#refreshers + 1] = FillAmmo -- before the dropdown's own refresher
-    y = Dropdown(p, L["Ammo to buy"], x, y, ammo, DB("ammoBuyID"), Set("ammoBuyID"))
-    local buyDD = lastDropdown
+    local buyDD, keepDD
+    y, buyDD = Dropdown(p, L["Ammo to buy"], x, y, ammo, DB("ammoBuyID"), Set("ammoBuyID"))
     local keep = { { value = "fill", text = L["Fill my quiver / pouch"] } }
     for _, n in ipairs({ 1000, 2000, 3000, 4000 }) do keep[#keep + 1] = { value = n, text = BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n) } end
-    y = Dropdown(p, L["Keep"], x, y, keep, DB("ammoKeep"), Set("ammoKeep"))
-    local keepDD = lastDropdown
+    y, keepDD = Dropdown(p, L["Keep"], x, y, keep, DB("ammoKeep"), Set("ammoKeep"))
     -- greyed out until "Buy ammo at vendors" is ticked
     refreshers[#refreshers + 1] = function()
         for _, dd in ipairs({ buyDD, keepDD }) do
@@ -871,119 +801,38 @@ function Sections.Categories(p, x, y)
     return y - 38
 end
 
--- The window's pages, in the order listed down the left
-local WINDOW_PAGES = {
-    { name = L["General"], section = "General" },
-    { name = L["Theme"], section = "Look" },
-    { name = L["Window"], section = "Window" },
-    { name = L["Item icons"], section = "Icons" },
-    { name = L["Categories"], section = "Categories" },
-    { name = L["Shortcuts"], section = "Shortcuts" },
-    { name = L["Ammo"], section = "Ammo", ammoOnly = true },
-    { name = L["Mail and bank"], section = "Characters" },
-    { name = L["Selling"], section = "Vendor" },
+-- The pages, in the order listed down the left
+local PAGES = {
+    { id = "General", name = L["General"] },
+    { id = "Window", name = L["Window"] },
+    { id = "Icons", name = L["Item icons"] },
+    { id = "Categories", name = L["Categories"] },
+    { id = "Shortcuts", name = L["Shortcuts"] },
+    { id = "Ammo", name = L["Ammo"], ammoOnly = true },
+    { id = "Characters", name = L["Mail and bank"] },
+    { id = "Vendor", name = L["Selling"] },
 }
 
-local function Build()
-    for i = #WINDOW_PAGES, 1, -1 do -- the Ammo page: only classes that use bows and guns
-        if WINDOW_PAGES[i].ammoOnly and not UsesAmmo() then table.remove(WINDOW_PAGES, i) end
-    end
-    panel = CreateFrame("Frame", "dbagSettingsFrame", UIParent)
-    panel:SetSize(WIN_W, WIN_H)
-    panel:SetPoint("CENTER")
-    panel:SetFrameStrata("DIALOG")
-    panel:SetClampedToScreen(true)
-    panel:SetMovable(true)
-    panel:EnableMouse(true)
-    panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart", panel.StartMoving)
-    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-    table.insert(UISpecialFrames, "dbagSettingsFrame")
-
-    local sub = ns.Text(panel, "GameFontNormalSmall")
-    sub:SetPoint("TOPLEFT", PAD + 2, -54)
-    sub:SetText(L["Changes apply straight away"])
-
-    -- the page list down the left
-    local nav = CreateFrame("Frame", nil, panel, "BackdropTemplate")
-    nav:SetPoint("TOPLEFT", PAD, -74)
-    nav:SetPoint("BOTTOMLEFT", PAD, PAD)
-    nav:SetWidth(NAV_W)
-    nav:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    local version = ns.Text(nav, "GameFontHighlightSmall")
-    version:SetPoint("BOTTOMLEFT", 10, 8)
-    version:SetText("v" .. (ns.VERSION or ""))
-
-    local pages, navButtons, current = {}, {}, nil
-    local function ShowPage(i)
-        current = i
-        dbagDB.settingsPage = WINDOW_PAGES[i].section -- by name: page numbers differ between classes
-        if not pages[i] then -- built the first time it's opened
-            local def = WINDOW_PAGES[i]
-            local f = CreateFrame("Frame", nil, panel)
-            f:SetPoint("TOPLEFT", CONTENT_X, -74)
-            f:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-            local head = f:CreateFontString(nil, "OVERLAY")
-            ns.Heading(head, 18)
-            head:SetPoint("TOPLEFT", 0, 0)
-            head:SetText(def.name)
-            local line = f:CreateTexture(nil, "ARTWORK")
-            line:SetHeight(1)
-            line:SetPoint("TOPLEFT", 0, -26)
-            line:SetPoint("TOPRIGHT", 0, -26)
-            painters[#painters + 1] = function(t)
-                head:SetTextColor(unpack(t.trim))
-                line:SetColorTexture(t.trim[1], t.trim[2], t.trim[3], 0.35)
+dCore.AddSettings({
+    name = NAME, version = ns.VERSION, height = PAGE_H,
+    pages = function()
+        local out = {}
+        for _, def in ipairs(PAGES) do -- the Ammo page: only classes that use bows and guns
+            if not def.ammoOnly or UsesAmmo() then
+                out[#out + 1] = { id = def.id, name = def.name, build = function(page, y) return Sections[def.id](page, 0, y) end }
             end
-            Sections[def.section](f, 0, -40)
-            pages[i] = f
         end
-        for k, f in pairs(pages) do f:SetShown(k == i) end
-        for _, b in ipairs(navButtons) do b:Paint() end
-        RefreshAll()
-    end
-    for i, def in ipairs(WINDOW_PAGES) do
-        local b = CreateFrame("Button", nil, nav)
-        b:SetSize(NAV_W - 2, 26)
-        b:SetPoint("TOPLEFT", 1, -6 - (i - 1) * 28)
-        local fs = ns.Text(b, "GameFontHighlight")
-        fs:SetPoint("LEFT", 14, 0)
-        fs:SetText(def.name)
-        b.navName = def.name
-        local sel = b:CreateTexture(nil, "BACKGROUND")
-        sel:SetAllPoints()
-        local bar = b:CreateTexture(nil, "ARTWORK")
-        bar:SetPoint("TOPLEFT")
-        bar:SetPoint("BOTTOMLEFT")
-        bar:SetWidth(3)
-        local hl = b:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
-        function b:Paint()
-            local t, on = ns.Theme(), current == i
-            sel:SetColorTexture(t.accent[1], t.accent[2], t.accent[3], on and 0.18 or 0)
-            bar:SetColorTexture(t.accent[1], t.accent[2], t.accent[3], 1)
-            bar:SetShown(on)
-            if on then fs:SetTextColor(1, 1, 1) else fs:SetTextColor(t.muted[1], t.muted[2], t.muted[3]) end
-        end
-        b:SetScript("OnClick", function() ShowPage(i) end)
-        navButtons[i] = b
-    end
-
-    painters[#painters + 1] = function(t)
-        sub:SetTextColor(unpack(t.accent))
-        nav:SetBackdropColor(0, 0, 0, 0.25)
-        nav:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
-        version:SetTextColor(t.muted[1], t.muted[2], t.muted[3])
-        for _, b in ipairs(navButtons) do b:Paint() end
-    end
-
-    panel:SetScript("OnShow", function()
-        ShowPage(Logic.PageIndex(WINDOW_PAGES, dbagDB.settingsPage))
-    end)
-    ns.DressWindow(panel, { title = L["dBag Settings"], back = "BackSettings", edge = 4 })
-    panel:Hide()
-end
+        return out
+    end,
+    paint = function(theme) kit:Paint(theme) end,
+    refresh = function() kit:Refresh() end,
+    call = function(fn, ...) return ns.SafeCall("settings", fn, ...) end,
+    dress = function(f, opts) -- the Full design's frames are dBag's
+        opts.back, opts.edge = "BackSettings", 4
+        ns.DressWindow(f, opts)
+        return f.Dress
+    end,
+})
 
 StaticPopupDialogs["DBAG_RESET_CATEGORIES"] = {
     text = L["Put every category's colour, name, order and visibility back to normal?"],
@@ -1012,20 +861,14 @@ StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
 
 -- The bags were redrawn: the open page may have something new to say about them
 function ns.OnRedraw()
-    if not (panel and panel:IsShown()) then return end
-    local say = statuses[dbagDB.settingsPage]
+    local tab, page = dCore.SettingsPage()
+    local say = tab == NAME and statuses[page]
     if say then say() end
 end
 
 -- Back to the page you were on
-function ns.OpenSettings()
-    if not (panel and panel:IsShown()) then ns.ToggleSettings() end
-end
-
-function ns.ToggleSettings()
-    if not panel then Build() end
-    panel:SetShown(not panel:IsShown())
-end
+function ns.OpenSettings() dCore.OpenSettings(NAME) end
+function ns.ToggleSettings() dCore.ToggleSettings(NAME) end
 
 ----------------------------------------------------------------------
 -- Options > AddOns > dBag: just a way in. The settings live in one place.
@@ -1045,7 +888,7 @@ local function OptionsPage()
     b:SetText(L["Open dBag settings"])
     b:SetScript("OnClick", function()
         if SettingsPanel then HideUIPanel(SettingsPanel) end
-        if not (panel and panel:IsShown()) then ns.ToggleSettings() end
+        ns.OpenSettings()
     end)
     AddTip(b, L["Open dBag settings"], L["Closes this window and opens dBag's own settings."])
     return page

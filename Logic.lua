@@ -482,14 +482,6 @@ function Logic.AdoptOldRecord(inv, newKey, oldKey, class)
     return true
 end
 
--- Each character's theme. A character dBag already knew starts on the theme
--- that was set for everyone before 1.2.0; a new one starts on its class's
--- theme. classThemes: { HUNTER = "hunterpack", ... }
-function Logic.StartingTheme(isNew, class, sharedTheme, classThemes)
-    if not isNew and sharedTheme then return sharedTheme end
-    return classThemes[class] or sharedTheme or "hunterpack"
-end
-
 -- Slots used and total in a snapshot (a list of bags, each { size, items })
 function Logic.SnapshotCounts(bags)
     local used, total = 0, 0
@@ -1334,6 +1326,20 @@ function Logic.ArtFill(set, border)
         out[i] = math.min(border, math.floor(barInner) - 3)
     end
     return out
+end
+
+-- Where the settings window's tabs go under a painted frame drawn at `size`: as
+-- high as the theme's art allows, so there's no gap. w: the window's width; pad:
+-- in from its sides; tabsW: the tabs' width. Returns the middle of their line
+-- (the close button is on it too), and where the pages start below.
+function Logic.ArtTabsRow(set, size, w, pad, tabsW)
+    local parts, gap = Logic.ArtParts(set, w / size, 2000), 1 / size
+    local function Free(x0, y0, x1, y1) return Clear({ x0 / size, y0 / size, x1 / size, y1 / size }, parts, gap) end
+    local row = 22
+    while row < 90 and not (Free(pad, row - 12, pad + tabsW, row + 12) and Free(w - pad - 28, row - 12, w - pad - 4, row + 12)) do row = row + 1 end
+    local top = row + 22
+    while top < 120 and not Free(pad, top, w - pad, top + 20) do top = top + 1 end
+    return row, top
 end
 
 -- The narrowest window a painted theme fits without its ornaments crowding
