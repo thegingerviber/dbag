@@ -1,7 +1,8 @@
 -- dBag "Found elsewhere": when you search your bags, a window beside them lists
 -- what your bank and your other characters have that matches, from the last time
--- each had their bags or bank open. It opens only when there's something to show
--- and closes with the search. Click a name to see their bags or bank, or the
+-- each had their bags or bank open. It opens with every search, and stays open
+-- (saying so when nothing matches) until the search is cleared, so it never comes
+-- and goes while you type. Click a name to see their bags or bank, or the
 -- envelope to have them post it to you (Requests.lua).
 
 local _, ns = ...
@@ -22,7 +23,8 @@ local WAIT, AGAIN, TRIES = 0.2, 0.5, 10 -- after you stop typing; for details th
 local frame
 local items, holders = {}, {}    -- the rows
 local found = {}
-local dismissed = false          -- you closed it: it stays closed until you clear the search
+local waiting = false            -- the game hasn't sent all the names yet
+local dismissed                  -- the search you closed it on: it stays closed until you search for something else
 local hiding = false             -- it's dBag closing it, not you
 local asked                      -- who you've just asked, for the note
 local token = 0
@@ -178,7 +180,18 @@ end
 ----------------------------------------------------------------------
 -- The window
 ----------------------------------------------------------------------
+-- What to say when there's nothing to list
+local function Nothing()
+    local text, only = ns.SearchText(), ns.FilterTitle()
+    if #text:gsub("%s", "") < LEAST then return L["Type at least %d letters."]:format(LEAST) end
+    if waiting then return L["Looking..."] end
+    local own = ns.Source() == "bank" and L["your bags"] or L["your bank"]
+    local line = L["Nothing in %s or on your other characters matches \"%s\"."]:format(own, (text:gsub("|", "||")))
+    return only and line .. "\n\n" .. L["Only looking in %s, the category you've picked."]:format(only) or line
+end
+
 local function Total()
+    if #found == 0 then return "" end
     local n, chars, mine = Logic.ElsewhereTotals(found)
     local own = ns.Source() == "bank" and L["your bags"] or L["your bank"]
     local on = chars == 1 and L["on 1 character"] or L["on %d characters"]:format(chars)
@@ -221,6 +234,12 @@ local function Fill()
         frame.many:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
         frame.many:SetPoint("TOPLEFT", 0, -y)
         y = y + 30
+    end
+    frame.none:SetShown(#found == 0)
+    if #found == 0 then
+        frame.none:SetText(Nothing())
+        frame.none:SetTextColor(th.text[1], th.text[2], th.text[3])
+        y = 60
     end
     frame.note:SetShown(asked ~= nil)
     if asked then
@@ -267,7 +286,7 @@ local function Build()
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end -- Alt+Z hides everything for a moment
         asked = nil
-        if not hiding then dismissed = true end
+        if not hiding then dismissed = ns.SearchText() end
     end)
     f:Hide()
     table.insert(UISpecialFrames, "dbagFoundFrame") -- Escape closes it
@@ -282,6 +301,11 @@ local function Build()
     f.many = ns.Text(f.body, "GameFontHighlightSmall")
     f.many:SetWidth(BODY_W)
     f.many:SetJustifyH("LEFT")
+    f.none = ns.Text(f.body, "GameFontHighlight")
+    f.none:SetPoint("TOPLEFT")
+    f.none:SetWidth(BODY_W)
+    f.none:SetJustifyH("LEFT")
+    f.none:SetSpacing(3)
     f.total = ns.Text(f, "GameFontHighlightSmall")
     f.total:SetPoint("BOTTOMLEFT", SIDE, FOOT + 4)
     f.total:SetPoint("RIGHT", -SIDE, 0)
@@ -309,18 +333,24 @@ end
 -- Following the search box
 ----------------------------------------------------------------------
 local function Look(tries)
-    if dismissed or not ns.BagsOpen() or #ns.SearchText():gsub("%s", "") < LEAST
+    local typed = #ns.SearchText():gsub("%s", "")
+    local open = frame ~= nil and frame:IsShown()
+    if dismissed or not ns.BagsOpen() or typed == 0 or (typed < LEAST and not open)
         -- Send to alts opens in the same place, and choosing items to lock is about your bags
         or ns.PostShown() or ns.Picking() or ns.Locking() then return Hide() end
-    local waiting = false
+    waiting = false
+    if typed < LEAST then found = {}; return ns.RefreshElsewhere() end
+    local anywhere = false -- whether there's a saved bag to look in at all
     found = Logic.FindElsewhere(ns.Characters(), ns.MyKey(), ns.Source() == "bank" and "bags" or "bank",
         function(container, slot, rec)
+            anywhere = true
             local hit, later = ns.SearchSaved(container, slot, rec)
             waiting = waiting or later or false
             return hit
         end)
-    if #found == 0 then Hide()
-    elseif frame and frame:IsShown() then ns.RefreshElsewhere()
+    waiting = waiting and tries < TRIES
+    if not anywhere then return Hide() -- one character who's never opened their bank
+    elseif open then ns.RefreshElsewhere()
     else
         frame = frame or Build()
         Place()
@@ -328,7 +358,7 @@ local function Look(tries)
         ns.RefreshElsewhere()
     end
     -- names the game hasn't sent yet
-    if waiting and tries < TRIES then
+    if waiting then
         local mine = token
         C_Timer.After(AGAIN, function() if token == mine then ns.SafeCall("found elsewhere", Look, tries + 1) end end)
     end
@@ -338,8 +368,8 @@ end
 function ns.SearchChanged()
     token = token + 1
     local text = ns.SearchText()
-    if text == "" then dismissed = false end
-    if #text:gsub("%s", "") < LEAST then return Hide() end
+    -- typing more of the same word, or deleting some of it, isn't a new search
+    if dismissed and (text == "" or (text:sub(1, #dismissed) ~= dismissed and dismissed:sub(1, #text) ~= text)) then dismissed = nil end
     local mine = token
     C_Timer.After(WAIT, function() if token == mine then ns.SafeCall("found elsewhere", Look, 1) end end)
 end

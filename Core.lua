@@ -906,6 +906,7 @@ function ns.SearchSaved(container, slot, rec)
         icon = info.iconFileID, quality = info.quality, count = info.stackCount or 1, bound = info.isBound }
 end
 function ns.SearchText() return searchText end
+function ns.FilterTitle() return filter and SECTION_BY_ID[filter] and SECTION_BY_ID[filter].title or nil end
 
 -- Fills the same lists as ScanBags, from a saved snapshot
 local function ScanSnapshot()

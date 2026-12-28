@@ -512,6 +512,24 @@ describe("locked items in the window", function()
         assert.same({}, errors)
     end)
 
+    it("lock from a real Ctrl+right-click, and only then, with settings saved before locking existed", function()
+        local extra = { dbagDB = { schema = 4, keys = { ah = "ctrl", vendor = "alt", mail = "altright" } } }
+        for k, v in pairs(KEYS) do extra[k] = v end
+        local game, ns, errors = Load(extra)
+        ns.ShowBags(); game.RunTimers()
+        assert.equal("ctrlright", game.env.dbagDB.keys.keep)
+        local button
+        for _, f in ipairs(game.frames) do if f.GetName and f:GetName() == "dbagItem_0_1" then button = f end end
+        rawset(button, "GetID", function() return 1 end)
+        rawset(button, "GetParent", function() return { GetID = function() return 0 end } end)
+        local function Press() button:GetScript("PreClick")(button, "RightButton"); game.RunTimers() end
+        Press(); assert.is_false(ns.IsLocked(CLOTH)) -- a plain right-click is the game's
+        ctrl = true
+        Press(); assert.is_true(ns.IsLocked(CLOTH))
+        Press(); assert.is_false(ns.IsLocked(CLOTH))
+        assert.same({}, errors)
+    end)
+
     it("can't be dropped on Vendor, or on an alt's name", function()
         local held
         local extra = { GetCursorInfo = function() if held then return "item", held end end }
@@ -635,7 +653,6 @@ describe("Found elsewhere and Post to me", function()
         local game, ns, errors = Open()
         Druid(game)
         ns.ShowBags(); game.RunTimers()
-        Search(game, ns, "sword"); assert.is_nil(Found(game)) -- only in your own bags
         Search(game, ns, "p"); assert.is_nil(Found(game))     -- one letter is too few
         Search(game, ns, "potion")
         local w = Found(game)
@@ -643,20 +660,52 @@ describe("Found elsewhere and Post to me", function()
         local row = Row(game, "Alt-Forever#1")
         assert.equal("Alt One", row.name:GetText()); assert.equal("Bags 2, Bank 4", row.count:GetText()); assert.is_true(row.post:IsShown())
         assert.equal("6 elsewhere, on 1 character", w.total:GetText())
-        Search(game, ns, "potion ilvl>90"); assert.is_false(w:IsShown())
-        Search(game, ns, "potion"); assert.is_true(w:IsShown())
         row:Click(); assert.equal("Alt-Forever#1", ns.GetSnapshot().key); game.RunTimers(); assert.is_true(w:IsShown())
         Search(game, ns, ""); assert.is_false(w:IsShown())
         assert.same({}, errors)
     end)
 
-    it("stays closed once you close it, until you clear the search", function()
+    it("stays open while you type, and says so when nothing matches", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); game.RunTimers()
+        local hides = 0
+        Search(game, ns, "sw")
+        local w = Found(game)
+        local hide = w.Hide
+        rawset(w, "Hide", function(...) hides = hides + 1; return hide(...) end)
+        assert.is_true(w:IsShown()); assert.is_true(w.none:IsShown())
+        assert.equal('Nothing in your bank or on your other characters matches "sw".', w.none:GetText()); assert.equal("", w.total:GetText())
+        for _, text in ipairs({ "swo", "s", "p", "po", "potion", "potionx", "potion", "potion ilvl>90", "potion" }) do
+            Search(game, ns, text)
+            assert.is_true(w:IsShown())
+        end
+        assert.is_false(w.none:IsShown()); assert.equal(6, w.items[1].total:GetText())
+        -- cleared and typed again straight away
+        local box = ns.bagWindow.search
+        box:SetText(""); box:GetScript("OnTextChanged")(box)
+        Search(game, ns, "po"); assert.is_true(w:IsShown())
+        assert.equal(0, hides)
+        Search(game, ns, "p"); assert.equal("Type at least 2 letters.", w.none:GetText())
+        Search(game, ns, ""); assert.is_false(w:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("doesn't open when there's nowhere else to look", function()
+        local game, ns, errors = Open()
+        ns.ShowBags(); game.RunTimers()
+        Search(game, ns, "sword"); assert.is_nil(Found(game))
+        assert.same({}, errors)
+    end)
+
+    it("stays closed once you close it, until you search for something else", function()
         local game, ns, errors = Open()
         Druid(game); ns.ShowBags(); Search(game, ns, "potion")
         local w = Found(game)
         w:Hide(); w:GetScript("OnHide")(w)
         Search(game, ns, "potions"); Search(game, ns, "potion"); assert.is_false(w:IsShown())
         Search(game, ns, ""); Search(game, ns, "potion"); assert.is_true(w:IsShown())
+        w:Hide(); w:GetScript("OnHide")(w)
+        Search(game, ns, "sword"); assert.is_true(w:IsShown()) -- typed over it, without clearing
         assert.same({}, errors)
     end)
 
@@ -676,13 +725,15 @@ describe("Found elsewhere and Post to me", function()
     it("looks again when the game hasn't sent an item's name yet, but not for ever", function()
         local game, ns, errors = Open()
         Druid(game); ns.ShowBags(); known = false
-        Search(game, ns, "potion"); assert.is_nil(Found(game))
-        known = true; game.RunTimers(); assert.is_true(Found(game):IsShown())
+        Search(game, ns, "potion"); assert.equal("Looking...", Found(game).none:GetText())
+        known = true; game.RunTimers(); assert.is_false(Found(game).none:IsShown())
+        assert.equal(6, Found(game).items[1].total:GetText())
         assert.same({}, errors)
         local game2, ns2 = Open()
         Druid(game2); ns2.ShowBags(); known = false; Search(game2, ns2, "potion")
         for _ = 1, 40 do game2.RunTimers() end
         assert.equal(0, #game2.timers)
+        assert.is_truthy(Found(game2).none:GetText():find("^Nothing in"))
     end)
 
     it("has no envelope for soulbound or locked items, or the other faction", function()
