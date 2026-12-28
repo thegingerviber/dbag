@@ -808,8 +808,15 @@ function dCore.SearchButton(parent, opts)
     end
     if opts.box then opts.box(box) end
     local function Empty() return (box:GetText() or "") == "" end
+    local said = "" -- the last text the addon was told about
+    local function Say()
+        local text = box:GetText() or ""
+        if text == said then return end
+        said = text
+        if opts.changed then opts.changed(text) end
+    end
     box:HookScript("OnTextChanged", function(self)
-        if opts.changed then opts.changed(self:GetText() or "") end
+        Say()
         if Empty() and not self:HasFocus() then find:Close() end -- its own X
     end)
     box:HookScript("OnEscapePressed", function() find:Close() end)
@@ -834,6 +841,7 @@ function dCore.SearchButton(parent, opts)
         button:Show()
         box:ClearFocus()
         box:SetText("")
+        Say() -- the game won't run OnTextChanged now the box is hidden
         if opts.toggled then opts.toggled(false) end
     end
     function find:Paint(theme)

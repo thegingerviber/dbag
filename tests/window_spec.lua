@@ -720,9 +720,11 @@ describe("Found elsewhere and Post to me", function()
         bar:Fire("GLOBAL_MOUSE_DOWN"); focus = false; box:GetScript("OnEditFocusLost")(box); Is(true) -- the search stays
         ns.ShowBags(); game.RunTimers(); Is(true)
         box:GetScript("OnEscapePressed")(box); Is(false); assert.equal("", box:GetText())
-        box:GetScript("OnTextChanged")(box); game.RunTimers(); assert.is_false(Found(game):IsShown())
+        -- the game doesn't run OnTextChanged for a hidden box, so it isn't run here either
+        game.RunTimers(); assert.is_false(Found(game):IsShown()); assert.equal("", ns.SearchText())
         Open_(); Search(game, ns, "potion"); focus = false; Search(game, ns, ""); Is(false) -- the box's own X
         Open_(); Search(game, ns, "potion"); w:GetScript("OnHide")(w); Is(false); assert.equal("", box:GetText())
+        assert.equal("", ns.SearchText())
         assert.same({}, errors)
     end)
 
