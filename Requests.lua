@@ -1,0 +1,174 @@
+-- dBag "Post to me": asking one of your characters for an item, from "Found
+-- elsewhere" (Elsewhere.lua). dBag's records of your characters are shared, so
+-- the request is saved on the character who has the item. When you next log on
+-- to them, the item's already picked for the one who asked, just as if you'd
+-- picked it in Send to alts (Logic.ApplyRequests). What's in their bank is picked
+-- once it's in their bags, because mail can only take items from there.
+-- Nothing is posted until you press Send now at a mailbox.
+
+local _, ns = ...
+local L, TAG, Logic = ns.L, ns.TAG, ns.Logic
+local C_Container, C_Timer = C_Container, C_Timer
+
+local later = {}      -- "Not now": left alone until you next log on
+local settled = false -- the bags have finished loading
+local told = false
+local waiting = false -- to look again, once the bank's been saved
+
+----------------------------------------------------------------------
+-- The one asking
+----------------------------------------------------------------------
+-- What this alt has been asked for of this item: the request, or nil
+function ns.RequestFor(rec, itemKey) return rec.requests and rec.requests[itemKey] end
+
+-- found: an item from Logic.FindElsewhere. Asking replaces another character's request
+function ns.AskFor(rec, found)
+    ns.CancelRequest(rec, found.key)
+    rec.requests = rec.requests or {}
+    rec.requests[found.key] = { who = ns.MyKey(), id = found.id, name = found.name, at = time() }
+end
+function ns.CancelRequest(rec, itemKey)
+    local r = ns.RequestFor(rec, itemKey)
+    if not r then return end
+    -- stacks already picked for it, if they've logged on since
+    for slotKey in pairs(r.seen or {}) do
+        local m = rec.marks and rec.marks[slotKey]
+        if m and m.to == "mail" and m.who == r.who then rec.marks[slotKey] = nil end
+    end
+    rec.requests[itemKey] = nil
+end
+
+----------------------------------------------------------------------
+-- The one being asked
+----------------------------------------------------------------------
+local function Slots()
+    local out = {}
+    for _, bag in ipairs(ns.BagIDs()) do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID then
+                out[#out + 1] = { key = bag .. ":" .. slot, id = info.itemID, count = info.stackCount or 1,
+                    bound = info.isBound, item = Logic.ItemKey(info.hyperlink) or tostring(info.itemID) }
+            end
+        end
+    end
+    return out
+end
+
+local function Mine() local rec = ns.MyRecord(); return rec and rec.requests end
+
+local function Asker(r)
+    for _, a in ipairs(ns.MailAltList()) do if a.key == r.who then return a end end
+end
+
+local function Apply()
+    local requests = Mine()
+    if not requests or not next(requests) then return end
+    local wanted = {} -- without the ones put off until later
+    for item, r in pairs(requests) do if not later[item] then wanted[item] = r end end
+    local before = {}
+    for item in pairs(wanted) do before[item] = true end
+    -- false for an alt that's been forgotten, or an item locked since
+    local function Ok(r) return Asker(r) ~= nil and not ns.IsLocked(r.id) end
+    if not Logic.ApplyRequests(wanted, ns.Marks(), Slots(), ns.MyRecord().snapBank, Ok, settled) then return end
+    for item in pairs(before) do if not wanted[item] then requests[item] = nil end end
+    ns.Refresh()
+    if ns.RefreshPost then ns.RefreshPost() end
+end
+
+-- A letter took what was in this slot: that's not you taking it off the list
+function ns.RequestSent(slotKey)
+    for _, r in pairs(Mine() or {}) do if r.seen then r.seen[slotKey] = nil end end
+end
+
+local function Colour(a)
+    local r, g, b = ns.ClassRGB(a.class)
+    return ("|cff%02x%02x%02x%s|r"):format(r * 255, g * 255, b * 255, a.name)
+end
+
+-- "Dave wants Healing Potion x6. 4 are in your bank."
+local function Line(r)
+    local who = Asker(r)
+    if not who then return nil end
+    local n = r.ready + r.banked
+    local text = L["%s wants %s."]:format(Colour(who), r.name .. (n > 1 and " x" .. n or ""))
+    if r.banked == 0 then return text .. " " .. (ns.MailOpen() and L["Ready to send."] or L["Ready to send at a mailbox."]) end
+    if r.ready == 0 then return text .. " " .. (n == 1 and L["It's in your bank."] or L["They're in your bank."]) end
+    return text .. " " .. (r.banked == 1 and L["1 is in your bank."] or L["%d are in your bank."]:format(r.banked))
+end
+
+-- "Not now" takes them off the list until you next log on; for good, if you say so
+local function PutOff(forGood)
+    local requests, marks = Mine() or {}, ns.Marks()
+    for _, e in ipairs(Logic.RequestList(requests, later)) do
+        for key in pairs(e.r.seen or {}) do
+            local m = marks[key]
+            if m and m.to == "mail" and m.who == e.r.who then marks[key] = nil end
+        end
+        e.r.seen = nil
+        if forGood then requests[e.item] = nil else later[e.item] = true end
+    end
+    ns.Refresh()
+    if ns.RefreshPost then ns.RefreshPost() end
+end
+
+local BLUE = { 0.31, 0.76, 0.97 } -- as the "view only" banner
+local say = { link = L["Not now"], colour = BLUE,
+    linkTip = L["Asks again when you next log on. Right-click to say no for good."],
+    click = function(mouse) PutOff(mouse == "RightButton") end }
+function say.tip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(L["Asked for"], 1, 1, 1)
+    for _, e in ipairs(Logic.RequestList(Mine(), later)) do
+        local line = Line(e.r)
+        if line then GameTooltip:AddLine(line, 1, 1, 1, true) end
+    end
+    GameTooltip:AddLine(L["Take an item off the list to keep it."], 0.5, 0.85, 1, true)
+    GameTooltip:Show()
+end
+
+-- What the strip at the top of the bags says (Lock.lua), or nil
+function ns.RequestStrip()
+    local list = Logic.RequestList(Mine(), later)
+    if #list == 0 then return nil end
+    say.text = Line(list[1].r)
+    if not say.text then return nil end
+    if #list > 1 then say.text = say.text .. " " .. L["%d more asked for."]:format(#list - 1) end
+    return say
+end
+
+local function Tell()
+    local list = Logic.RequestList(Mine(), later)
+    if told or #list == 0 then return end
+    told = true
+    for i = 1, math.min(#list, 3) do
+        local line = Line(list[i].r)
+        if line then print(TAG .. line) end
+    end
+    if #list > 3 then print(TAG .. L["%d more asked for."]:format(#list - 3)) end
+end
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("PLAYER_LOGIN")
+f:RegisterEvent("BAG_UPDATE_DELAYED")
+f:RegisterEvent("BANKFRAME_CLOSED")
+f:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        ns.SafeCall("requests", Apply)
+        C_Timer.After(3, function() -- the bags are in by now
+            settled = true
+            ns.SafeCall("requests", Apply)
+            ns.SafeCall("requests", Tell)
+        end)
+    elseif settled then
+        -- the bank is saved a moment after the bags change (Inventory.lua)
+        ns.SafeCall("requests", Apply)
+        if waiting or not (Mine() and next(Mine())) then return end
+        waiting = true
+        C_Timer.After(1.5, function()
+            waiting = false
+            ns.SafeCall("requests", Apply)
+            ns.RequestRefresh()
+        end)
+    end
+end)

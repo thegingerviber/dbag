@@ -17,6 +17,10 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - **Themed buttons:** Dave found flat ones and ChatGPT's bright painted ones stood out too much, so every painted theme's buttons are cut from its own header band: run `tools/strap_buttons.py Media` after changing or adding a theme's `MiniHeader.tga`. The symbols on them are ChatGPT's: a 4 x 2 sheet, `tools/cut_icons.py`
 - **The "Send to alts" window** (MailPost.lua): it sits beside the bags while you pick and beside the mail window at a mailbox. Each alt has a mail pouch ("Parcels", which Dave picked on 23 December from five ChatGPT designs); the chosen one is open, and at a mailbox so is every pouch with something in it, each with Send now. Clicking the open pouch closes it. The window is one fixed size and scrolls; recently used alts come first. More than four alts: it starts with three and a "Show more" button. More than nine: a search box. The pouches are made from each theme's own header and clasp: run `tools/make_pouches.py Media` after changing or adding a theme. Painted scroll bars (ns.PAINTED_BARS in Window.lua, tools/make_scroll.py): all 20 painted themes, each a strap and sleeve like Hunter's leather one. Painted backgrounds (ns.PAINTED_BACKS in Window.lua, tools/make_backs.py): all 20 painted themes, 512x512 except Hunter's older 1024 ones. Hunter has Campfire night behind the bags, Mail desk in Send to alts and Trail map (15% darker, for the small text) in Settings; the others follow the same three scenes
 - **Fixed on branch `gear-and-ammo-fixes`, not released:** ammo bought for the wrong class, tools sold by the Selling rules, wrong upgrade arrows on weapons, relics in Miscellaneous, and empty bags after a /reload in a fight. Tested outside the game only. The version is still 1.6.0 until the release
+- **Built on branch `search-and-locking` (on top of `gear-and-ammo-fixes`), not released.** Approved by Dave from mockups, 28 December. Phase: **Full build**. Tested outside the game only:
+  - **Locked items** (Lock.lua): Ctrl+right-click, or Settings > Selling. A lock is per item id and per character (`rec.locked`). The shortcut's saved name is `keep`, because `keys.lock` is an old one that's cleared at every login. Locked items are left out of Vendor, Auction House and Mail to Alt in `Logic.Categorize` and `ns.MailWho`. At a vendor a cover sits over each one, because dBag can't stop Blizzard's own right-click selling
+  - **Found elsewhere** (Elsewhere.lua): opens beside the bags when the search matches your bank or another character. It reads the saved bags only. It shares its place with Send to alts, so the two never show together
+  - **Post to me** (Requests.lua): the request is saved on the character who has the item (`rec.requests`), and `Logic.ApplyRequests` turns it into ordinary Mail to Alt marks when you log on to them. Taking a stack off ends the request
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -96,6 +100,8 @@ Still to agree with Dave:
 - [ ] /reload in a fight, let it end, then open the bags in the next fight: every item shows
 - [ ] Marking one stack for mail, vendor or auction doesn't mark every stack of that item
 
+- [ ] A locked item can't be sold by right-clicking it in dBag at a vendor, and Ctrl+right-click never sells, uses or attaches anything
+
 **Opening, characters and mail**
 - [ ] Blizzard's backpack button opens dBag every time
 - [ ] The bank doesn't jump around
@@ -106,6 +112,7 @@ Still to agree with Dave:
 - [ ] The Send to alts window opens beside the bags on whichever side has room
 - [ ] Send now works with an unsent letter already open
 - [ ] Marks survive logging in on another character and back
+- [ ] A stack taken off a Post to me request isn't picked again, after a sort, a /reload or logging back in
 
 ## Decisions
 - Feedback comes through CurseForge comments only. The in-game links were removed on 3 December.

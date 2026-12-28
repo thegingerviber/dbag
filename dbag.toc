@@ -24,6 +24,9 @@ Selling.lua
 Mail.lua
 MailPick.lua
 MailPost.lua
+Lock.lua
+Elsewhere.lua
+Requests.lua
 Ammo.lua
 Settings.lua
 Diagnostics.lua

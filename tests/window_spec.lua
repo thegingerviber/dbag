@@ -482,3 +482,343 @@ describe("every class", function()
         end
     end)
 end)
+
+describe("locked items in the window", function()
+    local ctrl
+    local KEYS = { IsControlKeyDown = function() return ctrl end, IsAltKeyDown = function() return false end,
+        IsShiftKeyDown = function() return false end }
+    before_each(function() ctrl = false end)
+    local function LockCover(game, slot)
+        for _, f in ipairs(game.frames) do if f.shade and f.slot == slot and f:IsShown() then return f end end
+    end
+    local function Click(f, mouse) f:GetScript("OnClick")(f, mouse) end
+
+    it("locks every copy, and keeps them out of Vendor, Auction House and Mail to Alt", function()
+        local game, ns, errors = Load(KEYS)
+        ns.ShowBags(); game.RunTimers()
+        ns.ToggleAssign(0, 1, "vendor")
+        assert.is_table(ns.Marks()["0:1"])
+        ns.ToggleAssign(0, 3, "keep"); game.RunTimers()
+        assert.is_true(ns.IsLocked(CLOTH)); assert.is_nil(ns.Marks()["0:1"])
+        for _, to in ipairs({ "vendor", "ah", "mail" }) do ns.ToggleAssign(0, 1, to) end
+        assert.same({}, ns.Marks()); assert.is_nil(game.env.dbagDB.assign[CLOTH])
+        assert.is_false(ns.AskWho(0, 1, game.env.C_Container.GetContainerItemInfo(0, 1)))
+        game.env.dbagDB.assign[CLOTH] = "mail" -- set on another character
+        assert.is_nil(ns.MailWho(0, 1, CLOTH)); assert.equal(0, #ns.MailQueue())
+        ns.ToggleAssign(0, 1, "keep")
+        assert.is_false(ns.IsLocked(CLOTH)); assert.equal("", ns.MailWho(0, 1, CLOTH))
+        assert.same({}, errors)
+    end)
+
+    it("can't be dropped on Vendor, or on an alt's name", function()
+        local held
+        local extra = { GetCursorInfo = function() if held then return "item", held end end }
+        for k, v in pairs(KEYS) do extra[k] = v end
+        local game, ns, errors = Load(extra)
+        ns.ShowBags(); ns.SetLocked(CLOTH, true); game.RunTimers()
+        held, ns.lastPickup = CLOTH, { 0, 1 }
+        local row = ns.bagWindow.side.rows.vendor
+        row:Click()
+        assert.same({}, ns.Marks())
+        assert.is_true(ns.DropOnAlt("Alt-Forever#1")); assert.same({}, ns.Marks())
+        assert.same({}, errors)
+    end)
+
+    it("are covered at a vendor, where only the lock shortcut does anything", function()
+        local game, ns, errors = Load(KEYS)
+        ns.ShowBags(); ns.SetLocked(CLOTH, true); game.RunTimers()
+        assert.is_nil(LockCover(game, 1))
+        game.Event("MERCHANT_SHOW"); game.RunTimers()
+        local c = LockCover(game, 1)
+        assert.is_table(c); assert.is_nil(LockCover(game, 2)) -- the sword isn't locked
+        Click(c, "RightButton"); Click(c, "LeftButton"); game.RunTimers()
+        assert.is_true(ns.IsLocked(CLOTH)); assert.equal(0, #game.used)
+        ctrl = true; Click(c, "RightButton"); game.RunTimers()
+        assert.is_false(ns.IsLocked(CLOTH)); assert.is_nil(LockCover(game, 1))
+        ns.SetLocked(CLOTH, true); game.RunTimers(); assert.is_table(LockCover(game, 1))
+        game.env.dbagDB.openAtVendor = false
+        game.Event("MERCHANT_CLOSED"); game.RunTimers()
+        assert.is_nil(LockCover(game, 1))
+        assert.same({}, errors)
+    end)
+
+    it("are never sold, even when they were on the list to sell", function()
+        local game, ns, errors = Load(KEYS)
+        local real = game.env.C_Container.GetContainerItemInfo
+        ns.SetLocked(CLOTH, true)
+        ns.GetVendorList = function() return { { 0, 1, CLOTH }, { 0, 2, SWORD } } end
+        ns.InVendor = function() return true end
+        ns.SellVendor(); game.RunTimers()
+        assert.is_table(real(0, 1)); assert.equal(1, #game.used); assert.equal(SWORD, game.used[1].id)
+        assert.same({}, errors)
+    end)
+
+    it("can be chosen from Settings, by clicking them in the bags", function()
+        local game, ns, errors = Load(KEYS)
+        ns.ToggleSettings()
+        ns.StartLocking(); game.RunTimers()
+        assert.is_true(ns.Locking()); assert.is_true(ns.BagsOpen())
+        assert.equal("Click items to lock or unlock them.", ns.UpdateStrip(ns.bagWindow).text:GetText())
+        Click(LockCover(game, 2), "LeftButton"); game.RunTimers()
+        assert.is_true(ns.IsLocked(SWORD)); assert.equal("Sword", ns.LockedList()[1].name)
+        Click(LockCover(game, 2), "LeftButton"); assert.is_false(ns.IsLocked(SWORD))
+        ns.StopLocking(true); game.RunTimers()
+        assert.is_nil(LockCover(game, 2)); assert.is_nil(ns.UpdateStrip(ns.bagWindow))
+        -- a fight starting, picking for an alt and closing the bags all end it
+        ns.StartLocking(); game.Event("PLAYER_REGEN_DISABLED"); assert.is_false(ns.Locking())
+        ns.StartLocking(); ns.StartPicking(); assert.is_false(ns.Locking()); ns.StopPicking()
+        ns.StartLocking(); ns.bagWindow:GetScript("OnHide")(ns.bagWindow); assert.is_false(ns.Locking())
+        assert.same({}, errors)
+    end)
+
+    it("list in Settings, each with a way to unlock it", function()
+        local game, ns, errors = Load(KEYS)
+        game.env.dbagDB.settingsPage = "Vendor"
+        ns.TallestText = function() return 12 end
+        ns.SetLocked(CLOTH, true); ns.SetLocked(SWORD, true); game.RunTimers()
+        ns.ToggleSettings()
+        for _, f in ipairs(game.frames) do if f.navName then f:Click() break end end
+        for _, f in ipairs(game.frames) do if f.navName == "Selling" then f:Click() end end
+        local rows = {}
+        for _, f in ipairs(game.frames) do if f.unlock then rows[#rows + 1] = f end end
+        assert.equal(2, #rows); assert.equal("Linen Cloth", rows[1].name:GetText())
+        rows[1].unlock:Click(); assert.is_false(ns.IsLocked(CLOTH)); assert.is_true(ns.IsLocked(SWORD))
+        game.env.StaticPopupDialogs.DBAG_UNLOCK_ALL.OnAccept(); assert.is_false(ns.IsLocked(SWORD))
+        game.RunTimers()
+        assert.same({}, errors)
+    end)
+end)
+
+describe("Found elsewhere and Post to me", function()
+    local POTION = 929
+    local NAMES = { [CLOTH] = "Linen Cloth", [SWORD] = "Sword", [POTION] = "Healing Potion" }
+    local known
+    -- saved bags hold item strings; the game turns them into links
+    local function Open(extra)
+        known = true
+        local opts = extra or {}
+        local game, ns, errors = Load(opts)
+        game.env.C_Item.GetItemInfo = function(it)
+            local id = tonumber(it) or tonumber(tostring(it):match("item:(%d+)"))
+            if not known then return nil end
+            return NAMES[id], "|cffffffff|Hitem:" .. id .. "|h[" .. NAMES[id] .. "]|h|r", 1, nil, nil, nil, nil, nil, nil, 134, 5, 0, 0, 0
+        end
+        local info = game.env.C_Item.GetItemInfoInstant
+        game.env.C_Item.GetItemInfoInstant = function(it) return info(tonumber(it) or tonumber(tostring(it):match("item:(%d+)"))) end
+        return game, ns, errors
+    end
+    local function Bag(...)
+        local b = { id = 0, size = 16, items = {}, counts = {}, bound = {} }
+        for i, it in ipairs({ ... }) do b.items[i], b.counts[i], b.bound[i] = "item:" .. it[1], it[2], it[3] end
+        return { b }
+    end
+    local function Search(game, ns, text)
+        local box = ns.bagWindow.search
+        box:SetText(text); box:GetScript("OnTextChanged")(box)
+        game.RunTimers()
+    end
+    local function Found(game)
+        for _, f in ipairs(game.frames) do if f.holders and f.total then return f end end
+    end
+    local function Row(game, key)
+        for _, r in ipairs(Found(game).holders) do if r:IsShown() and r.key == key then return r end end
+    end
+    local function Druid(game)
+        local rec = game.env.dbagInventory["Alt-Forever#1"]
+        rec.snapBags, rec.snapBank = Bag({ POTION, 2 }), Bag({ POTION, 4 })
+        return rec
+    end
+
+    it("opens when an alt has what you search for, and closes with the search", function()
+        local game, ns, errors = Open()
+        Druid(game)
+        ns.ShowBags(); game.RunTimers()
+        Search(game, ns, "sword"); assert.is_nil(Found(game)) -- only in your own bags
+        Search(game, ns, "p"); assert.is_nil(Found(game))     -- one letter is too few
+        Search(game, ns, "potion")
+        local w = Found(game)
+        assert.is_true(w:IsShown()); assert.equal("Healing Potion", w.items[1].name:GetText()); assert.equal(6, w.items[1].total:GetText())
+        local row = Row(game, "Alt-Forever#1")
+        assert.equal("Alt One", row.name:GetText()); assert.equal("Bags 2, Bank 4", row.count:GetText()); assert.is_true(row.post:IsShown())
+        assert.equal("6 elsewhere, on 1 character", w.total:GetText())
+        Search(game, ns, "potion ilvl>90"); assert.is_false(w:IsShown())
+        Search(game, ns, "potion"); assert.is_true(w:IsShown())
+        row:Click(); assert.equal("Alt-Forever#1", ns.GetSnapshot().key); game.RunTimers(); assert.is_true(w:IsShown())
+        Search(game, ns, ""); assert.is_false(w:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("stays closed once you close it, until you clear the search", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); Search(game, ns, "potion")
+        local w = Found(game)
+        w:Hide(); w:GetScript("OnHide")(w)
+        Search(game, ns, "potions"); Search(game, ns, "potion"); assert.is_false(w:IsShown())
+        Search(game, ns, ""); Search(game, ns, "potion"); assert.is_true(w:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("gives way to Send to alts, comes back after, and closes with the bags", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); Search(game, ns, "potion")
+        local w = Found(game)
+        ns.StartPicking(); game.RunTimers(); assert.is_false(w:IsShown())
+        ns.StopPicking()
+        local post = Window(game); post:GetScript("OnHide")(post)
+        game.RunTimers(); assert.is_true(w:IsShown())
+        ns.bagWindow:Hide(); ns.bagWindow:GetScript("OnHide")(ns.bagWindow); game.RunTimers()
+        assert.is_false(w:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("looks again when the game hasn't sent an item's name yet, but not for ever", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); known = false
+        Search(game, ns, "potion"); assert.is_nil(Found(game))
+        known = true; game.RunTimers(); assert.is_true(Found(game):IsShown())
+        assert.same({}, errors)
+        local game2, ns2 = Open()
+        Druid(game2); ns2.ShowBags(); known = false; Search(game2, ns2, "potion")
+        for _ = 1, 40 do game2.RunTimers() end
+        assert.equal(0, #game2.timers)
+    end)
+
+    it("has no envelope for soulbound or locked items, or the other faction", function()
+        local game, ns, errors = Open()
+        local rec = Druid(game)
+        ns.ShowBags(); Search(game, ns, "potion")
+        local function Can() ns.SearchChanged(); game.RunTimers(); return Row(game, "Alt-Forever#1").post:IsShown() end
+        assert.is_true(Can())
+        rec.locked = { [POTION] = true }; assert.is_false(Can()); rec.locked = nil
+        rec.faction = "Horde"; assert.is_false(Can()); rec.faction = "Alliance"
+        rec.snapBags, rec.snapBank = Bag({ POTION, 1, true }), nil; assert.is_false(Can())
+        assert.same({}, errors)
+    end)
+
+    it("asks with the envelope, and the tick takes it back", function()
+        local game, ns, errors = Open()
+        local rec = Druid(game)
+        ns.ShowBags(); Search(game, ns, "potion")
+        local row = Row(game, "Alt-Forever#1")
+        assert.is_false(row.tick:IsShown())
+        row.post:Click()
+        assert.equal(ns.MyKey(), rec.requests[tostring(POTION)].who)
+        assert.is_true(row.tick:IsShown()); assert.is_true(Found(game).note:IsShown())
+        assert.is_truthy(Found(game).note.text:GetText():find("Alt will have this ready", 1, true))
+        rec.marks = { ["0:1"] = { id = POTION, to = "mail", who = ns.MyKey() }, ["0:2"] = { id = POTION, to = "mail", who = "x" } }
+        rec.requests[tostring(POTION)].seen = { ["0:1"] = true } -- they'd logged on since
+        row.post:Click()
+        assert.same({}, rec.requests); assert.is_nil(rec.marks["0:1"]); assert.is_table(rec.marks["0:2"])
+        assert.is_false(row.tick:IsShown()); assert.is_false(Found(game).note:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("opens in every theme and both frame designs", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); Search(game, ns, "potion")
+        ns.MyRecord().requests = { ["2589"] = { who = "Alt-Forever#1", id = CLOTH, name = "Linen Cloth", at = 1 } }
+        assert.is_true(#ns.THEMES > 15)
+        for _, design in ipairs({ "full", "mini" }) do
+            game.env.dbagDB.frameDesign = design
+            for _, th in ipairs(ns.THEMES) do
+                ns.SetTheme(th.id); game.RunTimers()
+                Found(game).Dress()
+                ns.StartLocking(); game.RunTimers(); ns.StopLocking(); game.RunTimers()
+            end
+        end
+        assert.same({}, errors)
+    end)
+
+    it("stays quick with seven full characters", function()
+        local game, ns, errors = Open()
+        local full = {}
+        for s = 1, 100 do full[s] = { s % 2 == 0 and CLOTH or SWORD, 1 } end
+        for i = 1, 6 do
+            local function Big() local b = Bag(unpack(full)); b[1].size = 100; return b end
+            game.env.dbagInventory["Big-Forever#" .. i] = { name = "Big" .. i, class = "MAGE", faction = "Alliance", bags = {}, bank = {}, equipped = {},
+                snapBags = Big(), snapBank = { Big()[1], Big()[1] } }
+        end
+        ns.ShowBags(); Search(game, ns, "linen")
+        assert.equal(900, Found(game).items[1].total:GetText())
+        local t = os.clock()
+        for _ = 1, 10 do ns.SearchChanged(); game.RunTimers() end
+        assert.is_true((os.clock() - t) / 10 < 0.1)
+        assert.same({}, errors)
+    end)
+
+    describe("on the character who has it", function()
+        local ALT = "Alt-Forever#1"
+        -- logs on to a character who's been asked for their linen
+        local function Asked(before)
+            local game, ns, errors = Open()
+            local rec = ns.MyRecord()
+            rec.requests = { [tostring(CLOTH)] = { who = ALT, id = CLOTH, name = "Linen Cloth", at = 1 } }
+            rec.snapBank = Bag({ CLOTH, 4 })
+            if before then before(game, ns, rec) end
+            game.Event("PLAYER_LOGIN"); rec = ns.MyRecord(); game.RunTimers()
+            return game, ns, errors, rec
+        end
+        local function Said(ns) local s = ns.UpdateStrip(ns.bagWindow); return s and s.text:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+
+        it("has it picked at login, says so once, and sends it with one click", function()
+            local game, ns, errors, rec = Asked()
+            assert.equal(ALT, ns.MailWho(0, 1, CLOTH)); assert.equal(ALT, ns.MailWho(0, 3, CLOTH))
+            assert.equal("Alt One wants Linen Cloth x29. 4 are in your bank.", Said(ns))
+            local n = 0
+            for _, line in ipairs(game.printed) do if line:find("wants Linen Cloth", 1, true) then n = n + 1 end end
+            assert.equal(1, n)
+            rec.snapBank = nil; game.Event("BAG_UPDATE_DELAYED"); game.RunTimers()
+            game.Event("MAIL_SHOW"); game.RunTimers()
+            assert.equal("Alt One wants Linen Cloth x25. Ready to send.", Said(ns))
+            AltRow(game, ALT).send:Click(); game.RunTimers(); game.RunTimers()
+            assert.equal("Alt One", game.posted[1].to)
+            game.LetterGoes(); game.RunTimers(); game.Event("BAG_UPDATE_DELAYED"); game.RunTimers()
+            assert.same({}, rec.requests); assert.is_nil(Said(ns))
+            assert.same({}, errors)
+        end)
+
+        it("keeps asking for what's still in the bank after the first letter", function()
+            local game, ns, errors, rec = Asked()
+            game.Event("MAIL_SHOW"); game.RunTimers()
+            AltRow(game, ALT).send:Click(); game.RunTimers(); game.RunTimers()
+            game.LetterGoes(); game.RunTimers(); game.Event("BAG_UPDATE_DELAYED"); game.RunTimers()
+            assert.is_table(rec.requests[tostring(CLOTH)])
+            assert.equal("Alt One wants Linen Cloth x4. They're in your bank.", Said(ns))
+            assert.same({}, errors)
+        end)
+
+        it("lets you keep a stack by taking it off", function()
+            local game, ns, errors, rec = Asked()
+            ns.MailTakeOff(0, 1, CLOTH)
+            for _ = 1, 3 do game.Event("BAG_UPDATE_DELAYED"); game.RunTimers() end
+            assert.is_nil(ns.MailWho(0, 1, CLOTH)); assert.equal(ALT, ns.MailWho(0, 3, CLOTH))
+            assert.same({}, rec.requests)
+            assert.same({}, errors)
+        end)
+
+        it("Not now puts it off until you next log on; a right-click ends it", function()
+            local game, ns, errors, rec = Asked()
+            local strip = ns.UpdateStrip(ns.bagWindow)
+            strip.link:GetScript("OnClick")(strip.link, "LeftButton")
+            game.Event("BAG_UPDATE_DELAYED"); game.RunTimers()
+            assert.is_nil(Said(ns)); assert.same({}, ns.Marks()); assert.is_table(rec.requests[tostring(CLOTH)])
+            local game2, ns2, errors2, rec2 = Asked()
+            strip = ns2.UpdateStrip(ns2.bagWindow)
+            strip.link:GetScript("OnClick")(strip.link, "RightButton")
+            game2.Event("BAG_UPDATE_DELAYED"); game2.RunTimers()
+            assert.same({}, rec2.requests); assert.same({}, ns2.Marks())
+            assert.same({}, errors); assert.same({}, errors2)
+        end)
+
+        it("does nothing for a locked item, or an alt who's been forgotten or changed sides", function()
+            for _, change in ipairs({
+                function(_, _, rec) rec.locked[CLOTH] = true end,
+                function(game) game.env.dbagInventory[ALT] = nil end,
+                function(game) game.env.dbagInventory[ALT].faction = "Horde" end,
+            }) do
+                local _, ns, errors, rec = Asked(change)
+                assert.same({}, ns.Marks()); assert.same({}, rec.requests); assert.same({}, errors)
+            end
+        end)
+    end)
+end)

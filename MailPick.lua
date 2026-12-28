@@ -210,7 +210,7 @@ end
 ----------------------------------------------------------------------
 -- The covers over your items
 ----------------------------------------------------------------------
-local function Pickable(info) return info and info.itemID and not info.isBound end
+local function Pickable(info) return info and info.itemID and not info.isBound and not ns.IsLocked(info.itemID) end
 
 local function CoverTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -218,7 +218,9 @@ local function CoverTip(self)
     if not info then GameTooltip:Hide() return end
     if info.hyperlink then GameTooltip:SetHyperlink(info.hyperlink) end
     local who = ns.MailWho(self.bag, self.slot, info.itemID)
-    if not Pickable(info) then
+    if ns.IsLocked(info.itemID) then
+        GameTooltip:AddLine(L["Locked, so it can't be posted."], 1, 0.82, 0, true)
+    elseif not Pickable(info) then
         GameTooltip:AddLine(L["Soulbound, so it can't be posted."], 1, 0.4, 0.4, true)
     elseif not current then
         GameTooltip:AddLine(L["Choose who it's for first."], 1, 0.82, 0, true)
@@ -544,6 +546,7 @@ function ns.DropOnAlt(key)
     if not alt then print(TAG .. L["you can't post to that character from this one."])
     elseif not info or info.itemID ~= itemID or ns.IsBankBag(bag) then print(TAG .. L["put it in your bags first."])
     elseif info.isBound then print(TAG .. L["Soulbound, so it can't be posted."])
+    elseif ns.IsLocked(itemID) then print(TAG .. L["Locked, so it can't be posted."])
     else MarkFor(bag, slot, itemID, alt) end
     return true
 end

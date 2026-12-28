@@ -33,6 +33,13 @@ local function Open(class, db, opts)
         Font = function() return { id = "a" } end,
         FontSamples = function(f) return f.head and f.id .. "-head", f.body and f.id .. "-body" end,
         AmmoChoices = function() return {} end, UseBoxFont = function() end,
+        LockedList = function() return {} end,
+        SlimScroll = function()
+            local scroll = forever.FakeFrame()
+            scroll.bar = forever.FakeFrame()
+            scroll:SetScript("OnScrollRangeChanged", function() end)
+            return scroll
+        end,
     }
     forever.Load(game, "Settings.lua", ns)
     ns.ToggleSettings()

@@ -51,17 +51,17 @@ describe("item shortcuts", function()
         local themeOk = function() return true end
         local on = { schema = 4, shortcuts = true }
         Logic.MigrateSettings(on, { theme = "hunterpack" }, 4, themeOk)
-        assert.same({ ah = "ctrl", vendor = "alt", mail = "altright" }, on.keys)
+        assert.same({ ah = "ctrl", vendor = "alt", mail = "altright", keep = "ctrlright" }, on.keys)
         assert.is_nil(on.shortcuts)
         local off = { schema = 4, shortcuts = false }
         Logic.MigrateSettings(off, { theme = "hunterpack" }, 4, themeOk)
-        assert.same({ ah = "off", vendor = "off", mail = "off" }, off.keys)
+        assert.same({ ah = "off", vendor = "off", mail = "off", keep = "off" }, off.keys)
     end)
 
     it("repairs a missing or unknown click", function()
         local db = { schema = 4, keys = { ah = "banana" } }
         Logic.MigrateSettings(db, { theme = "hunterpack" }, 4, function() return true end)
-        assert.same({ ah = "ctrl", vendor = "alt", mail = "altright" }, db.keys)
+        assert.same({ ah = "ctrl", vendor = "alt", mail = "altright", keep = "ctrlright" }, db.keys)
     end)
 
     it("gives the new Mail to Alt shortcut its click only if that click is free", function()
@@ -69,6 +69,16 @@ describe("item shortcuts", function()
         Logic.MigrateSettings(db, { theme = "blizzard" }, 5, function() return true end)
         assert.equal("off", db.keys.mail)
         assert.equal("altright", db.keys.vendor)
+    end)
+
+    it("gives locking its click only if that click is free, and keeps your choice", function()
+        local db = { schema = 5, keys = { ah = "ctrlright", vendor = "alt", mail = "off" } }
+        Logic.MigrateSettings(db, { theme = "blizzard" }, 5, function() return true end)
+        assert.same({ ah = "ctrlright", vendor = "alt", mail = "off", keep = "off" }, db.keys)
+        db.keys.ah, db.keys.keep = "off", "ctrlalt"
+        Logic.MigrateSettings(db, { theme = "blizzard" }, 5, function() return true end) -- every time you log in
+        assert.equal("ctrlalt", db.keys.keep)
+        assert.equal("keep", Logic.ShortcutFor(db.keys, "LeftButton", true, true, false))
     end)
 
     it("removes the old lock-slot shortcut and its locked slots", function()
