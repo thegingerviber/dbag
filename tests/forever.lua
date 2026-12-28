@@ -40,7 +40,11 @@ FakeFrame = function()
     local scripts, frame, shown, text = {}, {}, true, nil
     return setmetatable(frame, { __index = function(_, k)
         if not k:match("^%u") then return nil end -- fields (b.name, sec.alts) are plain values; methods start with a capital
-        if k == "SetScript" or k == "HookScript" then return function(_, name, fn) scripts[name] = fn end end
+        if k == "SetScript" then return function(_, name, fn) scripts[name] = fn end end
+        if k == "HookScript" then return function(_, name, fn) -- runs after what's there already
+            local was = scripts[name]
+            scripts[name] = was and function(...) was(...); fn(...) end or fn
+        end end
         if k == "GetScript" then return function(_, name) return scripts[name] end end
         if k == "Fire" then return function(_, event, ...) if scripts.OnEvent then scripts.OnEvent(frame, event, ...) end end end
         if k == "Click" then return function(self) if scripts.OnClick then scripts.OnClick(self, "LeftButton") end end end

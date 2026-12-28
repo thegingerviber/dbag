@@ -1,0 +1,350 @@
+-- dBag "Found elsewhere": when you search your bags, a window beside them lists
+-- what your bank and your other characters have that matches, from the last time
+-- each had their bags or bank open. It opens only when there's something to show
+-- and closes with the search. Click a name to see their bags or bank, or the
+-- envelope to have them post it to you (Requests.lua).
+
+local _, ns = ...
+local L, Logic = ns.L, ns.Logic
+local C_Item, C_Timer = C_Item, C_Timer
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+
+local W, H, SIDE, TOP, FOOT = 360, 400, 24, 64, 36 -- the same as Send to alts: clear of every theme's artwork
+local BODY_W = W - 2 * SIDE - 14 -- less the scroll bar
+local FOOT_H = 30                -- the totals, below everything
+local ITEM_H, WHO_H, GAP = 26, 24, 8
+local ICON, INDENT = 22, 30
+local NOTE_H = 66                -- what happens next, once you've asked
+local LEAST = 2                  -- letters before it looks
+local MOST = 40                  -- items listed
+local WAIT, AGAIN, TRIES = 0.2, 0.5, 10 -- after you stop typing; for details the game hasn't sent yet
+
+local frame
+local items, holders = {}, {}    -- the rows
+local found = {}
+local dismissed = false          -- you closed it: it stays closed until you clear the search
+local hiding = false             -- it's dBag closing it, not you
+local asked                      -- who you've just asked, for the note
+local token = 0
+
+local function Hide()
+    if not (frame and frame:IsShown()) then return end
+    hiding = true
+    frame:Hide()
+    hiding = false
+end
+
+----------------------------------------------------------------------
+-- The rows
+----------------------------------------------------------------------
+local function ItemRow(i)
+    local r = items[i]
+    if r then return r end
+    r = CreateFrame("Frame", nil, frame.body)
+    r:SetSize(BODY_W, ITEM_H)
+    r:EnableMouse(true)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(ICON, ICON)
+    r.icon:SetPoint("LEFT")
+    r.total = ns.Text(r, "GameFontNormal")
+    r.total:SetPoint("RIGHT", -2, 0)
+    r.name = ns.Text(r, "GameFontHighlight")
+    r.name:SetPoint("LEFT", INDENT, 0)
+    r.name:SetPoint("RIGHT", r.total, "LEFT", -8, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink(self.link)
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    items[i] = r
+    return r
+end
+
+local WHY = {
+    faction = L["Mail can't go between Horde and Alliance."],
+    bound = L["Soulbound, so it can't be posted."],
+    locked = L["Locked on that character, so it can't be posted."],
+}
+
+local function WhoTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(self.who, 1, 1, 1)
+    GameTooltip:AddLine(self.src == "bank" and L["Click to see this bank."] or L["Click to see these bags."], nil, nil, nil, true)
+    if WHY[self.why] then GameTooltip:AddLine(WHY[self.why], 1, 0.7, 0.28, true) end
+    GameTooltip:Show()
+end
+
+local function PostTip(self)
+    local r = self.row
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if self.mine then
+        GameTooltip:SetText(L["Asked for"], 1, 1, 1)
+        GameTooltip:AddLine(L["Click to cancel."], nil, nil, nil, true)
+    else
+        GameTooltip:SetText(L["Post to me"], 1, 1, 1)
+        GameTooltip:AddLine(L["Has it ready to send when you next log on to %s."]:format(r.first), nil, nil, nil, true)
+        if self.other then
+            GameTooltip:AddLine(L["%s has asked for this. You'd get it instead."]:format(self.other), 1, 0.7, 0.28, true)
+        end
+    end
+    GameTooltip:Show()
+end
+
+local function PostClick(self)
+    local r = self.row
+    if self.mine then
+        ns.CancelRequest(r.rec, r.item.key)
+        if asked and asked.key == r.key and asked.item == r.item.key then asked = nil end
+    else
+        ns.AskFor(r.rec, r.item)
+        asked = { key = r.key, item = r.item.key, name = r.first }
+    end
+    ns.RefreshElsewhere()
+    PostTip(self)
+end
+
+local function HolderRow(i)
+    local r = holders[i]
+    if r then return r end
+    r = CreateFrame("Button", nil, frame.body)
+    r:SetSize(BODY_W - INDENT + 4, WHO_H)
+    ns.FlatHighlight(r)
+    r.post = CreateFrame("Button", nil, r)
+    r.post.row = r
+    ns.GoldIcon(r.post, "Letter")
+    r.post:SetSize(20, 20)
+    r.post:SetPoint("RIGHT", -2, 0)
+    -- once you've asked: a gold tick (its shape says so too, not only its colour)
+    r.gold = r.post:CreateTexture(nil, "OVERLAY", nil, 1)
+    r.gold:SetPoint("TOPLEFT", 1, -1)
+    r.gold:SetPoint("BOTTOMRIGHT", -1, 1)
+    r.gold:SetColorTexture(1, 0.82, 0)
+    r.tick = r.post:CreateTexture(nil, "OVERLAY", nil, 2)
+    r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    r.tick:SetVertexColor(0.12, 0.08, 0.02)
+    r.tick:SetSize(22, 22)
+    r.tick:SetPoint("CENTER")
+    r.post:SetScript("OnClick", PostClick)
+    r.post:SetScript("OnEnter", PostTip)
+    r.post:SetScript("OnLeave", GameTooltip_Hide)
+    r.count = ns.Text(r, "GameFontHighlightSmall")
+    r.count:SetPoint("RIGHT", -28, 0)
+    r.name = ns.Text(r, "GameFontHighlightSmall")
+    r.name:SetPoint("LEFT", 4, 0)
+    r.name:SetPoint("RIGHT", r.count, "LEFT", -8, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
+    r:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        ns.ShowView(self.key, self.src) -- the search stays, so what you want is lit up
+    end)
+    r:SetScript("OnEnter", WhoTip)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    holders[i] = r
+    return r
+end
+
+local function Counts(h)
+    local parts = {}
+    if h.bags > 0 then parts[1] = L["Bags %d"]:format(h.bags) end
+    if h.bank > 0 then parts[#parts + 1] = L["Bank %d"]:format(h.bank) end
+    return table.concat(parts, ", ")
+end
+
+local function FillHolder(r, g, h, th, canPost)
+    r.item, r.key, r.rec = g, h.key, h.rec
+    r.src = h.bags > 0 and "bags" or "bank"
+    r.who = h.me and (r.src == "bank" and L["Your bank"] or L["Your bags"]) or Logic.FullName(h.rec, h.key)
+    r.first = h.rec.name or r.who
+    r.name:SetText(r.who)
+    r.name:SetTextColor(ns.ClassRGB(h.rec.class))
+    r.count:SetText(Counts(h))
+    r.count:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+    local can, why = Logic.CanAsk(h, g.id, canPost)
+    local request = not h.me and ns.RequestFor(h.rec, g.key) or nil
+    local mine = request ~= nil and request.who == ns.MyKey()
+    r.why = not mine and why or nil
+    r.post:SetShown(can or mine)
+    r.gold:SetShown(mine)
+    r.tick:SetShown(mine)
+    r.post.mine = mine
+    local other = request and not mine and ns.CharacterRecord(request.who)
+    r.post.other = other and Logic.FullName(other, request.who) or nil
+end
+
+----------------------------------------------------------------------
+-- The window
+----------------------------------------------------------------------
+local function Total()
+    local n, chars, mine = Logic.ElsewhereTotals(found)
+    local own = ns.Source() == "bank" and L["your bags"] or L["your bank"]
+    local on = chars == 1 and L["on 1 character"] or L["on %d characters"]:format(chars)
+    if chars == 0 then return L["%d in %s"]:format(n, own) end
+    return mine and L["%d elsewhere, %s and in %s"]:format(n, on, own) or L["%d elsewhere, %s"]:format(n, on)
+end
+
+local function Fill()
+    local th, y, n = ns.Theme(), 0, 0
+    local canPost = {}
+    for _, a in ipairs(ns.MailAltList()) do canPost[a.key] = true end
+    local shown = math.min(#found, MOST)
+    for i = 1, shown do
+        local g, r = found[i], ItemRow(i)
+        r.link = g.link
+        r.icon:SetTexture(g.icon or 134400) -- a question mark
+        r.name:SetText(g.name)
+        local cr, cg, cb = C_Item.GetItemQualityColor(g.quality or 1)
+        r.name:SetTextColor(cr, cg, cb)
+        r.total:SetText(g.total)
+        r.total:SetTextColor(1, 0.82, 0)
+        r:SetPoint("TOPLEFT", 0, -y)
+        r:Show()
+        y = y + ITEM_H
+        for _, h in ipairs(g.holders) do
+            n = n + 1
+            local w = HolderRow(n)
+            FillHolder(w, g, h, th, canPost)
+            w:SetPoint("TOPLEFT", INDENT - 4, -y)
+            w:Show()
+            y = y + WHO_H
+        end
+        y = y + GAP
+    end
+    for i = shown + 1, #items do items[i]:Hide() end
+    for i = n + 1, #holders do holders[i]:Hide() end
+    frame.many:SetShown(#found > MOST)
+    if #found > MOST then
+        frame.many:SetText(L["The first %d of %d. Type more to narrow it down."]:format(MOST, #found))
+        frame.many:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+        frame.many:SetPoint("TOPLEFT", 0, -y)
+        y = y + 30
+    end
+    frame.note:SetShown(asked ~= nil)
+    if asked then
+        frame.note.text:SetText(L["%s will have this ready to post when you next log on to them."]:format(asked.name)
+            .. "\n|cffb0a48e" .. L["Click the tick to cancel."] .. "|r")
+        frame.note.text:SetTextColor(th.text[1], th.text[2], th.text[3])
+        frame.note:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
+    end
+    frame.total:SetText(Total())
+    frame.total:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
+    local room = H - TOP - FOOT - FOOT_H - (asked and NOTE_H + 8 or 0)
+    y = math.max(y - GAP, 1)
+    frame.scroll:SetHeight(room)
+    frame.body:SetHeight(y)
+    frame.scroll:GetScript("OnScrollRangeChanged")(frame.scroll, nil, math.max(y - room, 0)) -- the game only says so a moment later
+end
+
+function ns.RefreshElsewhere()
+    if frame and frame:IsShown() then ns.SafeCall("found elsewhere", Fill) end
+end
+
+local function Place()
+    frame:ClearAllPoints()
+    local p = dbagDB.foundPoint -- where you last dragged it
+    if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    else ns.PlaceBeside(frame, W) end
+end
+
+local function Build()
+    local f = CreateFrame("Frame", "dbagFoundFrame", UIParent)
+    f:SetSize(W, H)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) if not dbagDB.locked then self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local p, _, rp, x, y = self:GetPoint()
+        dbagDB.foundPoint = { p, rp, x, y }
+    end)
+    f:SetScript("OnHide", function(self)
+        if self:IsShown() then return end -- Alt+Z hides everything for a moment
+        asked = nil
+        if not hiding then dismissed = true end
+    end)
+    f:Hide()
+    table.insert(UISpecialFrames, "dbagFoundFrame") -- Escape closes it
+    f.scroll = ns.SlimScroll(f)
+    f.scroll:SetPoint("TOPLEFT", SIDE, -TOP)
+    f.scroll:SetSize(BODY_W, H - TOP - FOOT - FOOT_H)
+    f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 5, 0)
+    f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 5, 0)
+    f.body = CreateFrame("Frame", nil, f.scroll)
+    f.body:SetSize(BODY_W, 1)
+    f.scroll:SetScrollChild(f.body)
+    f.many = ns.Text(f.body, "GameFontHighlightSmall")
+    f.many:SetWidth(BODY_W)
+    f.many:SetJustifyH("LEFT")
+    f.total = ns.Text(f, "GameFontHighlightSmall")
+    f.total:SetPoint("BOTTOMLEFT", SIDE, FOOT + 4)
+    f.total:SetPoint("RIGHT", -SIDE, 0)
+    f.total:SetJustifyH("LEFT")
+    f.total:SetWordWrap(false)
+    f.note = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    f.note:SetPoint("BOTTOMLEFT", SIDE, FOOT + FOOT_H)
+    f.note:SetSize(BODY_W, NOTE_H)
+    f.note:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f.note:SetBackdropColor(0, 0, 0, 0.45)
+    f.note.text = ns.Text(f.note, "GameFontHighlightSmall")
+    f.note.text:SetPoint("LEFT", 10, 0)
+    f.note.text:SetWidth(BODY_W - 20)
+    f.note.text:SetJustifyH("LEFT")
+    f.note.text:SetSpacing(3)
+    f.items, f.holders = items, holders
+    ns.DressWindow(f, { title = L["Found elsewhere"], back = "BackMail", paint = function(th)
+        f.scroll.bar:Paint(th)
+        Fill()
+    end })
+    return f
+end
+
+----------------------------------------------------------------------
+-- Following the search box
+----------------------------------------------------------------------
+local function Look(tries)
+    if dismissed or not ns.BagsOpen() or #ns.SearchText():gsub("%s", "") < LEAST
+        -- Send to alts opens in the same place, and choosing items to lock is about your bags
+        or ns.PostShown() or ns.Picking() or ns.Locking() then return Hide() end
+    local waiting = false
+    found = Logic.FindElsewhere(ns.Characters(), ns.MyKey(), ns.Source() == "bank" and "bags" or "bank",
+        function(container, slot, rec)
+            local hit, later = ns.SearchSaved(container, slot, rec)
+            waiting = waiting or later or false
+            return hit
+        end)
+    if #found == 0 then Hide()
+    elseif frame and frame:IsShown() then ns.RefreshElsewhere()
+    else
+        frame = frame or Build()
+        Place()
+        frame:Show()
+        ns.RefreshElsewhere()
+    end
+    -- names the game hasn't sent yet
+    if waiting and tries < TRIES then
+        local mine = token
+        C_Timer.After(AGAIN, function() if token == mine then ns.SafeCall("found elsewhere", Look, tries + 1) end end)
+    end
+end
+
+-- The search, the filter or what's in the bag window has changed
+function ns.SearchChanged()
+    token = token + 1
+    local text = ns.SearchText()
+    if text == "" then dismissed = false end
+    if #text:gsub("%s", "") < LEAST then return Hide() end
+    local mine = token
+    C_Timer.After(WAIT, function() if token == mine then ns.SafeCall("found elsewhere", Look, 1) end end)
+end
+
+function ns.HideElsewhere()
+    token = token + 1 -- and don't open it after all
+    Hide()
+end

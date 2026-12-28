@@ -116,6 +116,12 @@ local ammoWarned = false
 local noMarks = {} -- before login
 function ns.Marks() return rec and rec.marks or noMarks end
 
+-- The items you've locked, so dBag never sells or mails them (Lock.lua):
+-- { [itemID] = true }, for this character. Every copy of the item is locked.
+local noLocks = {} -- before login
+function ns.Locks() return rec and rec.locked or noLocks end
+function ns.IsLocked(itemID) return itemID ~= nil and ns.Locks()[itemID] == true end
+
 -- Forever's UnitName gives the surname second (elsewhere that's the realm)
 local function SaveName()
     local first, last = UnitName("player")
@@ -292,7 +298,7 @@ f:SetScript("OnEvent", function(_, event, arg)
         rec = dbagInventory[myKey] or {}
         rec.class = class
         SaveName()
-        rec.marks = rec.marks or {}
+        rec.marks, rec.locked = rec.marks or {}, rec.locked or {}
         -- marks were shared by every character before 1.6.0: whoever logs in
         -- first takes them; any that don't fit their bags drop out by themselves
         if dbagDB and dbagDB.slotAssign then

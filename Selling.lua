@@ -55,8 +55,8 @@ function ns.SellVendor(onDone)
             local here = info ~= nil and info.itemID == e[3]
             if e.tries > 0 and not here then
                 sold = sold + 1
-            elseif not here or (ns.InVendor and not ns.InVendor(e[1], e[2], info)) then
-                changed = changed + 1 -- something else is there now, or it was moved out of Vendor
+            elseif not here or (ns.IsLocked and ns.IsLocked(e[3])) or (ns.InVendor and not ns.InVendor(e[1], e[2], info)) then
+                changed = changed + 1 -- something else is there now, or it was moved out of Vendor or locked
             elseif e.tries >= TRIES then
                 refused = refused + 1
             elseif open then

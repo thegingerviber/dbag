@@ -451,19 +451,22 @@ end
 -- Beside the mail window at a mailbox, otherwise beside your bags; or where you
 -- last dragged it to (one place for each)
 local function PointKey() return ns.MailOpen() and "postPoint" or "pickPoint" end
+-- Puts a window (w wide) to the right of your bags, or the left when there's no room
+function ns.PlaceBeside(f, w)
+    local bags = ns.bagWindow
+    local art = bags.art
+    local gap = art and not art.set.mini and 76 or 24 -- the full frames stick out further
+    local scale = bags:GetEffectiveScale() / f:GetEffectiveScale()
+    local right = (bags:GetRight() or 0) * scale
+    if right + gap + w + 12 <= UIParent:GetWidth() then f:SetPoint("TOPLEFT", bags, "TOPRIGHT", gap, 0)
+    else f:SetPoint("TOPRIGHT", bags, "TOPLEFT", -gap, 0) end
+end
 local function Place()
     frame:ClearAllPoints()
-    local p, bags = dbagDB[PointKey()], ns.bagWindow
+    local p = dbagDB[PointKey()]
     if p then
         frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-    elseif not ns.MailOpen() and bags then
-        -- to the right, or the left when there's no room
-        local art = bags.art
-        local gap = art and not art.set.mini and 76 or 24 -- the full frames stick out further
-        local scale = bags:GetEffectiveScale() / frame:GetEffectiveScale()
-        local right = (bags:GetRight() or 0) * scale
-        if right + gap + W + 12 <= UIParent:GetWidth() then frame:SetPoint("TOPLEFT", bags, "TOPRIGHT", gap, 0)
-        else frame:SetPoint("TOPRIGHT", bags, "TOPLEFT", -gap, 0) end
+    elseif not ns.MailOpen() and ns.bagWindow then ns.PlaceBeside(frame, W)
     elseif MailFrame then frame:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", 44, 0)
     else frame:SetPoint("CENTER") end
 end
@@ -557,6 +560,7 @@ local function Build()
         if self:IsShown() then return end
         self.atMail, more = nil, false -- starts afresh next time, at the top with the search box empty
         if ns.Picking() then ns.DonePicking(true) end
+        ns.SearchChanged() -- "Found elsewhere" can have its place back
     end)
     f:Hide()
     table.insert(UISpecialFrames, "dbagPostFrame") -- Escape closes it
@@ -606,6 +610,7 @@ function ns.ShowPost()
         wipe(recent)
         for name, at in pairs(dbagDB.mailRecent or {}) do recent[name] = at end
     end
+    ns.HideElsewhere() -- it opens in the same place
     Place()
     frame:Show()
     frame:Raise()

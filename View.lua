@@ -79,6 +79,7 @@ local function NewGhost()
     g.dot:SetTexture(MEDIA .. "Dot")
     g.dot:SetSize(9, 9)
     g.dot:SetPoint("CENTER", g.ring)
+    g.lock = ns.LockBadge(g)
     g:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     g:SetScript("OnEnter", function(self)
         if not self.link then return end
@@ -109,6 +110,7 @@ end
 function ns.UpdateGhost(g, e, col)
     local info = e.info
     g.link = info and info.hyperlink
+    g.lock:SetShown(e.locked)
     g.icon:SetShown(info ~= nil)
     g.border:SetShown(info ~= nil)
     g.count:SetShown(info ~= nil and (info.stackCount or 1) > 1)
