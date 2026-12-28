@@ -559,7 +559,7 @@ function Logic.ArtAccents(set, w)
     if top then
         local k = set._topK
         local keep = {
-            { top.rowX, top.rowY - 15, top.rowX + k.rowW, top.rowY + 15 },                            -- tabs
+            { top.rowX, top.rowY - 11, top.rowX + k.rowW, top.rowY + 11 },                            -- tabs
             { w - top.closeOffset - k.buttonsW, top.buttonsY - 11, w - top.closeOffset, top.buttonsY + 11 }, -- buttons
             { k.PADDING, top.headerH, w - k.PADDING, top.headerH + 1 },                                 -- items start
         }
@@ -632,19 +632,35 @@ Logic.ClearOfArt = Clear
 -- fit at this width.
 -- bottomBand: the room between the frame's bottom border and the items, for
 -- the footer, the same on every theme (Logic.ArtLayout).
-Logic.ART_TOP = { topGap = 54, borderGap = 52, bottomBand = 40 }
+Logic.ART_TOP = { topGap = 54, leastGap = 34, borderGap = 54, bottomBand = 40 }
+-- How far the line's centre is below the top border. Worked out once for each
+-- theme, for a line right across the window, so resizing never moves it.
+function Logic.ArtTopGap(set, k)
+    local F = set.top or Logic.ART_TOP
+    if not F.leastGap then return F.topGap end -- the slim frames: under their header strip
+    if not set._topGap then
+        local w = 1000
+        local left = set.inner[1] * set.scale - set.outset + F.borderGap
+        local right = w - (set.inner[2] * set.scale - set.outset + F.borderGap)
+        local top = set.inner[3] * set.scale - set.outset
+        local parts, y = Logic.ArtParts(set, w, 2000, true), F.leastGap
+        while y < F.topGap and not Clear({ left, top + y - 11, right, top + y + 11 }, parts, k.gap) do y = y + 1 end
+        set._topGap = y
+    end
+    return set._topGap
+end
 function Logic.ArtTopRow(set, w, k)
     set._topK = k
     local F, gap = set.top or Logic.ART_TOP, k.gap -- the slim frames keep their own distances
     local left = set.inner[1] * set.scale - set.outset   -- the frame's borders, in from the window's edges
     local right = set.inner[2] * set.scale - set.outset
     local top = set.inner[3] * set.scale - set.outset
-    local rowX, off, by = left + F.borderGap, right + F.borderGap, top + F.topGap
+    local rowX, off, by = left + F.borderGap, right + F.borderGap, top + Logic.ArtTopGap(set, k)
     if rowX + k.rowW + 8 + k.buttonsW + off > w then return nil end -- the line doesn't fit
     local headerH = by + 11 + 12
     local parts = Logic.ArtParts(set, w, 2000, true) -- accents give way (Logic.ArtAccents)
     if not Clear({ w - off - k.buttonsW, by - 11, w - off, by + 11 }, parts, gap) then return nil end
-    if not Clear({ rowX, by - 15, rowX + k.rowW, by + 15 }, parts, gap) then return nil end
+    if not Clear({ rowX, by - 11, rowX + k.rowW, by + 11 }, parts, gap) then return nil end
     local lowest = headerH + 40
     while not Clear({ k.PADDING, headerH, w - k.PADDING, headerH + 1 }, parts, gap) do -- items start clear
         headerH = headerH + 1

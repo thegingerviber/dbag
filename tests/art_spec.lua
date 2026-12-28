@@ -86,7 +86,7 @@ describe("painted themes", function()
                     local shown = Logic.ArtAccents(set, w)
                     if top and #shown > 0 then
                         local parts = Logic.ArtParts(set, w, 2000)
-                        for _, r in ipairs({ { top.rowX, top.rowY - 15, top.rowX + K.rowW, top.rowY + 15 },
+                        for _, r in ipairs({ { top.rowX, top.rowY - 11, top.rowX + K.rowW, top.rowY + 11 },
                             { w - top.closeOffset - K.buttonsW, top.buttonsY - 11, w - top.closeOffset, top.buttonsY + 11 } }) do
                             local ok, hit = Logic.ClearOfArt(r, parts, 0)
                             assert.is_true(ok, ("the tabs row or buttons hit the %s at width %d"):format(tostring(hit), w))
@@ -122,7 +122,7 @@ describe("painted themes", function()
         end
     end) end end
 
-    it("lays the top out the same on every theme, measured from the frame's borders (Dave, 18 Dec)", function()
+    it("lays the top out in one line, measured from the frame's borders (Dave, 18 Dec)", function()
         -- the minimalist frames share their own distances (set.top), so each
         -- design is the same across all its themes
         for id, set in pairs(SETS) do
@@ -134,17 +134,27 @@ describe("painted themes", function()
             for w = set.minWidth or Logic.ArtMinWidth(set, 800, K), 1600, 30 do
                 local top = Logic.ArtTopRow(set, w, K)
                 assert.is_table(top, id .. " has no room for the top at width " .. w)
-                -- one line for the tabs and buttons, the same distance below the top border
-                assert.is_true(math.abs(topB + F.topGap - top.buttonsY) < 0.01, id)
+                -- one line for the tabs and buttons, the same place at every width
+                assert.is_true(math.abs(topB + Logic.ArtTopGap(set, K) - top.buttonsY) < 0.01, id)
                 assert.equal(top.buttonsY, top.rowY, id)
                 -- the same distance in from the side borders
                 assert.equal(left + F.borderGap, top.rowX, id)
                 assert.equal(right + F.borderGap, top.closeOffset, id)
-                -- the items start straight under the line on every theme, except
-                -- where the frame's corners hang into them
-                local below, corners = top.headerH - top.buttonsY, id == "horde" or id == "zandalari"
-                assert.is_true(math.abs(below - 23) < 0.01 or corners and below > 23 and below <= 41, id .. " at width " .. w)
+                -- the items start straight under the line, or lower where the frame's corners
+                -- hang into them, but never lower than when every theme had the same gap
+                local below, was = top.headerH - top.buttonsY, (id == "horde" or id == "zandalari") and 95 or 77
+                assert.is_true(below >= 22.99 and (set.mini ~= nil or top.headerH - topB <= was + 0.01), id .. " at width " .. w)
             end
+        end
+    end)
+
+    it("sits the tabs and buttons as close under the top border as the art allows (Dave, 28 Dec)", function()
+        local F = Logic.ART_TOP
+        assert.equal(34, Logic.ArtTopGap(SETS.hunter, K)) -- it was 54
+        for id, set in pairs(SETS) do
+            local gap = Logic.ArtTopGap(set, K)
+            if set.mini then assert.equal(set.top.topGap, gap, id)
+            else assert.is_true(gap >= F.leastGap and gap <= 50, id .. " leaves " .. gap) end
         end
     end)
 
@@ -244,7 +254,7 @@ describe("painted themes", function()
                         local by = lay.buttonsY
                         assert.is_true(by - 11 >= K.BORDER, "buttons too high")
                         clear({ w - lay.closeOffset - K.buttonsW, by - 11, w - lay.closeOffset, by + 11 }, "title-bar buttons")
-                        clear({ lay.rowX, by - 15, lay.rowX + K.rowW, by + 15 }, "tabs row")
+                        clear({ lay.rowX, by - 11, lay.rowX + K.rowW, by + 11 }, "tabs row")
                         assert.is_true(lay.rowX + K.rowW + 8 <= w - lay.closeOffset - K.buttonsW, "tabs run into the buttons")
                         assert.is_true(lay.headerH >= by + 11 + 12, "items run into the buttons")
                         local fb, ft = H - lay.footerY, H - lay.footerY - K.textH
