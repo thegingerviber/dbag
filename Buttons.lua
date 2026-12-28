@@ -6,18 +6,10 @@
 local ADDON, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
--- Each painted theme has its own symbols: Media\<Folder>\Icons.tga, a grid four
--- across and two down (tools/cut_icons.py makes it). The Blizzard theme uses the
--- plain ones in Media, and has none beside a button's words.
-local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter = 5, Done = 6, Sell = 7 }
+-- Each painted theme has its own symbols, in dCore (dCore.Symbol lists them). The
+-- Blizzard theme uses the plain ones in Media, and has none beside a button's words.
 
--- The theme's own symbols file, or nil
-function ns.IconSet(th)
-    local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
-    return set and MEDIA .. set.folder .. "\\Icons" or nil
-end
-
--- A painted theme's buttons: Media\<Folder>\Buttons.tga, 256 x 128, with a long
+-- A painted theme's buttons: dCore's Media\Buttons, 256 x 128 each, with a long
 -- one for words and a square one for symbols (tools/strap_buttons.py makes it).
 -- The long one's ends keep their shape, and its middle is cut to the length that
 -- fits, so the grain never looks squashed.
@@ -25,19 +17,12 @@ local ART_W, ART_H = 256, 128
 local LONG = { x = 4, y = 4, w = 248, h = 48 }
 local SQUARE = { x = 4, y = 64, w = 48, h = 48 }
 local CAP = 34 -- how wide the long one's ends are
-local STITCH = { Hunter = 10 } -- stitches this far apart: the middle is a whole number of them
+local STITCH = { hunter = 10 } -- stitches this far apart: the middle is a whole number of them
 
 -- The theme's buttons file and how far apart its stitches are, or nil
 function ns.ButtonArt(th)
-    local set = th.art and ns.ART_SETS and ns.ART_SETS[th.art]
-    if set then return MEDIA .. set.folder .. "\\Buttons", STITCH[set.folder] or 1 end
-end
-
--- The colour of a painted button's words and symbols: the theme's light text,
--- warmed halfway to its metal so they don't shout
-function ns.ButtonInk(th)
-    local a, b = th.text, th.trim
-    return { (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2 }
+    local file = dCore.Art("Buttons", th)
+    if file then return file, STITCH[th.art] or 1 end
 end
 
 -- One label style for every painted button: the game's button text, recoloured
@@ -45,13 +30,13 @@ local label
 local function LabelFont(th)
     if not label then label = CreateFont("dbagButtonLabel") end
     label:CopyFontObject(GameFontNormal)
-    local c = ns.ButtonInk(th)
+    local c = dCore.Ink(th)
     label:SetTextColor(c[1], c[2], c[3])
     return label
 end
 
 -- Dresses a button. Call it once, after the button has its own textures.
---   opts.symbol: which symbol, named as in CELL above. A button with words
+--   opts.symbol: which symbol, named as in dCore.Symbol. A button with words
 --                shows it beside them on painted themes
 --   opts.icon: the texture for it, on a button without words
 --   opts.wide: that button is wider than it's tall, so it needs the long art
@@ -125,25 +110,19 @@ function ns.ButtonFace(b, opts)
     end
     local function Symbol()
         local th = ns.Theme()
-        local set = symbol and ns.IconSet(th)
-        local tex = icon or beside
-        if set then
-            local n = CELL[symbol]
-            local x, y = n % 4, math.floor(n / 4)
-            tex:SetTexture(set)
-            tex:SetTexCoord(x / 4, (x + 1) / 4, y / 2, (y + 1) / 2)
-        elseif icon and symbol then
+        local painted = symbol ~= nil and dCore.Symbol(icon or beside, symbol, th)
+        if icon and symbol and not painted then
             icon:SetTexture(MEDIA .. symbol)
             icon:SetTexCoord(0, 1, 0, 1)
         end
         if beside then
-            beside:SetShown(set ~= nil)
-            local c = ns.ButtonInk(th)
+            beside:SetShown(painted)
+            local c = dCore.Ink(th)
             beside:SetVertexColor(c[1], c[2], c[3])
             local words = b:GetFontString()
             if words then -- the pair sits in the middle
                 words:ClearAllPoints()
-                words:SetPoint("CENTER", set and 8 or 0, 0)
+                words:SetPoint("CENTER", painted and 8 or 0, 0)
                 beside:ClearAllPoints()
                 beside:SetPoint("RIGHT", words, "LEFT", -4, 0)
             end
@@ -187,7 +166,7 @@ function ns.ButtonFace(b, opts)
             shine[i]:SetShown(file ~= nil)
         end
         if icon then
-            local c = painted and ns.ButtonInk(th) or gold
+            local c = painted and dCore.Ink(th) or gold
             icon:SetShown(c ~= nil)
             if c then icon:SetVertexColor(c[1], c[2], c[3]) end
         end

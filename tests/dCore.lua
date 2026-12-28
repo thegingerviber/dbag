@@ -9,7 +9,7 @@
 
 local ADDON = ...
 
-dCore = { VERSION = "0.3.0" } -- must match ## Version in dCore.toc
+dCore = { VERSION = "0.4.0" } -- must match ## Version in dCore.toc
 local dCore = dCore
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -445,6 +445,160 @@ local function PaintedBorder(frame)
     end
     frame:HookScript("OnSizeChanged", function() border:Fit() end)
     return border
+end
+
+----------------------------------------------------------------------
+-- The slim painted frame, the same as dBag's Minimalist one, for a whole
+-- window: a slim border just outside it, a header strip across its top with an
+-- etching in the middle and the theme's crest at the left, and a small clasp in
+-- the middle of each side. Pictures: Media\Slim (tools/make-slim.py).
+-- Per theme, in picture pixels, two to a window unit:
+--   clasp:  the clasp's size (w, h) and its file's height
+--   header: how long the header strip is before it repeats
+--   etch:   the etching's size (w, h)
+--   crest:  the bottom of the crest in its picture, so it sits on the header
+--   title:  the colour of words on the header
+----------------------------------------------------------------------
+dCore.SLIM = {
+    out = 10,                -- how far the border reaches outside the window
+    inside = 8,              -- and in from its edges
+    top = 5, bottom = 45,    -- the header strip, down from the window's top
+    titleX = 152,            -- where a title goes, right of the crest
+    above = 30,              -- how far the crest can reach above the window
+}
+local SLIM, SLIM_ART = dCore.SLIM, {
+    druid = { clasp = { 142, 47, 64 }, header = 356.1, etch = { 512, 60 }, crest = 141, title = { 1, 0.9, 0.65 } },
+    factionalliance = { clasp = { 141, 47, 64 }, header = 289.4, etch = { 512, 105 }, crest = 141, title = { 1, 0.88, 0.55 } },
+    factionhorde = { clasp = { 161, 44, 64 }, header = 280.3, etch = { 512, 80 }, crest = 139, title = { 1, 0.82, 0.55 } },
+    forsaken = { clasp = { 169, 61, 64 }, header = 384.8, etch = { 512, 62 }, crest = 135, title = { 1, 0.88, 0.6 } },
+    gnomeregan = { clasp = { 114, 43, 64 }, header = 283.4, etch = { 512, 123 }, crest = 142, title = { 1, 0.86, 0.55 } },
+    horde = { clasp = { 140, 50, 64 }, header = 274.8, etch = { 512, 80 }, crest = 141, title = { 1, 0.85, 0.55 } },
+    hunter = { clasp = { 166, 50, 64 }, header = 356.6, etch = { 512, 55 }, crest = 138, title = { 1, 0.86, 0.55 } },
+    ironforge = { clasp = { 172, 58, 64 }, header = 396.2, etch = { 512, 84 }, crest = 141, title = { 1, 0.84, 0.5 } },
+    kaldorei = { clasp = { 167, 47, 64 }, header = 380, etch = { 512, 73 }, crest = 138, title = { 0.95, 0.88, 1 } },
+    mage = { clasp = { 151, 67, 128 }, header = 315.4, etch = { 512, 97 }, crest = 141, title = { 1, 0.88, 0.6 } },
+    mulgore = { clasp = { 133, 44, 64 }, header = 402.5, etch = { 512, 79 }, crest = 141, title = { 1, 0.86, 0.6 } },
+    paladin = { clasp = { 130, 53, 64 }, header = 380.2, etch = { 512, 98 }, crest = 128, title = { 1, 0.9, 0.6 } },
+    priest = { clasp = { 146, 44, 64 }, header = 329.1, etch = { 512, 84 }, crest = 141, title = { 1, 0.9, 0.65 } },
+    rogue = { clasp = { 161, 53, 64 }, header = 303.7, etch = { 512, 58 }, crest = 128, title = { 1, 0.86, 0.55 } },
+    shaman = { clasp = { 121, 37, 64 }, header = 361.5, etch = { 512, 66 }, crest = 140, title = { 1, 0.88, 0.6 } },
+    skyborne = { clasp = { 137, 47, 64 }, header = 317.5, etch = { 512, 68 }, crest = 141, title = { 1, 0.9, 0.6 } },
+    stormwind = { clasp = { 147, 45, 64 }, header = 262.4, etch = { 512, 87 }, crest = 135, title = { 1, 0.86, 0.5 } },
+    warlock = { clasp = { 158, 44, 64 }, header = 256, etch = { 512, 72 }, crest = 131, title = { 1, 0.88, 0.6 } },
+    warrior = { clasp = { 149, 43, 64 }, header = 263.5, etch = { 512, 76 }, crest = 139, title = { 1, 0.86, 0.55 } },
+    zandalari = { clasp = { 163, 55, 64 }, header = 330, etch = { 512, 75 }, crest = 131, title = { 1, 0.88, 0.55 } },
+}
+local SLICE, BAR_FILE, BAR_LONG = 124, 128, 120 -- a corner's pixels, a bar file's depth, and a bar's repeat in units
+local CREST_W, CLASP_H = 132, 19
+
+local function SlimFile(art, piece) return MEDIA .. "Slim\\" .. art .. "-" .. piece end
+
+-- The colour for words on a header strip (nil on the Blizzard theme)
+function dCore.StripInk(theme)
+    local m = SLIM_ART[theme.art or ""]
+    return m and m.title or nil
+end
+
+-- Paints a texture w x h as the theme's header strip, for a heading inside a
+-- window. false on the Blizzard theme, which has none.
+function dCore.Strip(tex, theme, w, h)
+    local m = SLIM_ART[theme.art or ""]
+    tex:SetShown(m ~= nil)
+    if not m then return false end
+    tex:SetTexture(SlimFile(theme.art, "header"), "REPEAT", "CLAMP")
+    local high = SLIM.bottom - SLIM.top
+    tex:SetTexCoord(0, w * high / h / (m.header / 2), 0, high * 2 / 128)
+    return true
+end
+
+-- Returns an object with :Paint(theme), which returns false (and draws
+-- nothing) on the Blizzard theme. It only adds textures to the frame.
+function dCore.SlimFrame(frame)
+    local slim = { corners = {}, bars = {}, clasps = {} }
+    local O, S = SLIM.out, SLICE / 2
+    slim.strip = frame:CreateTexture(nil, "BACKGROUND", nil, 3)
+    slim.strip:SetPoint("TOPLEFT", 0, -SLIM.top)
+    slim.strip:SetPoint("TOPRIGHT", 0, -SLIM.top)
+    slim.strip:SetHeight(SLIM.bottom - SLIM.top)
+    slim.etch = frame:CreateTexture(nil, "BACKGROUND", nil, 4)
+    slim.etch:SetPoint("CENTER", frame, "TOP", 0, -(SLIM.top + SLIM.bottom) / 2)
+    for _, spec in ipairs({ { "TOPLEFT", -O, O, 0, 0 }, { "TOPRIGHT", O, O, 1, 0 },
+        { "BOTTOMLEFT", -O, -O, 0, 1 }, { "BOTTOMRIGHT", O, -O, 1, 1 } }) do
+        local point, x, y, right, low = unpack(spec)
+        local t = frame:CreateTexture(nil, "BORDER")
+        t:SetSize(S, S)
+        t:SetPoint(point, frame, point, x, y)
+        local far = 1 - SLICE / 256
+        t:SetTexCoord(right * far, right * far + SLICE / 256, low * far, low * far + SLICE / 256)
+        slim.corners[#slim.corners + 1] = t
+    end
+    local function Bar(piece, across, p1, x1, y1, p2, x2, y2)
+        local t = frame:CreateTexture(nil, "BORDER")
+        t:SetPoint(p1, frame, p1, x1, y1)
+        t:SetPoint(p2, frame, p2, x2, y2)
+        if across then t:SetHeight(S) else t:SetWidth(S) end
+        t.piece, t.across = piece, across
+        slim.bars[#slim.bars + 1] = t
+    end
+    local I = S - O
+    Bar("top", true, "TOPLEFT", I, O, "TOPRIGHT", -I, O)
+    Bar("bottom", true, "BOTTOMLEFT", I, -O, "BOTTOMRIGHT", -I, -O)
+    Bar("left", false, "TOPLEFT", -O, -I, "BOTTOMLEFT", -O, I)
+    Bar("right", false, "TOPRIGHT", O, -I, "BOTTOMRIGHT", O, I)
+    for i, point in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local t = frame:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("CENTER", frame, point)
+        t.side = i > 2
+        slim.clasps[i] = t
+    end
+    slim.crest = frame:CreateTexture(nil, "ARTWORK", nil, 3)
+    slim.crest:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 10, 2 - SLIM.bottom)
+
+    function slim:Fit() -- a whole number of repeats, so the pattern meets both corners
+        if not self.art then return end
+        local w, h = frame:GetSize()
+        for _, t in ipairs(self.bars) do
+            local n = math.max(1, math.floor(((t.across and w or h) - 2 * I) / BAR_LONG + 0.5))
+            if t.across then t:SetTexCoord(0, n, 0, SLICE / BAR_FILE) else t:SetTexCoord(0, SLICE / BAR_FILE, 0, n) end
+        end
+        dCore.Strip(self.strip, self.theme, w, SLIM.bottom - SLIM.top)
+    end
+    function slim:Paint(theme)
+        local m = SLIM_ART[theme.art or ""]
+        self.art, self.theme = m and theme.art or nil, theme
+        for _, set in ipairs({ self.corners, self.bars, self.clasps, { self.strip, self.etch, self.crest } }) do
+            for _, t in ipairs(set) do t:SetShown(m ~= nil) end
+        end
+        if not m then return false end
+        for _, t in ipairs(self.corners) do t:SetTexture(SlimFile(theme.art, "frame")) end
+        for _, t in ipairs(self.bars) do
+            t:SetTexture(SlimFile(theme.art, t.piece), t.across and "REPEAT" or "CLAMP", t.across and "CLAMP" or "REPEAT")
+        end
+        local cw, ch, file = unpack(m.clasp)
+        local long = math.min(CLASP_H * cw / ch, 64)
+        for _, t in ipairs(self.clasps) do
+            t:SetTexture(SlimFile(theme.art, t.side and "claspside" or "clasp"))
+            if t.side then
+                t:SetSize(long * ch / cw, long)
+                t:SetTexCoord(0, ch / file, 0, cw / 256)
+            else
+                t:SetSize(long, long * ch / cw)
+                t:SetTexCoord(0, cw / 256, 0, ch / file)
+            end
+        end
+        local ew, eh = unpack(m.etch)
+        local tall = math.min(32, 340 * eh / ew)
+        self.etch:SetTexture(SlimFile(theme.art, "etch"))
+        self.etch:SetTexCoord(0, ew / 512, 0, eh / 128)
+        self.etch:SetSize(tall * ew / eh, tall)
+        self.crest:SetTexture(SlimFile(theme.art, "crest"))
+        self.crest:SetTexCoord(0, 1, 0, m.crest / 256)
+        self.crest:SetSize(CREST_W, CREST_W * m.crest / 256)
+        self:Fit()
+        return true
+    end
+    frame:HookScript("OnSizeChanged", function() slim:Fit() end)
+    return slim
 end
 
 ----------------------------------------------------------------------

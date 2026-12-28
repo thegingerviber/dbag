@@ -1,22 +1,37 @@
 -- Painted themes: dbag's own parts must never touch the artwork.
 -- Every theme in Art.lua is checked at many window sizes, so a new theme
 -- (or a moved ornament) that would overlap fails here before it ships.
+local helper = require("tests.helper")
+
 local function Load()
-    local ns = {}
+    local ns, env = {}, setmetatable({}, { __index = _G }) -- dCore makes one global, so keep it to this test
+    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {})
+    setfenv(assert(loadfile("Theme.lua")), env)("dbag", ns)
     assert(loadfile("Logic.lua"))("dbag", ns)
     assert(loadfile("Art.lua"))("dbag", ns)
-    return ns.Logic, ns.ART_SETS
+    return ns.Logic, ns.ART_SETS, ns.ArtFile
 end
 
 -- the window's real layout sizes (Core.lua) and the room dbag's parts need
 local K = { BORDER = 10, TITLE_H = 34, PADDING = 22, HEADER_H = 104, SIDE_BOTTOM = 44,
     buttonsW = 136, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 150, rowW = 540 }
 
+-- What's in one of a theme's pictures, given the path the game loads: from here,
+-- or from dCore. nil if it's missing; "" for one of dCore's that can't be read here
+local function Picture(path)
+    local own = path:match("^Interface\\AddOns\\dbag\\(.+)$")
+    if not own then
+        local size, data = helper.DCoreFile(path)
+        return size and (data or "")
+    end
+    local f = io.open((own:gsub("\\", "/")) .. ".tga", "rb"); if not f then return nil end
+    local data = f:read("*a"); f:close()
+    return data
+end
+
 -- Reads an uncompressed 32-bit TGA strip; says whether every line across
 -- its repeating direction has something drawn in it.
-local function ReadStrip(path, across)
-    local f = io.open(path, "rb"); if not f then return nil end
-    local data = f:read("*a"); f:close()
+local function ReadStrip(data, across)
     local b = function(i) return data:byte(i + 1) end
     if b(2) ~= 2 or b(16) ~= 32 then return nil end
     local w, h = b(12) + b(13) * 256, b(14) + b(15) * 256
@@ -32,7 +47,7 @@ local function ReadStrip(path, across)
 end
 
 describe("painted themes", function()
-    local Logic, SETS = Load()
+    local Logic, SETS, ArtFile = Load()
 
     it("reads a corner given as several boxes", function()
         local set = { scale = 1, outset = 10, inner = { 20, 20, 20, 20 }, ornaments = {},
@@ -174,6 +189,15 @@ describe("painted themes", function()
                 end
             end)
 
+            it("has every picture it uses", function()
+                local names = { set.picture or "Frame" }
+                for _, o in ipairs(set.ornaments) do names[#names + 1] = o[1] end
+                for _, pair in pairs(set.accents or {}) do for _, o in ipairs(pair) do names[#names + 1] = o[1] end end
+                for _, t in pairs(set.tiles or {}) do if type(t) == "table" then names[#names + 1] = t[1] end end
+                if set.mini then names[#names + 1] = "MiniHeader"; names[#names + 1] = "MiniEtch" end
+                for _, name in ipairs(names) do assert.is_truthy(Picture(ArtFile(set, name)), name .. " is missing") end
+            end)
+
             if set.tiles then
                 it("has repeating edges as thick as the frame's slices", function()
                     local _, _, _, _, SL, SR, ST, SB = unpack(set.frame)
@@ -183,8 +207,10 @@ describe("painted themes", function()
                         assert.is_table(t, "tiles." .. edge)
                         assert.equal(thick, t[3], edge .. " strip thickness")
                         assert.is_true(t[3] <= t[4] and t[2] > 0, edge .. " strip sizes")
-                        local w, _, filled = ReadStrip("Media/" .. set.folder .. "/" .. t[1] .. ".tga", edge == "top" or edge == "bottom")
-                        assert.is_truthy(w, t[1] .. ".tga is missing or not a plain TGA")
+                        local data = assert(Picture(ArtFile(set, t[1])), t[1] .. " is missing")
+                        local w, filled, _ = 0, true, nil
+                        if data ~= "" then w, _, filled = ReadStrip(data, edge == "top" or edge == "bottom") end
+                        assert.is_truthy(w, t[1] .. " is not a plain TGA")
                         -- the game repeats the whole file, so the strip must fill it along
                         -- its length or a gap shows between repeats
                         assert.is_true(filled, t[1] .. ".tga leaves a see-through gap where it repeats")
@@ -257,16 +283,6 @@ describe("painted themes", function()
             end
         end
         for _, s in pairs(SETS) do s._topK = nil end
-    end)
-
-    it("a painted background fills any window without stretching, and keeps its bottom", function()
-        for _, s in ipairs({ { 360, 380 }, { 900, 600 }, { 500, 900 }, { 400, 400 } }) do
-            local l, r, t, b = Logic.Cover(s[1], s[2])
-            assert.is_true(math.abs((r - l) / (b - t) - s[1] / s[2]) < 1e-6)
-            assert.equal(1, b)
-            assert.is_true(l >= 0 and r <= 1 and t >= 0)
-        end
-        assert.same({ 0, 1, 0, 1 }, { Logic.Cover(0, 0) })
     end)
 
     -- The Send to alts window (MailPost.lua's sizes). Full designs are drawn at

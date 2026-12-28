@@ -339,7 +339,7 @@ local function PaintFade(th, up)
     local dark, fill, p = frame.fade.dark, frame.backFill, th.panel
     if frame.back.picture then
         local w, h = W - fill[1] - fill[2], H - fill[3] - fill[4]
-        local l, r, t, b = Logic.Cover(w, h)
+        local l, r, t, b = dCore.Cover(w, h)
         local x, y = SIDE - PAD - fill[1], up - fill[4]
         local fw, fh = BODY_W + 2 * PAD, FADE_H + PAD
         dark:SetTexture(frame.back.picture)

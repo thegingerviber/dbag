@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the mail pouches in the Send to alts window (MailPost.lua) from every
-theme's own header band and side clasp: Media/<Folder>/Pouch.tga, plus
+theme's own header band and side clasp (in dCore): Media/<Folder>/Pouch.tga, plus
 Media/Pouch.tga for the Blizzard theme, a PouchStrap.tga beside each, and Media/PouchEdge.tga, the line and the
 glow along an open flap, white so the game can tint them.
 
@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
+from shared_art import shared
 
 W, CLOSED, FLAP, BODY, BASE, EDGE = 298, 52, 46, 44, 16, 58
 K = 506 / W
@@ -62,7 +63,7 @@ def step(d, w=0.35):
 
 class Theme:
     def __init__(self, folder, trim=None, clasp=None, stitched=False):
-        band = np.asarray(Image.open(folder / "MiniHeader.tga").convert("RGB")).astype(np.float32)[:80]
+        band = np.asarray(Image.open(shared(folder, "MiniHeader")).convert("RGB")).astype(np.float32)[:80]
         plain = band[18:62]
         # tiled both ways, every other one mirrored, so no seam shows
         row = np.concatenate([plain, plain[:, ::-1]], 1)
@@ -73,7 +74,7 @@ class Theme:
         lum = t @ np.array([0.299, 0.587, 0.114])
         self.trim = t * ((SOFT + (lum - SOFT) * 0.4) / lum if lum > SOFT else 1)
         self.stitched = stitched
-        art = Image.open((clasp or folder) / "MiniClaspSide.tga").convert("RGBA")
+        art = Image.open(shared(clasp or folder, "MiniClaspSide")).convert("RGBA")
         self.clasp = art.crop(art.getbbox())
 
     def fill(self, x, y, k):
@@ -216,7 +217,7 @@ def edge(path):
 
 def main(media):
     media = Path(media)
-    for source in sorted(media.glob("*/MiniHeader.tga")):
+    for source in sorted(media.glob("*/Frame.tga")):
         folder = source.parent
         pouch(Theme(folder, stitched=folder.name in STITCHED), folder / "Pouch.tga")
     # the Blizzard theme: plain brown leather, gold trim and a buckle

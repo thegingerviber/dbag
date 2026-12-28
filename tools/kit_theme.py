@@ -9,6 +9,7 @@ import json, math, os, re, subprocess, sys
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from shared_art import shared
 SID, FOLDER = sys.argv[1], sys.argv[2]
 TITLE = sys.argv[3] if len(sys.argv) > 3 else "1, 0.86, 0.55"
 DBAG = '/home/claude/dbag'; OUT = f'{DBAG}/Media/{FOLDER}/'
@@ -158,7 +159,7 @@ def tex(src, fw, fh, out):
     im = Image.open(src).convert('RGBA'); im = im.crop(im.getbbox())
     h = round(im.size[1] * fw / im.size[0]); im = im.resize((fw, h), Image.LANCZOS)
     cimg = Image.new('RGBA', (fw, fh)); cimg.paste(im, (0, 0)); cimg.save(out); return h
-chh = tex('crest_src.png', 256, 256, OUT + 'Crest.tga'); phh = tex('plate_src.png', 512, 256, OUT + 'Plate.tga')
+chh = tex('crest_src.png', 256, 256, shared(FOLDER, 'Crest')); phh = tex('plate_src.png', 512, 256, OUT + 'Plate.tga')
 # ---- corners as two boxes
 steps = json.loads(subprocess.run(['python3', '/home/claude/tools/corner_steps.py', 'cfg.json'], check=True, capture_output=True, text=True).stdout)
 # ---- Art.lua block

@@ -2,43 +2,15 @@
 -- text dbag writes is made through ns.Text or ns.Heading, so one setting
 -- changes them all. "Game font" leaves the text following the game (and any
 -- addon that changes the game's fonts), as dbag always has.
--- The bundled fonts are free under the SIL Open Font License; each one's
--- licence sits beside it in Media\Fonts.
+-- The fonts themselves are in dCore, with their licences.
 
-local ADDON, ns = ...
-local L = ns.L
+local _, ns = ...
 
-local OWN, GAME = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Fonts\\", "Fonts\\"
-local FIRA = OWN .. "FiraSans-Medium.ttf"
-local FRIZ = GAME .. "FRIZQT__.TTF"
 -- the game's font as it was when dbag loaded
-local BASE = STANDARD_TEXT_FONT or FRIZ
+local BASE = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 
--- cyrillic: has Russian letters too, so it's offered on a Russian game
-ns.FONTS = {
-    { id = "game", name = L["Game font"], cyrillic = true, all = true },
-    { id = "philosopher", group = "dBag fonts", name = "Philosopher + Fira Sans", head = OWN .. "Philosopher-Regular.ttf", body = FIRA, cyrillic = true },
-    { id = "marcellus", group = "dBag fonts", name = "Marcellus + Fira Sans", head = OWN .. "Marcellus-Regular.ttf", body = FIRA },
-    { id = "almendra", group = "dBag fonts", name = "Almendra + Fira Sans", head = OWN .. "Almendra-Bold.ttf", body = FIRA },
-    { id = "philosopherall", group = "dBag fonts", name = "Philosopher", head = OWN .. "Philosopher-Regular.ttf", body = OWN .. "Philosopher-Regular.ttf", cyrillic = true },
-    { id = "barlow", group = "dBag fonts", name = "Barlow Condensed", head = OWN .. "BarlowCondensed-Medium.ttf", body = OWN .. "BarlowCondensed-Medium.ttf", grow = 1 }, -- it runs small
-    { id = "friz", group = "WoW fonts", name = "Friz Quadrata", head = FRIZ, body = FRIZ },
-    { id = "arial", group = "WoW fonts", name = "Arial Narrow", head = GAME .. "ARIALN.TTF", body = GAME .. "ARIALN.TTF" },
-    { id = "morpheus", group = "WoW fonts", name = "Morpheus + Friz Quadrata", head = GAME .. "MORPHEUS.TTF", body = FRIZ },
-    { id = "skurri", group = "WoW fonts", name = "Skurri + Friz Quadrata", head = GAME .. "SKURRI.TTF", body = FRIZ },
-}
-
--- A font without the letters your game's language needs would show boxes
-local locale = GetLocale and GetLocale() or "enUS"
-local BY_ID = {}
-for i = #ns.FONTS, 1, -1 do
-    local f = ns.FONTS[i]
-    local fits = f.all or not (locale == "koKR" or locale == "zhCN" or locale == "zhTW" or (locale == "ruRU" and not f.cyrillic))
-    if fits then BY_ID[f.id] = f else table.remove(ns.FONTS, i) end
-end
-
-local function Font() return BY_ID[dbagDB and dbagDB.font or "game"] or BY_ID.game end
-ns.Font = Font
+local function Font() return dCore.Font(dbagDB and dbagDB.font) end
+ns.FONTS, ns.Font = dCore.FONTS, Font
 
 local texts, headings, boxes, hooks = {}, {}, {}, {}
 
@@ -147,6 +119,7 @@ function ns.ApplyFonts()
     if ns.PaintViews then ns.PaintViews() end
     if ns.UpdateTitle then ns.UpdateTitle() end
     if ns.Refresh then ns.Refresh() end
+    ns.ShareLook()
 end
 
 -- Addons that change the game's fonts do it as you log in; put dbag's choice

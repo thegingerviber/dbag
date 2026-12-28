@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Cuts a painted scroll bar (the track on the left and the handle on the right,
-on pure green) into Media/<Folder>/Scroll.tga for ns.SlimScroll (Window.lua).
-List the theme in ns.PAINTED_BARS there once it has one.
+on pure green) into the theme's file in dCore's Media/Scroll, for
+ns.SlimScroll (Window.lua).
 
 Usage: python3 tools/make_scroll.py <picture> <track end> <handle end> <Media/Folder> [strength]
 The ends are how much of each part's top and bottom must never stretch, in the
 picture's own pixels. A strength below 1 makes the colours duller and darker.
 
-Scroll.tga is 64 x 256. The handle is centred in x 2-30, y 2-98, with ends of 16;
+The file is 64 x 256. The handle is centred in x 2-30, y 2-98, with ends of 16;
 the track in x 34-62, y 2-254, with ends of 24. K of its pixels are one on screen.
 """
 import sys
@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 from make_pouches import save
+from shared_art import shared
 
 WIDE, K = 14, 12 / 7        # how wide the handle is on screen
 CELL = 28
@@ -63,7 +64,7 @@ def main(picture, track_end, handle_end, folder, strength="1"):
         out = ImageEnhance.Color(out.convert("RGB")).enhance(float(strength))
         out = ImageEnhance.Brightness(out).enhance(float(strength)).convert("RGBA")
         out.putalpha(alpha)
-    save(out, Path(folder) / "Scroll.tga")
+    save(out, shared(folder, "Scroll"))
 
 
 if __name__ == "__main__":

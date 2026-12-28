@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Cuts button icon sheets (4 x 2, white on black) into each theme's Media/<Folder>/Icons.tga.
+"""Cuts button icon sheets (4 x 2, white on black) into each theme's symbols in dCore (Media/Icons).
 
-Usage: python3 tools/cut_icons.py <folder of sheets> <Media folder>
+Usage: python3 tools/cut_icons.py <folder of sheets>
 Order: sort, locked, unlocked, settings / close, letter, done, sell. The letter comes
 from envelope.png instead: Dave wants it plain, the same on every theme.
-Icons.tga is 128 x 64: the same grid in 32px cells, white, with brightness as transparency.
+Each file is 128 x 64: the same grid in 32px cells, white, with brightness as transparency.
 """
 import struct
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
+from shared_art import shared
 
 FOLDERS = {"hunter": "Hunter", "rogue": "Rogue", "paladin": "Paladin", "warrior": "Warrior", "priest": "Priest",
            "mage": "Mage", "warlock": "Warlock", "shaman": "Shaman", "druid": "Druid",
@@ -47,7 +48,7 @@ def trimmed(cell):
     return icon.resize((max(1, round(icon.width * k)), max(1, round(icon.height * k))), Image.LANCZOS)
 
 
-def main(src, media):
+def main(src):
     letter = trimmed(Image.open(Path(src) / "envelope.png").convert("L"))
     for name, folder in FOLDERS.items():
         sheet = tidy(name, Image.open(Path(src) / f"{name}.png").convert("L"))
@@ -62,8 +63,8 @@ def main(src, media):
             out.paste(icon, (i % 4 * CELL + (CELL - icon.width) // 2, i // 4 * CELL + (CELL - icon.height) // 2))
         data = b"".join(bytes((255, 255, 255, a)) for a in out.transpose(Image.FLIP_TOP_BOTTOM).tobytes())
         head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, out.width, out.height, 32, 8)  # bottom row first, like the other art
-        (Path(media) / folder / "Icons.tga").write_bytes(head + data)
+        shared(folder, "Icons").write_bytes(head + data)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

@@ -8,11 +8,10 @@
 -- simply shown or hidden after that.
 --
 -- Adding a theme: put its pictures in Media/<Folder>/ as power-of-two TGA
--- files, add an entry to ART_SETS below, and a palette in Theme.lua with
--- art = "<the entry's key>".
+-- files (the ones ns.ArtFile lists as shared go in the dcore repo), add an entry
+-- to ART_SETS below, and a palette in dCore.lua with art = "<the entry's key>".
 
 local ADDON, ns = ...
-local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 -- For each set:
 --   folder:   its folder under Media
@@ -591,13 +590,14 @@ local MINI = {
 }
 local MINI_HEADER = { top = 5, bottom = 45 } -- the header strip, down from the window's top
 local MINI_CREST_W, MINI_CLASP_H = 132, 19
+for id, set in pairs(ART_SETS) do set.art = id end -- the theme it belongs to, for ns.ArtFile
 for id, m in pairs(MINI) do
     local full = ART_SETS[id]
     local crestH = MINI_CREST_W * m.crest / 256
     local cw, ch, cf = unpack(m.clasp)
     local claspW = math.min(MINI_CLASP_H * cw / ch, 64)
     ART_SETS[id .. "_mini"] = {
-        folder = full.folder, mini = m,
+        folder = full.folder, art = id, mini = m,
         frame = { 256, 256, 256, 256, 124, 124, 124, 124 }, picture = "MiniFrame",
         scale = 0.5, outset = 10,
         inner = { 35, 35, 35, 35 },
@@ -628,7 +628,7 @@ end
 
 -- The frame's 9-slice: corners keep their size, edges stretch between them
 local function BuildSlices(art, set)
-    local path = MEDIA .. set.folder .. "\\" .. (set.picture or "Frame")
+    local path = ns.ArtFile(set, set.picture or "Frame")
     local TW, TH, PW, PH, SL, SR, ST, SB = unpack(set.frame)
     local D = set.scale
     local L, R, T, B = SL * D, SR * D, ST * D, SB * D
@@ -652,7 +652,7 @@ local function BuildSlices(art, set)
         local spec = tiles[name]
         local across = name == "top" or name == "bottom"
         local e = art:CreateTexture(nil, "BORDER")
-        e:SetTexture(MEDIA .. set.folder .. "\\" .. spec[1], across and "REPEAT" or "CLAMP", across and "CLAMP" or "REPEAT")
+        e:SetTexture(ns.ArtFile(set, spec[1]), across and "REPEAT" or "CLAMP", across and "CLAMP" or "REPEAT")
         e.tile = { across = across, period = spec[2] * D, used = spec[3] / spec[4] }
         art.tiles = art.tiles or {}
         art.tiles[#art.tiles + 1] = e
@@ -717,10 +717,9 @@ end
 -- fade out, so it stays centred. It hides when there's no room.
 local function BuildMiniHeader(main, art, set, crest)
     local m, H = set.mini, MINI_HEADER
-    local path = MEDIA .. set.folder .. "\\"
     local height = H.bottom - H.top
     local strip = art:CreateTexture(nil, "BACKGROUND", nil, 1)
-    strip:SetTexture(path .. "MiniHeader", "REPEAT", "CLAMP")
+    strip:SetTexture(ns.ArtFile(set, "MiniHeader"), "REPEAT", "CLAMP")
     strip:SetPoint("TOPLEFT", set.outset, -set.outset - H.top)
     strip:SetPoint("TOPRIGHT", -set.outset, -set.outset - H.top)
     strip:SetHeight(height)
@@ -730,7 +729,7 @@ local function BuildMiniHeader(main, art, set, crest)
     local pieces = {} -- left and right of the middle: a solid inner piece, and an outer one that can fade
     for i = 1, 4 do
         local tex = art:CreateTexture(nil, "BACKGROUND", nil, 2)
-        tex:SetTexture(path .. "MiniEtch")
+        tex:SetTexture(ns.ArtFile(set, "MiniEtch"))
         pieces[i] = { tex = tex, side = i <= 2 and -1 or 1, outer = i % 2 == 0 }
     end
     local solid, clear = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 0)
@@ -783,7 +782,7 @@ function ns.BuildArtFrame(main, id, mover)
         local file, uw, uh, fw, fh, dw, point, x, y, sub = unpack(o)
         if crest or file ~= "Crest" then
             local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
-            tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
+            tex:SetTexture(ns.ArtFile(set, file))
             tex:SetTexCoord(0, uw / fw, 0, uh / fh)
             tex:SetSize(dw, dw * uh / uw)
             tex:SetPoint("CENTER", art, point, x, y)
@@ -799,7 +798,7 @@ function ns.BuildArtFrame(main, id, mover)
             for _, o in ipairs(pair) do
                 local file, uw, uh, fw, fh, dw, point, x, y, sub = unpack(o)
                 local tex = art:CreateTexture(nil, "ARTWORK", nil, sub)
-                tex:SetTexture(MEDIA .. set.folder .. "\\" .. file)
+                tex:SetTexture(ns.ArtFile(set, file))
                 tex:SetTexCoord(0, uw / fw, 0, uh / fh)
                 tex:SetSize(dw, dw * uh / uw)
                 tex:SetPoint("CENTER", art, point, x, y)

@@ -2,6 +2,7 @@
 -- opened, in a stand-in where any frame method works. It can't check how
 -- things look, but it catches code that would stop with an error.
 local forever = require("tests.forever")
+local helper = require("tests.helper")
 local CLOTH, SWORD = 2589, 2488
 
 local function Load(extra, onlyOne, more)
@@ -248,16 +249,27 @@ describe("the bag window with everything loaded", function()
     it("paints the scroll bar in themes that have one, and a plain one in the rest", function()
         local _, ns, errors = Load()
         local bar = ns.SlimScroll(nil).bar
-        for id, set in pairs(ns.ART_SETS) do
+        for _, th in ipairs(ns.THEMES) do
             local plain = { 1, 1, 1 }
-            bar:Paint({ art = id, trim = plain })
-            assert.equal(ns.PAINTED_BARS[id] and "Interface\\AddOns\\dbag\\Media\\" .. set.folder .. "\\Scroll" or nil, bar.picture)
-            if bar.picture then
-                local f = assert(io.open("Media/" .. set.folder .. "/Scroll.tga", "rb"))
-                assert.equal(18 + 64 * 256 * 4, f:seek("end")); f:close()
-            end
+            bar:Paint({ art = th.art, trim = plain })
+            assert.equal(th.art == nil, bar.picture == nil)
+            if bar.picture then assert.equal(18 + 64 * 256 * 4, (helper.DCoreFile(bar.picture)), bar.picture) end
             bar:Paint({ trim = plain }); assert.is_nil(bar.picture)
         end
+        assert.same({}, errors)
+    end)
+
+    it("tells the other addons which theme and font are picked", function()
+        local game, ns, errors = Load()
+        local shared = game.env.dCore.shared
+        assert.equal(ns.Theme().id, shared.theme)
+        assert.equal("game", shared.font)
+        ns.SetTheme("kaldorei"); assert.equal("kaldorei", shared.theme)
+        for _, style in ipairs({ "GameFontDisableSmall", "GameFontHighlight", "GameFontHighlightLarge", "GameFontHighlightSmall",
+            "GameFontNormal", "GameFontNormalLarge", "GameFontNormalSmall", "NumberFontNormal", "NumberFontNormalSmall" }) do
+            game.env[style] = { GetFont = function() return "game.ttf", 12, "" end }
+        end
+        game.env.dbagDB.font = "marcellus"; ns.ApplyFonts(); assert.equal("marcellus", shared.font)
         assert.same({}, errors)
     end)
 

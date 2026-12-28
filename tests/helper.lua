@@ -46,4 +46,27 @@ function helper.Ids(bags, slots)
     return out
 end
 
+-- A file of dCore's, by the path the game would load ("Interface\\AddOns\\dCore\\Media\\...").
+-- Returns its size in bytes (nil if dCore has no such file) from the list in
+-- dCore-media.txt, and its contents if the dcore repo is next to this one. On
+-- GitHub it isn't, so checks of what's in a picture only run on a computer with both.
+local sizes
+function helper.DCoreFile(path)
+    if not sizes then
+        sizes = {}
+        for line in io.lines("tests/dCore-media.txt") do
+            local file, size = line:match("^(%S+) (%d+)$")
+            if file then sizes[file] = tonumber(size) end
+        end
+    end
+    local file = path:match("^Interface\\AddOns\\dCore\\Media\\(.+)$")
+    if not file then return nil end
+    file = file:gsub("\\", "/")
+    if not file:find("%.%w+$") then file = file .. ".tga" end -- the game adds it for pictures
+    local f = io.open((os.getenv("DCORE") or "../dcore") .. "/Media/" .. file, "rb")
+    local data = f and f:read("*a")
+    if f then f:close() end
+    return sizes[file], data
+end
+
 return helper

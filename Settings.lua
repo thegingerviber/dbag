@@ -362,7 +362,7 @@ function Sections.Look(p, x, y)
     local fontOptions, group = {}, nil
     for _, f in ipairs(ns.FONTS) do
         if f.group and f.group ~= group then group = f.group; fontOptions[#fontOptions + 1] = { header = L[group] } end
-        fontOptions[#fontOptions + 1] = { value = f.id, text = f.name, font = f }
+        fontOptions[#fontOptions + 1] = { value = f.id, text = L[f.name], font = f }
     end
     y = Dropdown(p, L["Font"], x, y, fontOptions, function() return ns.Font().id end, function(v)
         dbagDB.font = v

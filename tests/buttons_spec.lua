@@ -1,9 +1,11 @@
 -- Buttons that follow the theme (Buttons.lua)
+local helper = require("tests.helper")
+
 local function Themes()
     local ns, env = {}, setmetatable({}, { __index = _G }) -- dCore makes one global, so keep it to this test
     setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {})
     setfenv(assert(loadfile("Theme.lua")), env)("dbag", ns)
-    return ns
+    return ns, env.dCore
 end
 
 -- A texture, font or button that remembers what's done to it
@@ -40,15 +42,16 @@ local function Thing(kind)
 end
 
 local function Setup()
-    local ns, repaint = Themes(), {}
+    local ns, dCore = Themes()
+    local repaint = {}
     assert(loadfile("Art.lua"))("dbag", ns)
     local current = "hunterpack"
     ns.Theme = function() return ns.THEME_BY_ID[current] end
     ns.Themed = function(fn) repaint[#repaint + 1] = fn; fn(ns.Theme()) end
     local chunk = assert(loadfile("Buttons.lua"))
-    setfenv(chunk, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {} }, { __index = _G }))
+    setfenv(chunk, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {}, dCore = dCore }, { __index = _G }))
     chunk("dbag", ns)
-    return ns, function(id) current = id; for _, fn in ipairs(repaint) do fn(ns.Theme()) end end
+    return ns, function(id) current = id; for _, fn in ipairs(repaint) do fn(ns.Theme()) end end, dCore
 end
 
 local function RedButton()
@@ -67,7 +70,7 @@ end
 
 describe("themed buttons", function()
     it("hide the red art on a painted theme, and bring it back on Blizzard's", function()
-        local ns, Theme = Setup()
+        local ns, Theme, dCore = Setup()
         Theme("kaldorei")
         local b, red, words = RedButton()
         ns.ButtonFace(b)
@@ -75,7 +78,8 @@ describe("themed buttons", function()
         assert.equal(0, red.alpha)
         assert.equal(1, words.alpha)
         assert.is_true(fill.shown)
-        assert.same(ns.ButtonInk(ns.Theme()), b.normal.color)
+        local c = dCore.Ink(ns.Theme())
+        assert.same({ c[1], c[2], c[3] }, b.normal.color)
         Theme("blizzard")
         assert.equal(1, red.alpha)
         assert.is_false(fill.shown)
@@ -108,12 +112,12 @@ describe("themed buttons", function()
     end)
 
     it("colour dBag's own symbols, or hide them where the game has its own", function()
-        local ns, Theme = Setup()
+        local ns, Theme, dCore = Setup()
         local b, icon = Thing("Button"), Thing("Texture")
         b.regions = { Thing("Texture"), icon }
         ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 } })
         assert.equal(1, icon.alpha)
-        assert.equal(ns.ButtonInk(ns.Theme())[1], icon.color[1])
+        assert.equal(dCore.Ink(ns.Theme())[1], icon.color[1])
         Theme("blizzard")
         assert.same({ 1, 0.89, 0.1 }, icon.color)
         local c, cross = Thing("Button"), Thing("Texture")
@@ -129,12 +133,12 @@ describe("themed buttons", function()
         local b, icon = Thing("Button"), Thing("Texture")
         b.regions = { icon }
         ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 }, symbol = "Lock" })
-        assert.is_truthy(icon.file:find("Hunter\\Icons", 1, true))
+        assert.is_truthy(icon.file:find("dCore\\Media\\Icons\\hunter", 1, true))
         assert.same({ 0.25, 0.5, 0, 0.5 }, icon.coord)
         b:SetSymbol("Letter")
         assert.same({ 0.25, 0.5, 0.5, 1 }, icon.coord)
         Theme("kaldorei")
-        assert.is_truthy(icon.file:find("Kaldorei\\Icons", 1, true))
+        assert.is_truthy(icon.file:find("dCore\\Media\\Icons\\kaldorei", 1, true))
         Theme("blizzard")
         assert.is_truthy(icon.file:find("Media\\Letter", 1, true))
         assert.same({ 0, 1, 0, 1 }, icon.coord)
@@ -154,15 +158,14 @@ describe("themed buttons", function()
     end)
 
     it("have a symbols file for every painted theme", function()
-        local ns = Setup()
+        local ns, _, dCore = Setup()
         local found = 0
         for _, th in ipairs(ns.THEMES) do
-            assert.equal(th.native or false, ns.IconSet(th) == nil)
-            if not th.native then
+            local file = dCore.Art("Icons", th)
+            assert.equal(th.native or false, file == nil)
+            if file then
                 found = found + 1
-                local f = assert(io.open("Media/" .. ns.ART_SETS[th.art].folder .. "/Icons.tga", "rb"), th.id)
-                assert.equal(18 + 128 * 64 * 4, #f:read("*a"))
-                f:close()
+                assert.equal(18 + 128 * 64 * 4, (helper.DCoreFile(file)), file)
             end
         end
         assert.equal(20, found)
@@ -175,7 +178,7 @@ describe("themed buttons", function()
         local function Art()
             local out = {}
             for _, t in ipairs(b.regions) do
-                if t.file and t.file:find("Hunter\\Buttons", 1, true) then out[#out + 1] = t end
+                if t.file and t.file:find("dCore\\Media\\Buttons\\hunter", 1, true) then out[#out + 1] = t end
             end
             return out
         end
@@ -187,7 +190,7 @@ describe("themed buttons", function()
         assert.near((4 + 34 + 130) / 256, art[3].coord[2], 1e-6) -- 66 wide at half size: 13 stitches
         b.w = 400; b:Run("OnSizeChanged"); assert.near((4 + 34 + 180) / 256, art[3].coord[2], 1e-6)
         Theme("kaldorei") -- no stitches: cut to the pixel
-        assert.is_truthy(art[1].file:find("Kaldorei\\Buttons", 1, true))
+        assert.is_truthy(art[1].file:find("dCore\\Media\\Buttons\\kaldorei", 1, true))
         b.w = 100; b:Run("OnSizeChanged"); assert.near((4 + 34 + 132) / 256, art[3].coord[2], 1e-6)
         Theme("blizzard")
         for _, t in ipairs(art) do assert.is_false(t.shown) end
@@ -202,7 +205,7 @@ describe("themed buttons", function()
         ns.ButtonFace(b, { icon = icon, symbol = "Gear" })
         local n = 0
         for _, t in ipairs(b.regions) do
-            if t.file and t.file:find("Hunter\\Buttons", 1, true) then
+            if t.file and t.file:find("dCore\\Media\\Buttons\\hunter", 1, true) then
                 n = n + 1
                 assert.same({ 4 / 256, 52 / 256, 64 / 128, 112 / 128 }, t.coord)
             end
@@ -217,7 +220,7 @@ describe("themed buttons", function()
         ns.ButtonFace(b, { icon = icon, symbol = "Letter", wide = true })
         local n = 0
         for _, t in ipairs(b.regions) do
-            if t.file and t.file:find("Hunter\\Buttons", 1, true) then
+            if t.file and t.file:find("dCore\\Media\\Buttons\\hunter", 1, true) then
                 n = n + 1
                 assert.equal(4 / 128, t.coord[3])
             end
@@ -226,18 +229,16 @@ describe("themed buttons", function()
     end)
 
     it("have a buttons file for every painted theme, dark enough for the words", function()
-        local ns = Setup()
+        local ns, _, dCore = Setup()
         local found = 0
         for _, th in ipairs(ns.THEMES) do
             local file = ns.ButtonArt(th)
             assert.equal(th.native or false, file == nil)
             if file then
                 found = found + 1
-                local f = assert(io.open("Media/" .. ns.ART_SETS[th.art].folder .. "/Buttons.tga", "rb"), th.id)
-                local data = f:read("*a")
-                f:close()
-                assert.equal(18 + 256 * 128 * 4, #data)
-                for _, box in ipairs({ { 60, 200, 20, 36 }, { 16, 40, 78, 98 } }) do -- where the words and symbols go
+                local size, data = helper.DCoreFile(file)
+                assert.equal(18 + 256 * 128 * 4, size, file)
+                for _, box in ipairs(data and { { 60, 200, 20, 36 }, { 16, 40, 78, 98 } } or {}) do -- where the words and symbols go
                     local sum, n = { 0, 0, 0 }, 0
                     for y = box[3], box[4] do
                         for x = box[1], box[2] do
@@ -248,7 +249,7 @@ describe("themed buttons", function()
                         end
                     end
                     for k = 1, 3 do sum[k] = sum[k] / n / 255 end
-                    local ratio = (Light(ns.ButtonInk(th)) + 0.05) / (Light(sum) + 0.05)
+                    local ratio = (Light(dCore.Ink(th)) + 0.05) / (Light(sum) + 0.05)
                     assert.is_true(ratio >= 4.5, th.id .. " contrast " .. ratio)
                 end
             end
@@ -284,7 +285,7 @@ describe("themed buttons", function()
         local ns = Setup()
         assert(loadfile("Window.lua"))("dbag", ns)
         for id in pairs(ns.PAINTED_BACKS) do
-            for _, name in ipairs({ "BackBags", "BackMail", "BackSettings" }) do
+            for _, name in ipairs({ "BackBags", "BackMail" }) do
                 local path = "Media/" .. ns.ART_SETS[id].folder .. "/" .. name .. ".tga"
                 local f = assert(io.open(path, "rb"), path)
                 local lo, hi = f:read(18):byte(13, 14) -- the width: a power of two, and square
@@ -293,6 +294,9 @@ describe("themed buttons", function()
                 assert.equal(18 + size * size * 4, f:seek("end"), path)
                 f:close()
             end
+            local file = ns.ArtFile(ns.ART_SETS[id], "BackSettings")
+            local size = helper.DCoreFile(file)
+            assert.is_true(size == 18 + 512 * 512 * 4 or size == 18 + 1024 * 1024 * 4, file)
         end
     end)
 end)

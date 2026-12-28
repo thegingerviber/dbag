@@ -13,6 +13,7 @@ The window's middle is marked with a thin line so centring can be judged.
 import re
 import sys
 from PIL import Image, ImageDraw
+from shared_art import shared
 
 DBAG = '/home/claude/dbag'
 args = [a for a in sys.argv[1:]]
@@ -63,7 +64,7 @@ for name, uw, uh, fw, fh, dw, point, x, y, sub in sorted(orns, key=lambda o: int
         x, y, dw = over[name]
     if point not in ('TOP', 'LEFT', 'RIGHT'):
         continue
-    im = Image.open(M + name + '.tga').convert('RGBA').crop((0, 0, uw, uh))
+    im = Image.open(shared(folder, name) if name == 'Crest' else M + name + '.tga').convert('RGBA').crop((0, 0, uw, uh))
     h = dw * uh / uw
     im = im.resize((int(round(dw)), int(round(h))))
     if point == 'TOP':

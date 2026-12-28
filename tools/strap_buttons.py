@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Cuts every theme's buttons from its own header band, so they're the same
-material with the same trim at the same size: Media/<Folder>/Buttons.tga.
+material with the same trim at the same size: dCore's Media/Buttons.
 
 Usage: python3 tools/strap_buttons.py <Media folder>
-Reads each MiniHeader.tga (its top 80 rows are the band; it repeats every 256).
-Buttons.tga is 256 x 128: a long button at (4, 4) 248 x 48, whose outer CAP
+Reads each theme's MiniHeader, in dCore too (its top 80 rows are the band; it repeats every 256).
+Each file is 256 x 128: a long button at (4, 4) 248 x 48, whose outer CAP
 pixels are its ends, and a square one at (4, 64) 48 x 48. Buttons.lua holds the
 same numbers.
 """
@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
+from shared_art import shared
 
 W, H, BAND, KEEP, ROUND, EDGE = 248, 48, 80, 15, 9, 6
 STITCHED = {"Hunter": (26, 10)}  # stitches across the band, and how far apart they come out (Buttons.lua's STITCH)
@@ -67,8 +68,9 @@ def finish(im):
 
 
 def main(media):
-    for source in sorted(Path(media).glob("*/MiniHeader.tga")):
-        name = source.parent.name
+    for frame in sorted(Path(media).glob("*/Frame.tga")):
+        name = frame.parent.name
+        source = shared(name, "MiniHeader")
         band = Image.open(source).convert("RGB").crop((0, 0, 256, BAND))
         if name in STITCHED:
             count, apart = STITCHED[name]
@@ -81,7 +83,7 @@ def main(media):
         r, g, b, a = out.transpose(Image.FLIP_TOP_BOTTOM).split()
         data = Image.merge("RGBA", (b, g, r, a)).tobytes()
         head = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 256, 128, 32, 8)
-        (source.parent / "Buttons.tga").write_bytes(head + data)
+        shared(name, "Buttons").write_bytes(head + data)
 
 
 if __name__ == "__main__":

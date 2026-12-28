@@ -2,12 +2,12 @@
 -- the same painted frame as the bag, following the Theme and Frame design
 -- settings, plus a slim scroll bar in the theme's colour.
 
-local ADDON, ns = ...
+local _, ns = ...
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local FULL_SCALE = 0.55 -- the full frame is painted for the big bag window
 
--- Themes with their own painted backgrounds (tools/make_backs.py): BackBags.tga
--- behind the bags, BackMail.tga in Send to alts, BackSettings.tga in Settings. The rest have a plain colour.
+-- Themes with their own painted backgrounds (tools/make_backs.py): BackBags
+-- behind the bags, BackMail in Send to alts, BackSettings (in dCore) in Settings. The rest have a plain colour.
 ns.PAINTED_BACKS = {
     hunter = true, rogue = true, paladin = true, warrior = true, priest = true, mage = true, warlock = true,
     shaman = true, druid = true, stormwind = true, ironforge = true, gnomeregan = true, kaldorei = true,
@@ -19,7 +19,7 @@ ns.PAINTED_BACKS = {
 -- plain colour. Call ns.FitBack when the window changes size.
 function ns.PaintBack(tex, name, th, alpha)
     local set = name and th.art and ns.PAINTED_BACKS[th.art] and ns.ART_SETS and ns.ART_SETS[th.art]
-    tex.picture = set and "Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. set.folder .. "\\" .. name or nil
+    tex.picture = set and ns.ArtFile(set, name) or nil
     if tex.picture then
         tex:SetTexture(tex.picture)
         tex:SetVertexColor(1, 1, 1, alpha)
@@ -31,7 +31,7 @@ function ns.PaintBack(tex, name, th, alpha)
     end
 end
 function ns.FitBack(tex)
-    if tex.picture then tex:SetTexCoord(ns.Logic.Cover(tex:GetWidth(), tex:GetHeight())) end
+    if tex.picture then tex:SetTexCoord(dCore.Cover(tex:GetWidth(), tex:GetHeight())) end
 end
 
 -- Makes `f` follow the theme. Call it after setting f's own OnShow.
@@ -131,11 +131,9 @@ end
 -- scroll.bar:Paint(theme) colours it, and scroll.OnScrolled is called as it moves.
 -- The bar is dBag's own, not the game's slider, so the thumb always follows the
 -- mouse and a click above or below it jumps there.
--- Themes listed in PAINTED_BARS have a painted one (tools/make_scroll.py): all of
--- the ones with painted backgrounds.
-ns.PAINTED_BARS = ns.PAINTED_BACKS
+-- Painted themes have a painted one, in dCore (tools/make_scroll.py).
 
--- One part of Scroll.tga (64 x 256, 12/7 of its real size): a top, a middle that
+-- One part of its picture (64 x 256, 12/7 of its real size): a top, a middle that
 -- stretches and a bottom, laid along `on`. x: its left in the picture, tall: its
 -- height there, last: how much of each end keeps its shape
 local function BarPart(bar, on, layer, x, tall, last)
@@ -207,8 +205,7 @@ function ns.SlimScroll(parent)
         LightHandle(lit and 1 or 0.85)
     end
     function bar:Paint(th)
-        local set = th.art and ns.PAINTED_BARS[th.art] and ns.ART_SETS and ns.ART_SETS[th.art]
-        bar.picture = set and "Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. set.folder .. "\\Scroll" or nil
+        bar.picture = dCore.Art("Scroll", th)
         PaintTrack(bar.picture)
         PaintHandle(bar.picture)
         track:SetShown(not bar.picture)
