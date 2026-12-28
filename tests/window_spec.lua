@@ -510,6 +510,24 @@ describe("locked items in the window", function()
         assert.same({}, errors)
     end)
 
+    it("lock from a real Ctrl+right-click, and only then, with settings saved before locking existed", function()
+        local extra = { dbagDB = { schema = 4, keys = { ah = "ctrl", vendor = "alt", mail = "altright" } } }
+        for k, v in pairs(KEYS) do extra[k] = v end
+        local game, ns, errors = Load(extra)
+        ns.ShowBags(); game.RunTimers()
+        assert.equal("ctrlright", game.env.dbagDB.keys.keep)
+        local button
+        for _, f in ipairs(game.frames) do if f.GetName and f:GetName() == "dbagItem_0_1" then button = f end end
+        rawset(button, "GetID", function() return 1 end)
+        rawset(button, "GetParent", function() return { GetID = function() return 0 end } end)
+        local function Press() button:GetScript("PreClick")(button, "RightButton"); game.RunTimers() end
+        Press(); assert.is_false(ns.IsLocked(CLOTH)) -- a plain right-click is the game's
+        ctrl = true
+        Press(); assert.is_true(ns.IsLocked(CLOTH))
+        Press(); assert.is_false(ns.IsLocked(CLOTH))
+        assert.same({}, errors)
+    end)
+
     it("can't be dropped on Vendor, or on an alt's name", function()
         local held
         local extra = { GetCursorInfo = function() if held then return "item", held end end }
