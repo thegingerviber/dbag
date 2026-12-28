@@ -561,7 +561,6 @@ function Logic.ArtAccents(set, w)
         local keep = {
             { top.rowX, top.rowY - 15, top.rowX + k.rowW, top.rowY + 15 },                            -- tabs
             { w - top.closeOffset - k.buttonsW, top.buttonsY - 11, w - top.closeOffset, top.buttonsY + 11 }, -- buttons
-            { w - top.searchInset - k.searchW, top.searchY, w - top.searchInset, top.searchY + 22 },     -- search
             { k.PADDING, top.headerH, w - k.PADDING, top.headerH + 1 },                                 -- items start
         }
         for _, a in ipairs(pair) do
@@ -621,16 +620,16 @@ Logic.ClearOfArt = Clear
 
 -- The top of a painted theme's window, laid out the same on every theme so
 -- nothing jumps about when you switch (Dave, 18 Dec): the view tabs, Bags/Bank
--- and character picker (k.rowW wide) on one line with the title-bar buttons,
--- and the search box on its own line under the buttons. The line sits the
+-- and character picker (k.rowW wide) on one line with the title-bar buttons
+-- (search is one of them), and the items straight under it. The line sits the
 -- same distance below the frame's top border, and the tabs and buttons the
 -- same distance in from its left and right borders, on every theme, so a
 -- frame with thin bars doesn't leave a gap. The title sits on the plate. Too
 -- narrow for the line and dbag widens the window (Logic.ArtMinWidth).
 -- Returns closeOffset, buttonsY (the line's centre, down from the top),
--- rowX, rowY (= buttonsY), searchInset, searchY (the search box's top),
--- searchBelow (always false: it has its own line already) and headerH (where
--- the items and sidebar start), or nil if it doesn't fit at this width.
+-- rowX, rowY (= buttonsY) and headerH (where the items and sidebar start: a
+-- little lower on frames whose corners hang into them), or nil if it doesn't
+-- fit at this width.
 -- bottomBand: the room between the frame's bottom border and the items, for
 -- the footer, the same on every theme (Logic.ArtLayout).
 Logic.ART_TOP = { topGap = 54, borderGap = 52, bottomBand = 40 }
@@ -642,23 +641,37 @@ function Logic.ArtTopRow(set, w, k)
     local top = set.inner[3] * set.scale - set.outset
     local rowX, off, by = left + F.borderGap, right + F.borderGap, top + F.topGap
     if rowX + k.rowW + 8 + k.buttonsW + off > w then return nil end -- the line doesn't fit
-    local sy = by + 11 + 6
-    local headerH = sy + 22 + 12
+    local headerH = by + 11 + 12
     local parts = Logic.ArtParts(set, w, 2000, true) -- accents give way (Logic.ArtAccents)
     if not Clear({ w - off - k.buttonsW, by - 11, w - off, by + 11 }, parts, gap) then return nil end
     if not Clear({ rowX, by - 15, rowX + k.rowW, by + 15 }, parts, gap) then return nil end
-    if not Clear({ w - off - k.searchW, sy, w - off, sy + 22 }, parts, gap) then return nil end
-    if not Clear({ k.PADDING, headerH, w - k.PADDING, headerH + 1 }, parts, gap) then return nil end -- items start clear
-    return { closeOffset = off, buttonsY = by, rowX = rowX, rowY = by, searchInset = off,
-        searchY = sy, searchBelow = false, headerH = headerH }
+    local lowest = headerH + 40
+    while not Clear({ k.PADDING, headerH, w - k.PADDING, headerH + 1 }, parts, gap) do -- items start clear
+        headerH = headerH + 1
+        if headerH > lowest then return nil end
+    end
+    return { closeOffset = off, buttonsY = by, rowX = rowX, rowY = by, headerH = headerH }
+end
+
+-- The search bar, opened from its button: it reaches left from the button's
+-- right edge. room: the free space left of the button, or nil when nothing's
+-- there; pickerW: the character picker beyond it. Too little room and it takes
+-- the picker's place, and the envelope's as well if it'd still be too short to
+-- type in. Returns its width, and whether it covers the picker and envelope.
+Logic.SEARCH_BAR = { width = 172, least = 140, button = 22, letter = 39 }
+function Logic.SearchBar(room, pickerW)
+    local B = Logic.SEARCH_BAR
+    if not room or room - 8 >= B.width - B.button then return B.width, false, false end
+    local w = math.min(B.width, B.button + math.max(room, 0) + pickerW)
+    if w >= B.least then return w, true, false end
+    return math.min(B.width, w + B.letter), true, true
 end
 
 -- Where dbag's own parts go in a painted theme, so none of them touches the
 -- artwork. k: the window's layout sizes (BORDER, TITLE_H, PADDING, HEADER_H,
 -- SIDE_BOTTOM: how far up from the bottom the sidebar and items end) and the
 -- room the parts need (buttonsW, footerLeftW, footerRightW, textH, gap). Returns nil and a reason if something can't fit.
---   closeOffset, buttonsY, rowX, rowY, searchInset, searchY, searchBelow,
---                headerH: the top of the window
+--   closeOffset, buttonsY, rowX, rowY, headerH: the top of the window
 --                (see Logic.ArtTopRow)
 --   footerY:     the footer text's bottom, up from the window's bottom
 --   footerLeft, footerRight: the footer text's start, in from each side
@@ -1150,14 +1163,10 @@ end
 --   chromeW  = the window's width besides its item grid
 --   chromeH  = its height besides the top (header) and the item grid
 --   headerH  = the top's height; topFor(w) = headerH, counted for a painted
---              theme (true when that height already counts the search box's
---              own row)
+--              theme
 --   perSection = height each section adds besides its rows (heading, gaps)
 --   spacing  = gap between slots;  sideH = the sidebar's height below the top
 --   artMinW  = a painted theme's narrowest window
---   toolbarW = the narrowest window the usual tabs row and search box fit in
---              side by side; narrower, the search box takes its own row,
---              searchRow high
 -- }
 -- Nothing in it depends on the window's current size, so asking again gives
 -- the same answer. Aims for a window no taller than 80% of the screen and no
@@ -1169,11 +1178,8 @@ function Logic.WindowSizeFor(need, cols, size)
     local sp = need.spacing or 4
     local w = (need.chromeW or 0) + cols * (size + sp) - sp
     w = math.max(w, need.artMinW or 0)
-    local header, counted = need.headerH or 0, false
-    if need.topFor then header, counted = need.topFor(w) end
-    if not counted and w < (need.toolbarW or 0) then
-        header = header + (need.searchRow or 0) -- the search box goes on its own row
-    end
+    local header = need.headerH or 0
+    if need.topFor then header = need.topFor(w) end
     local grid = 0
     for _, v in ipairs(need.views or { need }) do
         local plus, per, gh = v.plus or need.plus or 0, v.perSection or need.perSection or 0, 0

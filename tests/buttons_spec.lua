@@ -163,6 +163,26 @@ describe("themed buttons", function()
         assert.equal(20, found)
     end)
 
+    it("have a search symbol of their own for every theme, in its own file", function()
+        local ns, Theme = Setup()
+        local b, icon = Thing("Button"), Thing("Texture")
+        b.regions = { icon }
+        ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 }, symbol = "Search" })
+        local seen = {}
+        for _, th in ipairs(ns.THEMES) do
+            Theme(th.id)
+            local path = "Media/" .. (th.native and "" or ns.ART_SETS[th.art].folder .. "/") .. "Search"
+            assert.is_truthy(icon.file:find((path:gsub("/", "\\")), 1, true), th.id)
+            assert.same({ 0, 1, 0, 1 }, icon.coord)
+            local f = assert(io.open(path .. ".tga", "rb"), path)
+            local data, side = f:read("*a"), th.native and 64 or 32
+            f:close()
+            assert.equal(18 + side * side * 4, #data)
+            assert.is_nil(seen[data], th.id .. " has another theme's symbol")
+            seen[data] = true
+        end
+    end)
+
     it("are cut from the theme's own art, to fit their size", function()
         local ns, Theme = Setup()
         local b = RedButton()

@@ -23,6 +23,7 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
   - **Post to me** (Requests.lua): the request is saved on the character who has the item (`rec.requests`), and `Logic.ApplyRequests` turns it into ordinary Mail to Alt marks when you log on to them. Taking a stack off ends the request
   - **View buttons** (Dave's OK on the picture, 28 December): Categories, One Bag, By Bag, Bags, Bank and the character picker are straps like the title-bar buttons on painted themes (`ns.ButtonFace` with `choice`, `b:SetChosen`). The chosen one is lit with a gold edge (Media/Chosen.tga, tools/make_chosen.py). The Blizzard theme keeps the old strip
   - **How many** (Requests.lua, Dave's ask, 28 December): the envelope still asks for all in one click, then the amount shows under the row. The request keeps `want` (nil = all) and its marks keep `n`. Mail.lua splits the stack into a free ordinary bag slot when you press Send now. `C_Container.SplitContainerItem` from an addon isn't confirmed on Forever yet
+  - **Search button** (`BuildSearch` in Core.lua, Dave's OK on the picture, 28 December): search is a button left of the envelope that opens into a bar in the same row, so the search row is gone and the items start higher (`Logic.ArtTopRow`; the Orc and Zandalari full frames start a little lower, clear of their corners). Escape, the magnifying glass, its X, or a click elsewhere while it's empty closes it. `Logic.SearchBar` decides what it covers in a narrow window. Each theme's symbol is `Media/<Folder>/Search.tga`, drawn by `tools/search_icons.py`. The narrowest full-frame windows are 20 to 30 wider, for the extra button
 - **In progress:** collapsible sections, and the shrinking squares fix. Phase: **Concept**, not started
 
 ## Collapsible sections: agreed with Dave, 22 December
@@ -77,7 +78,7 @@ Still to agree with Dave:
 - [ ] The window draws on every painted theme (a calculation error once stopped it drawing)
 - [ ] No endless loop on any theme, with short and long character names (Horde and Alliance did this)
 - [ ] Picking up an item doesn't make the window jump or bring back every empty section
-- [ ] The character picker never overlaps the search box in a narrow window
+- [ ] In a narrow window the open search bar takes the character picker's place, and the picker comes back when it closes
 - [ ] Auto-size gives the same answer when pressed twice, and in every view
 - [ ] Buttons change with the theme straight away, and turn red again on the Blizzard theme
 - [ ] The panel reaches the frame on every side, with no gap showing the world behind (Druid)
@@ -120,7 +121,7 @@ Still to agree with Dave:
 ## Decisions
 - Feedback comes through CurseForge comments only. The in-game links were removed on 3 December.
 - `/dbag` opens settings and `/dbag bags` opens the bags.
-- On painted themes, the buttons, tabs and search box stay in the same place on every theme. The Blizzard theme keeps its own layout.
+- On painted themes, the buttons (search is one) and tabs stay in the same place on every theme. The Blizzard theme keeps its own layout.
 - Names are centred on their plates, and heads rest on top of the plate.
 - With the sidebar showing, items are dropped on its category names to reach hidden sections.
 

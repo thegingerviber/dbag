@@ -10,7 +10,7 @@ end
 
 -- the window's real layout sizes (Core.lua) and the room dbag's parts need
 local K = { BORDER = 10, TITLE_H = 34, PADDING = 22, HEADER_H = 104, SIDE_BOTTOM = 44,
-    buttonsW = 136, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, searchW = 150, rowW = 540 }
+    buttonsW = 161, footerLeftW = 200, footerRightW = 130, textH = 12, gap = 3, rowW = 540 }
 
 -- Reads an uncompressed 32-bit TGA strip; says whether every line across
 -- its repeating direction has something drawn in it.
@@ -64,7 +64,7 @@ describe("painted themes", function()
                 assert.same({}, Logic.ArtAccents(set, 700))
             end)
 
-            it("pair " .. key .. " gives way to the tabs row and search box", function()
+            it("pair " .. key .. " gives way to the tabs row and buttons", function()
                 set.accent = key
                 for w = set.minWidth, 1600, 10 do
                     local top = Logic.ArtTopRow(set, w, K)
@@ -72,9 +72,9 @@ describe("painted themes", function()
                     if top and #shown > 0 then
                         local parts = Logic.ArtParts(set, w, 2000)
                         for _, r in ipairs({ { top.rowX, top.rowY - 15, top.rowX + K.rowW, top.rowY + 15 },
-                            { w - top.searchInset - K.searchW, top.searchY, w - top.searchInset, top.searchY + 22 } }) do
+                            { w - top.closeOffset - K.buttonsW, top.buttonsY - 11, w - top.closeOffset, top.buttonsY + 11 } }) do
                             local ok, hit = Logic.ClearOfArt(r, parts, 0)
-                            assert.is_true(ok, ("the tabs row or search box hits the %s at width %d"):format(tostring(hit), w))
+                            assert.is_true(ok, ("the tabs row or buttons hit the %s at width %d"):format(tostring(hit), w))
                         end
                     end
                 end
@@ -110,9 +110,8 @@ describe("painted themes", function()
     it("lays the top out the same on every theme, measured from the frame's borders (Dave, 18 Dec)", function()
         -- the minimalist frames share their own distances (set.top), so each
         -- design is the same across all its themes
-        local belowBy = {}
         for id, set in pairs(SETS) do
-            local F, design = set.top or Logic.ART_TOP, set.mini and "mini" or "full"
+            local F = set.top or Logic.ART_TOP
             assert.equal(set.mini ~= nil, set.top ~= nil, id .. ": only the minimalist frames have their own distances")
             local left = set.inner[1] * set.scale - set.outset
             local right = set.inner[2] * set.scale - set.outset
@@ -126,11 +125,10 @@ describe("painted themes", function()
                 -- the same distance in from the side borders
                 assert.equal(left + F.borderGap, top.rowX, id)
                 assert.equal(right + F.borderGap, top.closeOffset, id)
-                -- the search box under the buttons, lined up with them
-                assert.equal(top.closeOffset, top.searchInset, id)
-                -- the items start the same distance below the line on every theme
-                belowBy[design] = belowBy[design] or (top.headerH - top.buttonsY)
-                assert.is_true(math.abs(belowBy[design] - (top.headerH - top.buttonsY)) < 0.01, id .. " at width " .. w)
+                -- the items start straight under the line on every theme, except
+                -- where the frame's corners hang into them
+                local below, corners = top.headerH - top.buttonsY, id == "horde" or id == "zandalari"
+                assert.is_true(math.abs(below - 23) < 0.01 or corners and below > 23 and below <= 41, id .. " at width " .. w)
             end
         end
     end)
@@ -221,9 +219,8 @@ describe("painted themes", function()
                         assert.is_true(by - 11 >= K.BORDER, "buttons too high")
                         clear({ w - lay.closeOffset - K.buttonsW, by - 11, w - lay.closeOffset, by + 11 }, "title-bar buttons")
                         clear({ lay.rowX, by - 15, lay.rowX + K.rowW, by + 15 }, "tabs row")
-                        clear({ w - lay.searchInset - K.searchW, lay.searchY, w - lay.searchInset, lay.searchY + 22 }, "search box")
                         assert.is_true(lay.rowX + K.rowW + 8 <= w - lay.closeOffset - K.buttonsW, "tabs run into the buttons")
-                        assert.is_true(lay.searchY >= by + 11 and lay.headerH >= lay.searchY + 22, "search box out of its line")
+                        assert.is_true(lay.headerH >= by + 11 + 12, "items run into the buttons")
                         local fb, ft = H - lay.footerY, H - lay.footerY - K.textH
                         clear({ lay.footerLeft, ft, lay.footerLeft + K.footerLeftW, fb }, "slots used")
                         clear({ w - lay.footerRight - K.footerRightW, ft, w - lay.footerRight, fb }, "gold")
