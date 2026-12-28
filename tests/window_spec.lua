@@ -703,6 +703,31 @@ describe("Found elsewhere and Post to me", function()
         assert.same({}, errors)
     end)
 
+    it("opens from the search button, and closes again when you're done", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); game.RunTimers()
+        local w = ns.bagWindow
+        local button, bar, box = w.searchButton, w.searchBar, w.search
+        local focus = false
+        rawset(box, "HasFocus", function() return focus end)
+        rawset(bar, "IsMouseOver", function() return false end)
+        local function Is(open) assert.equal(open, bar:IsShown()); assert.equal(not open, button:IsShown()) end
+        local function Open_() button:Click(); focus = true; Is(true) end
+        Is(false)
+        Open_(); bar:Click(); Is(false)                                   -- its magnifying glass
+        Open_(); bar:Fire("GLOBAL_MOUSE_DOWN"); Is(false)                 -- a click elsewhere, nothing typed
+        Open_(); Search(game, ns, "po"); assert.is_true(Found(game):IsShown())
+        Search(game, ns, ""); Is(true)                                    -- letters deleted: still typing
+        Search(game, ns, "potion")
+        bar:Fire("GLOBAL_MOUSE_DOWN"); focus = false; box:GetScript("OnEditFocusLost")(box); Is(true) -- the search stays
+        ns.ShowBags(); game.RunTimers(); Is(true)
+        box:GetScript("OnEscapePressed")(box); Is(false); assert.equal("", box:GetText())
+        box:GetScript("OnTextChanged")(box); game.RunTimers(); assert.is_false(Found(game):IsShown())
+        Open_(); Search(game, ns, "potion"); focus = false; Search(game, ns, ""); Is(false) -- the box's own X
+        Open_(); Search(game, ns, "potion"); w:GetScript("OnHide")(w); Is(false); assert.equal("", box:GetText())
+        assert.same({}, errors)
+    end)
+
     it("stays open while you type, and says so when nothing matches", function()
         local game, ns, errors = Open()
         Druid(game); ns.ShowBags(); game.RunTimers()

@@ -8,6 +8,7 @@ local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 -- Each painted theme has its own symbols, in dCore (dCore.Symbol lists them). The
 -- Blizzard theme uses the plain ones in Media, and has none beside a button's words.
+-- Search isn't in dCore yet: Media\<Folder>\Search.tga (tools/search_icons.py).
 
 -- A painted theme's buttons: dCore's Media\Buttons, 256 x 128 each, with a long
 -- one for words and a square one for symbols (tools/strap_buttons.py makes it).
@@ -135,7 +136,16 @@ function ns.ButtonFace(b, opts)
     end
     local function Symbol()
         local th = ns.Theme()
-        local painted = symbol ~= nil and dCore.Symbol(icon or beside, symbol, th)
+        local tex = icon or beside
+        local set = symbol == "Search" and th.art and ns.ART_SETS and ns.ART_SETS[th.art]
+        local painted = false
+        if set then
+            painted = true
+            tex:SetTexture(MEDIA .. set.folder .. "\\Search")
+            tex:SetTexCoord(0, 1, 0, 1)
+        elseif symbol then
+            painted = dCore.Symbol(tex, symbol, th)
+        end
         if icon and symbol and not painted then
             icon:SetTexture(MEDIA .. symbol)
             icon:SetTexCoord(0, 1, 0, 1)
