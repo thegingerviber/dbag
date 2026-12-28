@@ -1343,7 +1343,7 @@ local function Refresh()
     -- painted tops out again
     if main.tabBox then
         local sw, pw = main.viewSwitch and main.viewSwitch:GetWidth() or 0, main.charPicker and main.charPicker:GetWidth() or 0
-        local rowW = math.ceil((main.tabBox:GetWidth() + 18 + sw + 8 + pw) / 10) * 10
+        local rowW = math.ceil((main.tabBox:GetWidth() + 18 + sw + (main.pickerGap or 8) + pw) / 10) * 10
         if rowW ~= ART_K.rowW then
             ART_K.rowW = rowW
             for _, s in pairs(ns.ART_SETS or {}) do s._topK = nil end
@@ -1732,12 +1732,22 @@ local function CreateMainFrame()
         tab.text = ns.Text(tab, "GameFontHighlightSmall")
         tab.text:SetPoint("CENTER")
         tab.text:SetText(v.label)
-        ns.FlatHighlight(tab)
+        ns.ButtonFace(tab, { text = tab.text, choice = true })
+        tab.wash = ns.FlatHighlight(tab)
         tab:RegisterForClicks("LeftButtonUp")
         tab:SetScript("OnClick", function() SetView(v.id) end)
         function tab:Paint()
             local th, on = ns.Theme(), dbagDB.view == v.id
-            if on then
+            -- painted themes: straps like the title-bar buttons, as tall as them and
+            -- in line. The Blizzard theme: a strip with the chosen one filled in
+            local art = ns.ButtonArt(th) ~= nil
+            self:SetSize(art and 82 or 84, art and 22 or 24)
+            self:SetPoint("LEFT", art and (i - 1) * 85 or 4 + (i - 1) * 84, 0)
+            self.bg:SetShown(not art)
+            self.wash:SetShown(not art)
+            if art then
+                self:SetChosen(on)
+            elseif on then
                 self.bg:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 1)
                 self.text:SetTextColor(0.07, 0.05, 0.03)
             else
@@ -2027,8 +2037,14 @@ local function CreateMainFrame()
         titleLine:SetColorTexture(unpack(th.trim))
         main.title:SetTextColor(unpack(th.text))
         pRing:SetColorTexture(unpack(th.trim))
-        tabBox:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
-        for _, d in ipairs(tabBox.dividers) do d:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.45) end
+        local straps = ns.ButtonArt(th) ~= nil -- the view buttons stand on their own (tab:Paint)
+        tabBox:SetWidth(straps and 252 or 3 * 84 + 8)
+        tabBox:SetBackdropColor(0, 0, 0, straps and 0 or 0.45)
+        tabBox:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], straps and 0 or 0.35)
+        for _, d in ipairs(tabBox.dividers) do
+            d:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.45)
+            d:SetShown(not straps)
+        end
         side:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
         for _, row in pairs(side.rows) do row:Paint() end
         main.usedText:SetTextColor(unpack(th.muted))

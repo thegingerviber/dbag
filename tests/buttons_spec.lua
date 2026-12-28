@@ -190,6 +190,31 @@ describe("themed buttons", function()
         assert.is_true(art[1].shown)
     end)
 
+    it("light up the chosen one of a set, with an edge, and darken the rest", function()
+        local ns, Theme = Setup()
+        Theme("kaldorei")
+        local b, words = Thing("Button"), Thing("FontString")
+        ns.ButtonFace(b, { text = words, choice = true })
+        local ring, lit = {}, 0
+        local function Look()
+            ring, lit = {}, 0
+            for _, t in ipairs(b.regions) do
+                if t.file and t.file:find("Media\\Chosen", 1, true) then ring[#ring + 1] = t
+                elseif t.shown and t.file and t.file:find("Kaldorei\\Buttons", 1, true) then lit = lit + 1 end
+            end
+        end
+        Look()
+        assert.equal(3, #ring); assert.is_false(ring[1].shown); assert.equal(6, lit)
+        assert.equal(0.7, b.regions[1].color[1]); assert.same(ns.ButtonInk(ns.Theme()), words.color)
+        b:SetChosen(true); Look()
+        assert.is_true(ring[1].shown); assert.equal(9, lit); assert.equal(1, b.regions[1].color[1])
+        assert.is_true(words.color[1] > 0.95)
+        words.color = "Blizzard's"
+        Theme("blizzard"); Look()
+        assert.is_false(ring[1].shown); assert.equal("Blizzard's", words.color) -- left to the button's owner
+        Theme("mage"); Look(); assert.is_true(ring[2].shown)
+    end)
+
     it("use the square art behind a symbol on its own", function()
         local ns = Setup()
         local b, icon = Thing("Button"), Thing("Texture")
@@ -245,6 +270,9 @@ describe("themed buttons", function()
                     for k = 1, 3 do sum[k] = sum[k] / n / 255 end
                     local ratio = (Light(ns.ButtonInk(th)) + 0.05) / (Light(sum) + 0.05)
                     assert.is_true(ratio >= 4.5, th.id .. " contrast " .. ratio)
+                    for k = 1, 3 do sum[k] = math.min(sum[k] * 1.5, 1) end -- a chosen one, lit up
+                    ratio = (Light({ 1, 0.96, 0.88 }) + 0.05) / (Light(sum) + 0.05)
+                    assert.is_true(ratio >= 4.5, th.id .. " chosen contrast " .. ratio)
                 end
             end
         end
