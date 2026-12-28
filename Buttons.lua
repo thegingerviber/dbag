@@ -8,7 +8,8 @@ local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 -- Each painted theme has its own symbols: Media\<Folder>\Icons.tga, a grid four
 -- across and two down (tools/cut_icons.py makes it). The Blizzard theme uses the
--- plain ones in Media, and has none beside a button's words.
+-- plain ones in Media, and has none beside a button's words. Symbols that aren't
+-- in the grid have a file of their own beside it (Search.tga, tools/search_icons.py).
 local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter = 5, Done = 6, Sell = 7 }
 
 -- The theme's own symbols file, or nil
@@ -149,8 +150,11 @@ function ns.ButtonFace(b, opts)
         local th = ns.Theme()
         local set = symbol and ns.IconSet(th)
         local tex = icon or beside
-        if set then
-            local n = CELL[symbol]
+        local n = CELL[symbol]
+        if set and not n then
+            tex:SetTexture((set:gsub("Icons$", symbol)))
+            tex:SetTexCoord(0, 1, 0, 1)
+        elseif set then
             local x, y = n % 4, math.floor(n / 4)
             tex:SetTexture(set)
             tex:SetTexCoord(x / 4, (x + 1) / 4, y / 2, (y + 1) / 2)

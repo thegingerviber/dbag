@@ -1157,23 +1157,16 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 136, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
-    searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
-    searchRow = 28 } -- the search box's own row, in a narrow window
--- The tabs row and search box in their usual places, below the title bar
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 161, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
+    rowW = 540 } -- the view tabs, Bags/Bank and character picker together
+-- The tabs row in its usual place, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
-local SEARCH_ROW = 28 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
 local function PlaceToolbar()
     if not main.tabBox then return end
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("TOPLEFT", PADDING, TOOLBAR_Y)
-    main.search:ClearAllPoints()
-    main.search:SetPoint("TOPRIGHT", -PADDING, TOOLBAR_Y - 3 - (scan.searchBelow and SEARCH_ROW or 0))
+    scan.barRoom = nil -- the buttons are in the title bar, away from the tabs
 end
--- The narrowest window the usual tabs row and search box fit in side by
--- side; narrower, the search box goes on its own row under the tabs, so the
--- character picker never runs into it (KAN-52)
-local function ToolbarMinW() return PADDING + ART_K.rowW + 12 + ART_K.searchW + PADDING end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function ArtMinW(set)
     local c = artCache[set]
@@ -1193,8 +1186,7 @@ local function PlaceForArt(set, w, h)
     main.closeButton:SetPoint("RIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.buttonsY)
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("LEFT", main, "TOPLEFT", lay.rowX, -lay.rowY)
-    main.search:ClearAllPoints()
-    main.search:SetPoint("TOPRIGHT", main, "TOPRIGHT", -lay.searchInset, -lay.searchY)
+    scan.barRoom = w - lay.closeOffset - ART_K.buttonsW - lay.rowX - ART_K.rowW
     main.usedText:ClearAllPoints()
     main.usedText:SetPoint("BOTTOMLEFT", lay.footerLeft, lay.footerY)
     main.money:ClearAllPoints()
@@ -1279,12 +1271,13 @@ local function FinishLayout(y)
         chromeW = contentX + PADDING, chromeH = FOOTER_H + BORDER + (h - plainH),
         headerH = HEADER_H, topFor = main.art and ns.ArtTopFor or nil,
         sideH = sideH > 0 and (sideH - headerH) or 0,
-        artMinW = main.art and (ArtMinW(main.art.set)) or 0, toolbarW = ToolbarMinW(), searchRow = SEARCH_ROW,
+        artMinW = main.art and (ArtMinW(main.art.set)) or 0,
         roomW = UIParent:GetWidth() - 16 - over.left - over.right,
         roomH = UIParent:GetHeight() - 16 - over.top - over.bottom,
     }
     main:SetSize(w, h)
     PinTop()
+    ns.FitSearchBar()
     -- sidebar counts
     if main.side then
         main.side:SetShown(dbagDB.sidebar)
@@ -1357,16 +1350,11 @@ local function Refresh()
         artTop = Logic.ArtTopRow(set, tw, ART_K)
         -- note it in the report (/dbag report) when the top changes
         local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder) .. (set.mini and " (minimalist)" or ""), tw, ART_K.rowW,
-            artTop and ("items from " .. artTop.headerH .. (artTop.searchBelow and ", search on its own row" or ""))
+            artTop and ("items from " .. artTop.headerH)
                 or "no room for the usual top at this width")
         if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
     end
-    if artTop then
-        headerH, scan.searchBelow = artTop.headerH, artTop.searchBelow -- already counts the search row
-    else
-        scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW()
-        if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
-    end
+    if artTop then headerH = artTop.headerH end
     ns.PaintMailCount()
     if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
@@ -1598,6 +1586,96 @@ local function SetFilter(id)
     SafeCall("redraw", Refresh)
 end
 
+-- Search: a button with the others that opens into a bar in the same row. It
+-- closes on Escape, on its magnifying glass, or on a click elsewhere while
+-- it's empty; with something typed it stays, so the search is never hidden.
+function ns.CloseSearch()
+    local bar = main.searchBar
+    if not bar:IsShown() then return end
+    bar:Hide()
+    main.search:ClearFocus()
+    main.search:SetText("")
+    ns.FitSearchBar()
+end
+function ns.OpenSearch()
+    main.searchBar:Show()
+    ns.FitSearchBar()
+    main.search:SetFocus()
+end
+-- The bar's width, and what it covers when the window's narrow
+function ns.FitSearchBar()
+    local open, picker = main.searchBar:IsShown(), main.charPicker
+    local w, overPicker, overLetter = Logic.SearchBar(scan.barRoom, picker and picker:GetWidth() or 0)
+    main.searchBar:SetWidth(w)
+    main.searchBar:ClearAllPoints()
+    main.searchBar:SetPoint("RIGHT", open and overLetter and main.sendToAlts or main.searchButton, "RIGHT")
+    main.searchButton:SetShown(not open)
+    main.sendToAlts:SetShown(not (open and overLetter))
+    if picker then picker:SetShown(not (open and overPicker)) end
+end
+local function BuildSearch(beside)
+    local button = CreateFrame("Button", nil, main.chrome)
+    button:SetPoint("RIGHT", beside, "LEFT", -3, 0)
+    GoldIcon(button, "Search")
+    button:SetScript("OnClick", ns.OpenSearch)
+    TooltipOn(button, L["Search"], L["Looks in these bags, your bank and your other characters."])
+    main.searchButton = button
+
+    local bar = CreateFrame("Button", nil, main.chrome)
+    bar:Hide()
+    GoldIcon(bar, "Search", Logic.SEARCH_BAR.width)
+    bar.icon:ClearAllPoints()
+    bar.icon:SetPoint("LEFT", 5, 0)
+    bar:SetScript("OnClick", ns.CloseSearch)
+    TooltipOn(bar, L["Close search"])
+    local well = bar:CreateTexture(nil, "ARTWORK") -- dark, so the words stand out on every theme
+    well:SetPoint("TOPLEFT", 22, -4)
+    well:SetPoint("BOTTOMRIGHT", -5, 4)
+    well:SetColorTexture(0, 0, 0, 0.6)
+    main.searchBar = bar
+
+    local search = CreateFrame("EditBox", nil, bar, "SearchBoxTemplate")
+    search:SetAutoFocus(false)
+    search:SetPoint("TOPLEFT", 22, -1)
+    search:SetPoint("BOTTOMRIGHT", -5, 1)
+    for _, k in ipairs({ "Left", "Right", "Middle", "searchIcon" }) do -- the game's own edge and glass
+        if search[k] then search[k]:SetAlpha(0) end
+    end
+    search:SetTextInsets(6, 18, 0, 0)
+    ns.UseBoxFont(search)
+    if search.Instructions then
+        ns.UseBoxFont(search.Instructions)
+        search.Instructions:ClearAllPoints()
+        search.Instructions:SetPoint("LEFT", 6, 0)
+    end
+    search:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(L["Search"])
+        GameTooltip:AddLine(L["Item names, plus: boe, soulbound, upgrade, junk, common, green, blue, epic, a section name (gear, ammo, reagents, vendor...), or ilvl>30. Several words must all match."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["Also looks in your bank and on your other characters."], 0.5, 0.85, 1, true)
+        GameTooltip:Show()
+    end)
+    search:HookScript("OnLeave", GameTooltip_Hide)
+    search:HookScript("OnTextChanged", function(self)
+        searchText = (self:GetText() or ""):lower()
+        Logic.SplitWords(searchText, searchWords)
+        RequestRefresh()
+        ns.SearchChanged()
+        if searchText == "" and not self:HasFocus() then ns.CloseSearch() end -- its own X
+    end)
+    search:HookScript("OnEscapePressed", ns.CloseSearch)
+    search:HookScript("OnEditFocusLost", function(self)
+        if (self:GetText() or "") == "" then ns.CloseSearch() end
+    end)
+    main.search = search
+
+    bar:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
+    bar:HookScript("OnHide", function(self) pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
+    bar:SetScript("OnEvent", function(self)
+        if not self:IsMouseOver() and (search:GetText() or "") == "" then ns.CloseSearch() end
+    end)
+end
+
 local BAG_EVENTS = { "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
     "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "QUEST_LOG_UPDATE", "CURSOR_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
     "PLAYERBANKSLOTS_CHANGED", "BAG_CONTAINER_UPDATE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }
@@ -1713,7 +1791,7 @@ local function CreateMainFrame()
     pIcon:SetTexture(BACKPACK_ICON)
     pIcon:SetTexCoord(0.14, 0.86, 0.14, 0.86) -- crop the button's own pale rim
 
-    -- Row 1: view tabs, sort, search; slots free under the search box
+    -- Row 1: the view tabs
     local rowY = TOOLBAR_Y
     local tabBox = CreateFrame("Frame", nil, main, "BackdropTemplate")
     main.tabBox = tabBox
@@ -1767,28 +1845,6 @@ local function CreateMainFrame()
         tabBox.dividers[i] = d
     end
 
-    local search = CreateFrame("EditBox", nil, main, "SearchBoxTemplate")
-    search:SetSize(150, 22)
-    search:SetFrameLevel(main:GetFrameLevel() + 17) -- in front of the painted frame's quiver
-    search:SetPoint("TOPRIGHT", -PADDING, rowY - 3)
-    ns.UseBoxFont(search)
-    if search.Instructions then ns.UseBoxFont(search.Instructions) end
-    search:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(L["Search"])
-        GameTooltip:AddLine(L["Item names, plus: boe, soulbound, upgrade, junk, common, green, blue, epic, a section name (gear, ammo, reagents, vendor...), or ilvl>30. Several words must all match."], 1, 1, 1, true)
-        GameTooltip:AddLine(L["Also looks in your bank and on your other characters."], 0.5, 0.85, 1, true)
-        GameTooltip:Show()
-    end)
-    search:HookScript("OnLeave", GameTooltip_Hide)
-    search:HookScript("OnTextChanged", function(self)
-        searchText = (self:GetText() or ""):lower()
-        Logic.SplitWords(searchText, searchWords)
-        RequestRefresh()
-        ns.SearchChanged()
-    end)
-    main.search = search
-
     ns.BuildMailPick(main)
 
     -- in the title bar with the lock and cog, the same size as them
@@ -1817,6 +1873,7 @@ local function CreateMainFrame()
     main.sendToAlts = send
     TooltipOn(send, L["Send to alts"], L["Pick items to post to your other characters."])
     main.sortButton = sort
+    BuildSearch(send)
 
 
     -- Sidebar: every category with its colour dot and item count. Doubles as
@@ -2084,7 +2141,7 @@ local function CreateMainFrame()
                 pcall(CloseBankFrame)
             end
         end
-        self.search:SetText("")
+        ns.CloseSearch()
         ns.StopPicking()
         ns.StopLocking()
         ns.HideElsewhere()
@@ -2601,8 +2658,7 @@ end
 -- the search box's own row when it needs one (for Auto-size)
 ns.ArtTopFor = function(w)
     local t = main.art and Logic.ArtTopRow(main.art.set, w, ART_K)
-    if t then return t.headerH, true end
-    return HEADER_H, false
+    return t and t.headerH or HEADER_H
 end
 -- Auto-size (KAN-52): what suits this screen and these bags, from the last
 -- time the window was drawn (nil before it's been opened)

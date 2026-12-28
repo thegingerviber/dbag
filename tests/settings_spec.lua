@@ -146,32 +146,31 @@ describe("auto-size window (KAN-52)", function()
         assert.is_true(nW <= wW)
     end)
 
-    -- a painted theme like Tauren: below 760 wide the tabs drop to their own
-    -- row, which makes the top 45 taller and needs a 720-wide toolbar
+    -- a painted theme whose top is 45 taller below 760 wide
     local function Merge(a, b) for k, v in pairs(b or {}) do a[k] = v end return a end
     local function Painted(counts, over)
-        return Need(counts, Merge({ chromeH = 60, headerH = 0, artMinW = 630, toolbarW = 720,
-            topFor = function(w) if w >= 760 then return 70, true end return 115, false end }, over))
+        return Need(counts, Merge({ chromeH = 60, headerH = 0, artMinW = 630,
+            topFor = function(w) if w >= 760 then return 70 end return 115 end }, over))
     end
 
-    it("gives the search box its own row when the window is too narrow for it (KAN-52 overlap)", function()
-        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { searchRow = 28 })
-        local _, h13 = L2.WindowSizeFor(need, 13, 31) -- 13 x 35 + 160 = 611 wide: under 720
-        local plain = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { searchRow = 0 })
-        local _, p13 = L2.WindowSizeFor(plain, 13, 31)
-        assert.equal(p13 + 28, h13)
-        local w20, h20 = L2.WindowSizeFor(need, 20, 31) -- 856 wide: tabs up top, no extra row
-        local _, p20 = L2.WindowSizeFor(plain, 20, 31)
-        assert.is_true(w20 >= 760)
-        assert.equal(p20, h20)
+    it("opens the search bar over the character picker only when there's no room", function()
+        local function Bar(...) return { L2.SearchBar(...) } end
+        assert.same({ 172, false, false }, Bar(nil, 90))
+        assert.same({ 172, false, false }, Bar(158, 90))
+        assert.same({ 172, true, false }, Bar(157, 90))
+        assert.same({ 148, true, false }, Bar(16, 110)) -- a long name's picker is room enough
+        assert.same({ 141, true, true }, Bar(5, 75))    -- a short one's isn't: the envelope's place too
+        for room = -10, 200 do for picker = 60, 200, 10 do
+            local w, over, letter = L2.SearchBar(room, picker)
+            assert.is_true(w <= 172 and w >= 120)
+            assert.is_true(w - 22 - (letter and 39 or 0) <= math.max(room, 0) + (over and picker or 0), "runs into Bags/Bank")
+        end end
     end)
 
     it("lets the window shrink with the columns (no gap down the right)", function()
-        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 }, { searchRow = 28 })
-        -- 14 and 15 columns are both under the 720 the side-by-side toolbar needs
+        local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 })
         local w14 = L2.WindowSizeFor(need, 14, 31)
         local w15 = L2.WindowSizeFor(need, 15, 31)
-        assert.is_true(w15 < 720)
         assert.equal(35, w15 - w14)
     end)
 
@@ -218,16 +217,16 @@ describe("auto-size window (KAN-52)", function()
         local views = { { counts = { 3, 1, 6, 5, 12, 9, 1, 5 }, plus = 1 },           -- Categories
             { counts = { 16, 16, 16, 16, 16 }, plus = 0 },                              -- By Bag
             { counts = { 66 }, plus = 0, perSection = 3 } }                             -- One Bag
-        local need = Painted({}, { views = views, searchRow = 28 })
+        local need = Painted({}, { views = views })
         local r = L2.RecommendWindow(need)
         for i, v in ipairs(views) do
-            local one = Painted(v.counts, { plus = v.plus, perSection = v.perSection or 26, searchRow = 28 })
+            local one = Painted(v.counts, { plus = v.plus, perSection = v.perSection or 26 })
             local w, h = L2.WindowSizeFor(one, r.columns, r.slotSize)
             assert.is_true(h * r.scale <= one.roomH * 0.8 + 0.01, "view " .. i .. " too tall")
             assert.is_true(w * r.scale <= one.roomW * 0.6 + 0.01, "view " .. i .. " too wide")
         end
         -- and it's the same answer whichever view's counts come first
-        local flipped = Painted({}, { views = { views[3], views[1], views[2] }, searchRow = 28 })
+        local flipped = Painted({}, { views = { views[3], views[1], views[2] } })
         assert.same(r, L2.RecommendWindow(flipped))
     end)
 end)
