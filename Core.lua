@@ -231,11 +231,12 @@ local function Categorize(bag, slot, info, f)
     end
     -- while you pick items for alts, everything stays where it was when you started
     if ns.Picking() then sa = ns.MarkBeforePicking(key, info.itemID) end
-    if sa then return Shown(sa.to) end
+    local locked = ns.IsLocked(info.itemID)
+    if sa and not (locked and Logic.PER_STACK[sa.to]) then return Shown(sa.to) end
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     local reagentBag = Enum.BagIndex and Enum.BagIndex.ReagentBag
     local ctx = { quest = q and (q.isQuestItem or q.questID) and true or false,
-        inReagentBag = reagentBag ~= nil and bag == reagentBag, vendorRule = VendorRule() }
+        inReagentBag = reagentBag ~= nil and bag == reagentBag, vendorRule = VendorRule(), locked = locked }
     return Shown(Logic.Categorize(info, f, ctx, dbagDB.assign, SectionExists))
 end
 
@@ -356,6 +357,8 @@ end
 function ns.ToggleAssign(bag, slot, target)
     local info = GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return end
+    if target == "keep" then ns.ToggleLock(info.itemID) return end
+    if ns.IsLocked(info.itemID) then ns.SayLocked(info.itemID) return end
     if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info) then return end -- the list of alts takes it from here
     local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     local key = bag .. ":" .. slot
@@ -437,6 +440,7 @@ local function GetButton(bag, slot)
     o.dot:SetPoint("CENTER", o.dotRing)
     -- whose post it's in: lit up in their class colour, with their class icon
     o.mail = ns.ItemHighlight(b)
+    o.lock = ns.LockBadge(b)
     overlay[b] = o
 
     -- Shortcuts run before Blizzard's own click handling, which stays untouched.
@@ -549,11 +553,12 @@ local function UpdateButton(b, e, showDot)
     local who = info and ns.MailWho(e.bag, e.slot, info.itemID)
     local key = (info and (info.hyperlink .. "|" .. (info.stackCount or 1) .. "|" .. tostring(info.isLocked)
         .. "|" .. tostring(info.isBound) .. "|" .. tostring(e.cat)) or "empty")
-        .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp .. "|" .. tostring(who)
+        .. "|" .. tostring(showDot) .. "|" .. tostring(filter) .. "|" .. searchText .. "|" .. lookStamp .. "|" .. tostring(who) .. "|" .. tostring(e.locked)
 
     if o.key == key then return end
     o.key = key
     o.mail:Set(who)
+    o.lock:SetShown(e.locked)
     SafeCall("new glow", UpdateNewGlow, b, e)
     if not info then
         SetTexture_(b, nil)
@@ -587,7 +592,7 @@ local function UpdateButton(b, e, showDot)
         o.ilvl:Hide()
     end
     local worn = ilvl and dbagDB.showUpgrade and WornLevel(f.equipLoc)
-    o.up:SetShown(worn and ilvl > worn and C_Item.IsUsableItem(info.itemID) ~= false or false)
+    o.up:SetShown(worn and ilvl > worn and not e.locked and C_Item.IsUsableItem(info.itemID) ~= false or false)
     -- "BoE" only for gear that really binds when equipped and hasn't bound yet
     local boe = dbagDB.showBoe and isGear and f.bindType == 2 and not info.isBound
     if boe and C_Item.IsBound and ItemLocation then
@@ -612,6 +617,11 @@ local function AssignCursorItem(sectionId)
     -- a stack you just split: put it down in a free slot rather than moving
     -- the item to this category (which would drop it back on its stack)
     if ns.PlaceSplit and ns.PlaceSplit(itemID) then return true end
+    if Logic.PER_STACK[sectionId] and ns.IsLocked(itemID) then
+        ClearCursor()
+        ns.SayLocked(itemID)
+        return true
+    end
     -- Mail to Alt and Vendor: just the stack you picked up, which goes back in its slot
     if Logic.PER_STACK[sectionId] and ns.lastPickup and C_Container.GetContainerItemID(ns.lastPickup[1], ns.lastPickup[2]) == itemID then
         local bag, slot = ns.lastPickup[1], ns.lastPickup[2]
@@ -767,6 +777,7 @@ local function Entry(bag, slot, info, f, cat)
     local e = pool[poolUsed]
     if not e then e = {}; pool[poolUsed] = e end
     e.bag, e.slot, e.info, e.f, e.cat = bag, slot, info, f, cat
+    e.locked = info ~= nil and (snap and (snap.rec.locked or {}) or ns.Locks())[info.itemID] == true
     return e
 end
 
@@ -819,7 +830,7 @@ local function DrawItems(list, top, showDot)
         Place(b, i, top, scale)
         UpdateButton(b, e, showDot)
         b:Show()
-        if ns.Picking() then ns.CoverForPicking(b, e) end
+        if ns.Picking() then ns.CoverForPicking(b, e) else ns.CoverLocked(b, e) end
         end
     end
     return math.ceil(#list / cols)
@@ -874,9 +885,27 @@ local function SnapItemInfo(container, slot)
     local _, link, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(str)
     info = { itemID = id, hyperlink = link or str, stackCount = count, isBound = bound,
         quality = quality, iconFileID = icon or (id and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) }
-    if link then cache[slot] = info else needRetry = true end
-    return info
+    if link then cache[slot] = info end
+    return info, link ~= nil
 end
+
+-- One saved slot for "Found elsewhere" (Elsewhere.lua), if it matches the search:
+-- as Logic.FindElsewhere wants it. Second value: true when the game hasn't sent
+-- the item's details yet, so it's worth looking again.
+local savedEntry = {}
+function ns.SearchSaved(container, slot, rec)
+    local info, known = SnapItemInfo(container, slot)
+    if not info then return nil end
+    if known == false then return nil, true end
+    local e = savedEntry
+    e.info, e.f = info, Facts(info.hyperlink)
+    e.cat = Shown(Logic.Categorize(info, e.f, { inReagentBag = container.reagent, vendorRule = VendorRule(),
+        locked = rec.locked and rec.locked[info.itemID] }, dbagDB.assign, SectionExists))
+    if not Logic.Matches(e, searchWords, filter, WornLevel) then return nil end
+    return { itemID = info.itemID, item = Logic.ItemKey((Logic.SavedSlot(container, slot))), link = info.hyperlink, name = info.hyperlink:match("%[(.-)%]") or "?",
+        icon = info.iconFileID, quality = info.quality, count = info.stackCount or 1, bound = info.isBound }
+end
+function ns.SearchText() return searchText end
 
 -- Fills the same lists as ScanBags, from a saved snapshot
 local function ScanSnapshot()
@@ -886,11 +915,13 @@ local function ScanSnapshot()
         perBag[bag] = perBag[bag] or {}
         local list = perBag[bag]
         for slot = 1, b.size or 0 do
-            local info = SnapItemInfo(b, slot)
+            local info, known = SnapItemInfo(b, slot)
+            if known == false then needRetry = true end
             local e
             if info then
                 local f = Facts(info.hyperlink)
-                local cat = Shown(Logic.Categorize(info, f, { inReagentBag = b.reagent, vendorRule = VendorRule() }, dbagDB.assign, SectionExists))
+                local cat = Shown(Logic.Categorize(info, f, { inReagentBag = b.reagent, vendorRule = VendorRule(),
+                    locked = snap.rec.locked and snap.rec.locked[info.itemID] }, dbagDB.assign, SectionExists))
                 e = Entry(bag, slot, info, f, cat)
                 local g = groups[cat]
                 g[#g + 1] = e
@@ -1001,6 +1032,7 @@ local function ScanBags()
     poolUsed = 0
     if ns.HideGhosts then ns.HideGhosts() end
     ns.HidePickCovers()
+    ns.HideLockCovers()
     if snap then needRetry = false; GetBagList(); ScanSnapshot(); ComputeSpace(); return end
 
     local dragging = CursorItemID() ~= nil
@@ -1351,6 +1383,13 @@ local function Refresh()
         main.bankBar:SetPoint("TOPRIGHT", main, "TOPRIGHT", -PADDING, y)
         y = y - main.bankBar:GetHeight() - SECTION_GAP
     end
+    local strip = ns.UpdateStrip(main) -- what an alt has asked for, or choosing items to lock
+    if strip then
+        strip:ClearAllPoints()
+        strip:SetPoint("TOPLEFT", main, "TOPLEFT", contentX, y)
+        strip:SetPoint("TOPRIGHT", main, "TOPRIGHT", -PADDING, y)
+        y = y - strip:GetHeight() - SECTION_GAP
+    end
     local t = ns.Theme()
 
     if view == "onebag" then
@@ -1526,6 +1565,8 @@ local function GoldIcon(button, file, width)
     button:SetSymbol(file)
 end
 
+ns.GoldIcon = GoldIcon
+
 local function UpdateLockIcon()
     GoldIcon(main.lock, dbagDB.locked and "Lock" or "Unlock")
 end
@@ -1552,6 +1593,7 @@ local function SetFilter(id)
     if filter == id then id = nil end   -- clicking the active one goes back to All
     filter = id
     Log("INFO", "filter: %s", tostring(id or "all"))
+    ns.SearchChanged()
     SafeCall("redraw", Refresh)
 end
 
@@ -1724,6 +1766,7 @@ local function CreateMainFrame()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(L["Search"])
         GameTooltip:AddLine(L["Item names, plus: boe, soulbound, upgrade, junk, common, green, blue, epic, a section name (gear, ammo, reagents, vendor...), or ilvl>30. Several words must all match."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["Also looks in your bank and on your other characters."], 0.5, 0.85, 1, true)
         GameTooltip:Show()
     end)
     search:HookScript("OnLeave", GameTooltip_Hide)
@@ -1731,6 +1774,7 @@ local function CreateMainFrame()
         searchText = (self:GetText() or ""):lower()
         Logic.SplitWords(searchText, searchWords)
         RequestRefresh()
+        ns.SearchChanged()
     end)
     main.search = search
 
@@ -2025,6 +2069,8 @@ local function CreateMainFrame()
         end
         self.search:SetText("")
         ns.StopPicking()
+        ns.StopLocking()
+        ns.HideElsewhere()
         if ns.SyncBlizzardClosed then ns.SyncBlizzardClosed() end
     end)
 
@@ -2163,6 +2209,7 @@ function handlers.ADDON_LOADED(self, name)
 end
 
 function handlers.MERCHANT_SHOW()
+    ns.atVendor = true -- locked items are covered (Lock.lua)
     if dbagDB.openAtVendor or dbagDB.autoSell then Show() end
     RequestRefresh()
     -- after any selling, and once the vendor's list has loaded
@@ -2275,6 +2322,8 @@ function handlers.BANKFRAME_CLOSED()
 end
 
 function handlers.MERCHANT_CLOSED()
+    ns.atVendor = false
+    RequestRefresh()
     if dbagDB.openAtVendor then Hide() end
 end
 
@@ -2306,6 +2355,7 @@ local function Help()
     print("  /dbag — " .. L["settings window"] .. " · /dbag bags — " .. L["open or close your bags"])
     print("  /dbag view categories | onebag | bags · /dbag theme <name>")
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
+    print("  " .. L["Ctrl+right-click an item: lock it, so dBag won't sell or mail it"])
     print("  /dbag post — " .. L["pick items for your alts"])
     print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
@@ -2381,6 +2431,7 @@ end
 ns.SetSource = function(id)
     if id == "bank" and not bankOpen then id = "bags" end
     ns.StopPicking()
+    ns.StopLocking()
     source = id
     snap = nil
     if ns.PaintViews then ns.PaintViews() end
@@ -2388,6 +2439,7 @@ ns.SetSource = function(id)
     lookStamp = lookStamp + 1
     SafeCall("warm buttons", WarmButtons)
     if main:IsShown() then SafeCall("redraw", Refresh) end
+    ns.SearchChanged()
 end
 ns.Source = function() return source end
 ns.IsBankOpen = function() return bankOpen end
@@ -2395,6 +2447,7 @@ ns.GetSnapshot = function() return snap end
 -- Shows a saved snapshot (see the `snap` note at the top)
 ns.SetSnapshot = function(s)
     ns.StopPicking()
+    ns.StopLocking()
     snap = s
     wipe(snapInfo)
     lookStamp = lookStamp + 1
@@ -2510,7 +2563,7 @@ ns.VendorMatches = function()
         for slot = 1, GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local f = info and info.hyperlink and Facts(info.hyperlink)
-            if f and not dbagDB.assign[info.itemID] and not ns.Marks()[bag .. ":" .. slot]
+            if f and not ns.IsLocked(info.itemID) and not dbagDB.assign[info.itemID] and not ns.Marks()[bag .. ":" .. slot]
                 and Logic.VendorByRule(info, f, VendorRule()) then
                 names[#names + 1] = info.hyperlink:match("%[(.-)%]") or C_Item.GetItemNameByID(info.itemID) or "?"
             end
@@ -2568,12 +2621,13 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
         if tooltip ~= GameTooltip or not (dbagDB and dbagDB.keys) then return end
         local ahKey, vendorKey = Logic.ClickText(dbagDB.keys, "ah"), Logic.ClickText(dbagDB.keys, "vendor")
-        local mailKey = Logic.ClickText(dbagDB.keys, "mail")
-        if not (ahKey or vendorKey or mailKey) then return end
+        local mailKey, keepKey = Logic.ClickText(dbagDB.keys, "mail"), Logic.ClickText(dbagDB.keys, "keep")
         local owner = tooltip:GetOwner()
         local o = owner and overlay[owner]
         if not (o and o.hasItem) then return end
         local info = GetContainerItemInfo(owner:GetParent():GetID(), owner:GetID())
+        if info and ns.IsLocked(info.itemID) then return ns.LockedLines(tooltip, not ahOpen) end
+        if not (ahKey or vendorKey or mailKey or keepKey) then return end
         local sa = ns.Marks()[owner:GetParent():GetID() .. ":" .. owner:GetID()]
         local assigned = info and (sa and sa.id == info.itemID and sa.to or dbagDB.assign[info.itemID])
         if ahOpen then return end -- shortcuts pause at the Auction House; nothing to add
@@ -2593,5 +2647,6 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
                 or assigned == "mail" and L["%s to take out of Mail to Alt"]
                 or L["%s to Mail to Alt"]):format(mailKey), a[1], a[2], a[3])
         end
+        if keepKey then tooltip:AddLine(L["%s to lock"]:format(keepKey), a[1], a[2], a[3]) end
     end)
 end

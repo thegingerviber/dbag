@@ -9,7 +9,7 @@ local PAD, ROW = 22, 30
 -- Each page is one wide column: labels on the left, controls lined up on the
 -- right, a short hint under some controls. The full explanation of each one
 -- is in its tooltip.
-local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 504
+local LABEL_W, NAV_W, WIN_W, WIN_H = 170, 140, 660, 624
 local CONTENT_X = PAD + NAV_W + 22
 local COL_W = WIN_W - CONTENT_X - PAD
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -111,6 +111,7 @@ local TIPS = {
     [L["Open bags at vendors, the Auction House and mailboxes"]] = L["Opens the bag window when you talk to a vendor, the Auction House or a mailbox."],
     [L["Move to Auction House"]] = L["The click that moves a stack into the Auction House category, or back out. Just that stack: the rest of the item stays put."],
     [L["Move to Vendor"]] = L["The click that moves a stack into the Vendor category, or back out. Just that stack: the rest of the item stays put."],
+    [L["Lock or unlock"]] = L["The click that locks an item, or unlocks it. dBag never sells or mails a locked item. Every copy on this character is locked."],
     [L["Move to Mail to Alt"]] = L["The click that sends one stack to an alt. It shows a short list of your alts to choose from, unless Mail to Alt always goes to one name."],
 }
 
@@ -550,7 +551,8 @@ function Sections.Shortcuts(p, x, y)
     -- the other action off, so two never share a click
     local clickOptions = {}
     for _, c in ipairs(Logic.CLICKS) do clickOptions[#clickOptions + 1] = { value = c.id, text = L[c.text] } end
-    local actionNames = { ah = L["Move to Auction House"], vendor = L["Move to Vendor"], mail = L["Move to Mail to Alt"] }
+    local actionNames = { ah = L["Move to Auction House"], vendor = L["Move to Vendor"], mail = L["Move to Mail to Alt"],
+        keep = L["Lock or unlock"] }
     for _, action in ipairs(Logic.SHORTCUTS) do
         y = Dropdown(p, actionNames[action], x, y, clickOptions,
             function() return dbagDB.keys[action] end,
@@ -569,6 +571,99 @@ function Sections.Shortcuts(p, x, y)
     ShowClash(nil)
     p:HookScript("OnHide", function() ShowClash(nil) end) -- old news next time
     return top - 42 - math.ceil(notes:GetStringHeight())
+end
+
+-- The items this character has locked (Lock.lua), with a way to unlock each one
+local LOCK_ROWS, LOCK_ROW = 4, 24
+local function LockedItems(p, x, y)
+    y = Heading(p, L["Locked items"], x, y)
+    Hint(p, L["dBag never sells or mails these. This character only."], x, y, COL_W - 12)
+    y = y - 20
+    local box = CreateFrame("Frame", nil, p, "BackdropTemplate")
+    box:SetPoint("TOPLEFT", x, y)
+    box:SetSize(COL_W - 12, LOCK_ROWS * LOCK_ROW + 8)
+    box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    box:SetBackdropColor(0, 0, 0, 0.35)
+    local rowW = COL_W - 12 - 8 - 16 -- less the scroll bar
+    local scroll = ns.SlimScroll(box)
+    scroll:SetPoint("TOPLEFT", 4, -4)
+    scroll:SetSize(rowW, LOCK_ROWS * LOCK_ROW)
+    scroll.bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 4, 0)
+    scroll.bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 4, 0)
+    local list = CreateFrame("Frame", nil, scroll)
+    list:SetSize(rowW, 1)
+    scroll:SetScrollChild(list)
+    local empty = Hint(box, "", 10, -10, COL_W - 40)
+    painters[#painters + 1] = function(t)
+        box:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
+        scroll.bar:Paint(t)
+    end
+    local rows, all, Fill, again = {}, nil, nil, 0
+    local function Row(i)
+        local r = rows[i]
+        if r then return r end
+        r = CreateFrame("Frame", nil, list)
+        r:SetSize(rowW, LOCK_ROW)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * LOCK_ROW)
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(18, 18)
+        r.icon:SetPoint("LEFT", 6, 0)
+        r.unlock = FlatButton(r, L["Unlock"])
+        r.unlock:SetHeight(20)
+        r.unlock:SetPoint("RIGHT", -2, 0)
+        r.unlock:SetScript("OnClick", function() GameTooltip:Hide(); ns.SetLocked(r.id, false) end)
+        AddTip(r.unlock, L["Unlock"], L["dBag can sell and mail it again."])
+        r.name = ns.Text(r, "GameFontHighlight")
+        r.name:SetPoint("LEFT", 32, 0)
+        r.name:SetPoint("RIGHT", r.unlock, "LEFT", -8, 0)
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        rows[i] = r
+        return r
+    end
+    function Fill()
+        local locked, waiting = ns.LockedList()
+        for i, it in ipairs(locked) do
+            local r = Row(i)
+            r.id = it.id
+            r.icon:SetTexture(it.icon or 134400) -- a question mark
+            r.name:SetText(it.name)
+            local cr, cg, cb = C_Item.GetItemQualityColor(it.quality)
+            r.name:SetTextColor(cr, cg, cb)
+            r:Show()
+        end
+        for i = #locked + 1, #rows do rows[i]:Hide() end
+        empty:SetText(L["Nothing's locked yet."])
+        empty:SetShown(#locked == 0)
+        list:SetHeight(math.max(#locked * LOCK_ROW, 1))
+        scroll:GetScript("OnScrollRangeChanged")(scroll, nil, math.max((#locked - LOCK_ROWS) * LOCK_ROW, 0)) -- the game only says so a moment later
+        Enable(all, #locked > 0)
+        if waiting and again < 10 then -- names the game hasn't sent yet
+            again = again + 1
+            C_Timer.After(0.5, function() if box:IsVisible() then Fill() end end)
+        elseif not waiting then
+            again = 0
+        end
+    end
+    y = y - LOCK_ROWS * LOCK_ROW - 16
+    local choose = Button(p, L["Choose items to lock"], x, y, function()
+        ns.StartLocking()
+        if ns.Locking() then ns.ToggleSettings() end -- out of the way; Done brings it back
+    end, L["Opens your bags so you can click the items to lock."])
+    all = Button(p, L["Unlock all"], 0, 0, function() StaticPopup_Show("DBAG_UNLOCK_ALL") end,
+        L["Unlocks everything in this list."])
+    all:ClearAllPoints()
+    all:SetPoint("LEFT", choose, "RIGHT", 8, 0)
+    refreshers[#refreshers + 1] = Fill
+    ns.LocksChanged = function() if box:IsVisible() then Fill() end end
+    y = y - 30
+    local how = Hint(p, "", x, y, COL_W - 12)
+    refreshers[#refreshers + 1] = function()
+        local click = Logic.ClickText(dbagDB.keys, "keep")
+        how:SetText(click and L["You can also %s an item in your bags. Change that on the Shortcuts page."]:format(click)
+            or L["You can set a click for this on the Shortcuts page."])
+    end
+    return y - 28
 end
 
 function Sections.Vendor(p, x, y)
@@ -591,7 +686,7 @@ function Sections.Vendor(p, x, y)
     y = Slider(p, L["Below item level"], x, y, 0, 60, 1,
         function(v) return v == 0 and L["Off"] or L["below %d"]:format(v) end, DB("vendorGearIlvl"),
         function(v) dbagDB.vendorGearIlvl = v; statuses.Vendor(); ns.Refresh() end)
-    local h = Hint(p, L["Gear that fits either rule goes to Vendor. Anything you've moved by hand stays put."], x, y, COL_W - 12)
+    local h = Hint(p, L["Gear that fits either rule goes to Vendor. Anything you've moved by hand or locked stays put."], x, y, COL_W - 12)
     y = y - math.ceil(ns.TallestText(h)) - 12
     -- what the rules pick out right now, before anything is sold
     local note = NoteBox(p, x, y, COL_W - 12, 3)
@@ -617,7 +712,7 @@ function Sections.Vendor(p, x, y)
         end
     end
     refreshers[#refreshers + 1] = statuses.Vendor
-    return y - 72
+    return LockedItems(p, x, y - 80)
 end
 
 -- Hunters only: arrows and bullets
@@ -1046,6 +1141,13 @@ StaticPopupDialogs["DBAG_RESET_CATEGORIES"] = {
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
+StaticPopupDialogs["DBAG_UNLOCK_ALL"] = {
+    text = L["Unlock every item on this character? dBag can sell and mail them again."],
+    button1 = YES, button2 = NO,
+    OnAccept = function() ns.UnlockAll() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+
 StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
     text = L["Put every item you've dragged into a section back to automatic sorting?"],
     button1 = YES, button2 = NO,
@@ -1058,6 +1160,11 @@ function ns.OnRedraw()
     if not (panel and panel:IsShown()) then return end
     local say = statuses[dbagDB.settingsPage]
     if say then say() end
+end
+
+-- Back to the page you were on
+function ns.OpenSettings()
+    if not (panel and panel:IsShown()) then ns.ToggleSettings() end
 end
 
 function ns.ToggleSettings()

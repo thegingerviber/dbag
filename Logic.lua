@@ -78,13 +78,13 @@ end
 
 -- info: the item in the slot (itemID, quality)
 -- f:    facts about the item (classID, equipLoc)
--- ctx:  game facts about the slot: quest (it's a quest item), inReagentBag
+-- ctx:  facts about the slot: quest (it's a quest item), inReagentBag, locked (you've locked the item)
 function Logic.AutoCategory(info, f, ctx)
     ctx = ctx or {}
     if ctx.quest or f.classID == 12 then return "quest" end
     if f.classID == 6 then return "ammo" end                          -- Projectile
     if Logic.CAMP_IDS[info.itemID] then return "camp" end             -- WoW Forever camping
-    if info.quality == 0 then return "vendor" end                     -- grey junk only
+    if info.quality == 0 and not ctx.locked then return "vendor" end  -- grey junk only
     if ctx.inReagentBag or f.classID == 7 or f.classID == 5 then
         return "reagent"                                              -- in the Reagent Bag, or a crafting material
     end
@@ -114,9 +114,10 @@ end
 Logic.PER_STACK = { ah = true, mail = true, vendor = true }
 
 function Logic.Categorize(info, f, ctx, assign, sectionExists)
-    local cat = assign and assign[info.itemID]
-    if cat and sectionExists(cat) then return cat end
-    if ctx and ctx.vendorRule and Logic.VendorByRule(info, f, ctx.vendorRule) then return "vendor" end
+    local cat, locked = assign and assign[info.itemID], ctx and ctx.locked
+    -- a locked item never sits in Auction House, Mail to Alt or Vendor
+    if cat and sectionExists(cat) and not (locked and Logic.PER_STACK[cat]) then return cat end
+    if ctx and not locked and ctx.vendorRule and Logic.VendorByRule(info, f, ctx.vendorRule) then return "vendor" end
     return Logic.AutoCategory(info, f, ctx)
 end
 
@@ -352,8 +353,9 @@ Logic.CLICK_BY_ID = {}
 for _, c in ipairs(Logic.CLICKS) do Logic.CLICK_BY_ID[c.id] = c end
 
 -- The shortcut actions, in the order they're shown, and their defaults
-Logic.SHORTCUTS = { "ah", "vendor", "mail" }
-Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", mail = "altright" }
+-- ("keep" locks an item. "lock" was an older shortcut, cleared when settings load.)
+Logic.SHORTCUTS = { "ah", "vendor", "mail", "keep" }
+Logic.SHORTCUT_DEFAULTS = { ah = "ctrl", vendor = "alt", mail = "altright", keep = "ctrlright" }
 
 -- Which action (if any) a click sets off. The modifiers must match exactly,
 -- so Ctrl+Alt+click never also counts as Ctrl+click.
@@ -847,6 +849,147 @@ function Logic.MailWaiting(groups)
         else stacks, alts = stacks + #g.items, alts + 1 end
     end
     return stacks, alts, nobody
+end
+
+----------------------------------------------------------------------
+-- Finding items on your other characters, and asking for them
+----------------------------------------------------------------------
+-- What makes two stacks the same item: the item id, and for gear with a random
+-- ending ("of the Monkey") that too. Takes a link or an item string.
+function Logic.ItemKey(link)
+    local s = Logic.ItemString(link)
+    local id = Logic.ItemIDOf(s)
+    if not id then return nil end
+    local n, suffix = 0, nil
+    for field in (s .. ":"):gmatch("([^:]*):") do
+        n = n + 1
+        if n == 8 then suffix = tonumber(field) break end
+    end
+    return suffix and suffix ~= 0 and id .. ":" .. suffix or tostring(id)
+end
+
+-- Everything that matches a search in your bank and on your other characters.
+-- chars: { { key, rec } }, you first; mine: which of your own to look in, "bank"
+-- or "bags" (the one you can't see).
+-- look(container, slot, rec): what's there when it matches the search, as
+-- { name, icon, quality, itemID, link, count, bound, item = its Logic.ItemKey }, or nil.
+-- Returns { key, id, name, icon, quality, link, total, holders } by name, each
+-- holder { key, rec, me, bags, bank, free }. free: how many aren't soulbound.
+function Logic.FindElsewhere(chars, myKey, mine, look)
+    local byKey, out = {}, {}
+    for _, c in ipairs(chars) do
+        for _, src in ipairs({ "bags", "bank" }) do
+            if c.key ~= myKey or src == mine then
+                for _, bag in ipairs(src == "bank" and c.rec.snapBank or src == "bags" and c.rec.snapBags or {}) do
+                    for slot = 1, bag.size or 0 do
+                        local it = look(bag, slot, c.rec)
+                        if it then
+                            local k = it.item or Logic.ItemKey(it.link)
+                            local g = byKey[k]
+                            if not g then
+                                g = { key = k, id = it.itemID, name = it.name, icon = it.icon, quality = it.quality,
+                                    link = it.link, total = 0, holders = {} }
+                                byKey[k], out[#out + 1] = g, g
+                            end
+                            local h = g.holders[#g.holders]
+                            if not h or h.key ~= c.key then
+                                h = { key = c.key, rec = c.rec, me = c.key == myKey, bags = 0, bank = 0, free = 0 }
+                                g.holders[#g.holders + 1] = h
+                            end
+                            h[src] = h[src] + it.count
+                            if not it.bound then h.free = h.free + it.count end
+                            g.total = g.total + it.count
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.key < b.key
+    end)
+    return out
+end
+
+-- Totals for the line at the bottom: how many items, on how many other
+-- characters, and whether some are your own
+function Logic.ElsewhereTotals(found)
+    local n, chars, seen, mine = 0, 0, {}, false
+    for _, g in ipairs(found) do
+        n = n + g.total
+        for _, h in ipairs(g.holders) do
+            if h.me then mine = true
+            elseif not seen[h.key] then seen[h.key] = true; chars = chars + 1 end
+        end
+    end
+    return n, chars, mine
+end
+
+-- Can this character be asked to post an item to you? Returns true, or false and
+-- why not: "me", "faction", "bound" or "locked". canPost: { [alt's key] = true }
+function Logic.CanAsk(holder, itemID, canPost)
+    if holder.me then return false, "me" end
+    if not canPost[holder.key] then return false, "faction" end
+    if holder.free <= 0 then return false, "bound" end
+    if holder.rec.locked and holder.rec.locked[itemID] then return false, "locked" end
+    return true
+end
+
+-- What you've been asked to post, brought up to date with what's in your bags.
+-- requests: item key -> { who = the asker's key, id, name, at, seen }
+-- marks: this character's marks    slots: { { key = "bag:slot", item, id, count, bound } }
+-- bank: your saved bank            ok(request): can it still go to them?
+-- settled: false while the bags are still loading, so nothing is given up on
+-- Stacks nobody has a plan for go on the asker's list, as if you'd picked them.
+-- Take one off again and the request ends: the rest is up to you. It also ends
+-- once there's nothing left to send. Returns true if anything changed.
+function Logic.ApplyRequests(requests, marks, slots, bank, ok, settled)
+    local changed = false
+    for item, r in pairs(requests) do
+        local seen, now, ready, over = r.seen or {}, {}, 0, not ok(r)
+        if not over then
+            for _, s in ipairs(slots) do
+                if s.item == item and not s.bound then
+                    local m = marks[s.key]
+                    if m and m.id ~= s.id then m = nil end -- left behind by something else
+                    local theirs = m ~= nil and m.to == "mail" and m.who == r.who
+                    if seen[s.key] and not theirs then over = true break end
+                    if not m then
+                        marks[s.key] = { id = s.id, to = "mail", who = r.who }
+                        theirs, changed = true, true
+                    end
+                    if theirs then now[s.key], ready = true, ready + s.count end
+                end
+            end
+        end
+        local banked = 0
+        for _, bag in ipairs(bank or {}) do
+            for slot = 1, bag.size or 0 do
+                local str, n, bound = Logic.SavedSlot(bag, slot)
+                if str and not bound and Logic.ItemKey(str) == item then banked = banked + n end
+            end
+        end
+        if over or (settled and ready + banked == 0) then
+            requests[item], changed = nil, true
+        else
+            r.seen, r.ready, r.banked = now, ready, banked
+        end
+    end
+    return changed
+end
+
+-- The requests to show, oldest first
+function Logic.RequestList(requests, hidden)
+    local out = {}
+    for item, r in pairs(requests or {}) do
+        if not hidden[item] and r.ready then out[#out + 1] = { item = item, r = r } end
+    end
+    table.sort(out, function(a, b)
+        if a.r.at ~= b.r.at then return a.r.at < b.r.at end
+        return a.item < b.item
+    end)
+    return out
 end
 
 function Logic.Letters(stacks, max) return math.ceil(stacks / (max or 12)) end

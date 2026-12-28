@@ -60,6 +60,7 @@ end
 -- Is this slot's item waiting to be posted? Returns the alt's key, or "" when
 -- no alt has been picked for it, or nil.
 function ns.MailWho(bag, slot, itemID)
+    if ns.IsLocked(itemID) then return nil end -- never mailed
     return Logic.MailWho(ns.Marks(), dbagDB.assign, bag .. ":" .. slot, itemID)
 end
 
@@ -231,6 +232,7 @@ local function LetterWent()
         if post.state ~= "manual" or not ns.StillThere(it) then
             local key = it[1] .. ":" .. it[2]
             marks[key] = nil
+            if ns.RequestSent then ns.RequestSent(key) end
             went = went + 1
         end
     end
