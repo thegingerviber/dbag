@@ -29,7 +29,7 @@ forever.CONFIRMED = {
 -- Used by dBag but NOT yet confirmed on Forever. The stand-in leaves these
 -- out, so dBag's code must work without them:
 --   SendMail, GetSendMailPrice, SetSendMailMoney, SetSendMailCOD, HasSendMailItem, GetMerchantItemID, C_Item.GetItemFamily,
---   C_Item.DoesItemExistByID, MenuUtil, UnitGUID
+--   C_Item.DoesItemExistByID, MenuUtil, UnitGUID, C_Container.SplitContainerItem
 
 -- A frame that accepts any method call and remembers its scripts, enough
 -- for files that make an event frame when they load
@@ -95,6 +95,13 @@ function forever.Game(opts)
             local from = g.cursor
             g.cursor = nil
             if from.bag == bag and from.slot == slot then return end
+            if from.part then -- some of a stack, from SplitContainerItem
+                local src = bags[from.bag].items[from.slot]
+                if it and it[1] ~= src[1] then return end
+                if it then it[2] = it[2] + from.part else b.items[slot] = { src[1], from.part } end
+                src[2] = src[2] - from.part
+                return
+            end
             local src = bags[from.bag].items[from.slot]
             if not it then
                 b.items[slot], bags[from.bag].items[from.slot] = src, nil
@@ -108,6 +115,13 @@ function forever.Game(opts)
             end
             g.moves = (g.moves or 0) + 1
         end,
+        -- not confirmed on Forever by dBag yet: only there when a test says so
+        SplitContainerItem = opts.split and function(bag, slot, n)
+            local it = bags[bag].items[slot]
+            if it and not it.locked and not g.cursor and n < it[2] then
+                g.cursor = { bag = bag, slot = slot, id = it[1], bound = it.bound, part = n }
+            end
+        end or nil,
         GetContainerNumSlots = function(bag) return bags[bag] and bags[bag].size or 0 end,
         GetContainerItemInfo = function(bag, slot)
             local it = bags[bag] and bags[bag].items[slot]
@@ -170,7 +184,9 @@ function forever.Game(opts)
         -- answers with an event, which the test fires.
         SendMail = opts.sendMail and function(to, subject)
             g.posted = g.posted or {}
-            g.posted[#g.posted + 1] = { to = to, subject = subject, items = g.letter }
+            local count = 0
+            for _, it in pairs(g.letter) do count = count + bags[it.bag].items[it.slot][2] end
+            g.posted[#g.posted + 1] = { to = to, subject = subject, items = g.letter, count = count }
         end or nil,
         MailFrameTab2 = { Click = function() end },
         UnitName = function() return opts.me or "Honkychonk", opts.surname end, -- Forever: the second value is the surname
@@ -230,6 +246,11 @@ function forever.Game(opts)
         for _, w in ipairs(t) do w.fn() end
     end
     -- the game's answer to a letter: the items leave your bags
+    function g.Count(id) -- how many are in your bags
+        local n = 0
+        for _, b in pairs(bags) do for _, it in pairs(b.items) do if it[1] == id then n = n + it[2] end end end
+        return n
+    end
     function g.LetterGoes()
         for _, it in pairs(g.letter) do bags[it.bag].items[it.slot] = nil end
         g.letter = {}
