@@ -25,6 +25,9 @@ function ns.ButtonArt(th)
     if file then return file, STITCH[th.art] or 1 end
 end
 
+-- The colour of a painted button's words and symbols
+function ns.ButtonInk(th) return dCore.Ink(th) end
+
 -- One label style for every painted button: the game's button text, recoloured
 local label
 local function LabelFont(th)

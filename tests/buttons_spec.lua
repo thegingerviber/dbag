@@ -208,7 +208,7 @@ describe("themed buttons", function()
             ring, lit = {}, 0
             for _, t in ipairs(b.regions) do
                 if t.file and t.file:find("Media\\Chosen", 1, true) then ring[#ring + 1] = t
-                elseif t.shown and t.file and t.file:find("Kaldorei\\Buttons", 1, true) then lit = lit + 1 end
+                elseif t.shown and t.file and t.file:find("Buttons\\kaldorei", 1, true) then lit = lit + 1 end
             end
         end
         Look()
