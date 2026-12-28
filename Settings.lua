@@ -5,7 +5,7 @@ local ADDON, ns = ...
 local L = ns.L
 local panel
 
-local PAD, ROW = 22, 30
+local PAD = 22
 -- Each page is one wide column: labels on the left, controls lined up on the
 -- right, a short hint under some controls. The full explanation of each one
 -- is in its tooltip.
@@ -15,27 +15,24 @@ local COL_W = WIN_W - CONTENT_X - PAD
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local Logic = ns.Logic
 
-local refreshers = {}  -- re-read every control from the saved settings on show
-local painters = {}    -- re-colour the window when the theme changes
+-- The tick boxes, sliders, dropdowns, buttons and headings are dCore's, the
+-- same in all of Dave's addons. This file says where they go and what they do.
+local kit = dCore.Controls({
+    width = COL_W, labels = LABEL_W, tallest = function(fs) return ns.TallestText(fs) end,
+    text = function(parent, template) return ns.Text(parent, template) end,
+    heading = function(parent, size)
+        local fs = parent:CreateFontString(nil, "OVERLAY")
+        ns.Heading(fs, size)
+        return fs
+    end,
+})
+local refreshers = kit.refreshers -- re-read every control from the saved settings on show
+local painters = kit.painters     -- re-colour the window when the theme changes
 
 ----------------------------------------------------------------------
--- Small widgets, styled to match the bag window
+-- The controls, with dBag's tooltips
 ----------------------------------------------------------------------
-local function Heading(parent, text, x, y)
-    local fs = parent:CreateFontString(nil, "OVERLAY")
-    ns.Heading(fs, 14)
-    fs:SetPoint("TOPLEFT", x, y)
-    fs:SetText(text)
-    local line = parent:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
-    line:SetPoint("TOPLEFT", x, y - 20)
-    line:SetWidth(COL_W - 12)
-    painters[#painters + 1] = function(t)
-        fs:SetTextColor(unpack(t.trim))
-        line:SetColorTexture(t.trim[1], t.trim[2], t.trim[3], 0.35)
-    end
-    return y - 32
-end
+local function Heading(parent, text, x, y) return (kit:Heading(parent, x, y, text)) end
 
 -- Small muted text under a control
 local function Hint(parent, text, x, y, w)
@@ -117,115 +114,26 @@ local TIPS = {
 
 local function AddTip(widget, label, tip)
     tip = tip or TIPS[label]
-    if not tip then return end
-    widget:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(label, 1, 1, 1)
-        GameTooltip:AddLine(tip, nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    widget:HookScript("OnLeave", GameTooltip_Hide)
+    if tip then kit:Tip(widget, label, tip) end
 end
 
 local function Check(parent, label, x, y, get, set, tip, hint)
-    local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    cb:SetSize(24, 24)
-    cb:SetPoint("TOPLEFT", x - 3, y + 2)
-    local fs = ns.Text(cb, "GameFontHighlight")
-    fs:SetPoint("LEFT", cb, "RIGHT", 4, 1)
-    fs:SetWidth(COL_W - 40)
-    fs:SetJustifyH("LEFT")
-    fs:SetText(label)
-    cb:SetHitRectInsets(0, -(COL_W - 40), 0, 0)
-    cb:SetScript("OnClick", function(self) set(self:GetChecked() and true or false) end)
-    AddTip(cb, label, tip)
-    refreshers[#refreshers + 1] = function() cb:SetChecked(get()) end
-    if hint then
-        local h = Hint(cb, hint, 0, 0, COL_W - 40)
-        h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
-        return y - ROW - math.ceil(ns.TallestText(h)) - 2
-    end
-    return y - ROW + 2
+    return (kit:Check(parent, x, y, { label = label, get = get, set = set, tip = tip or TIPS[label], hint = hint }))
 end
 
+-- room: for the value at the end ("below 200")
 local function Slider(parent, label, x, y, minV, maxV, step, fmt, get, set)
-    local fs = ns.Text(parent, "GameFontHighlight")
-    fs:SetPoint("TOPLEFT", x, y)
-    fs:SetText(label)
-    local val = ns.Text(parent, "GameFontNormal")
-    val:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + COL_W - 14, y)
-    val:SetJustifyH("RIGHT")
-
-    local s = CreateFrame("Slider", nil, parent, "BackdropTemplate")
-    s:SetOrientation("HORIZONTAL")
-    s:SetSize(COL_W - LABEL_W - 110, 14) -- leaves room for the value ("below 200") at the end
-    s:SetPoint("TOPLEFT", x + LABEL_W, y)
-    s:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    s:SetBackdropColor(0, 0, 0, 0.6)
-    s:SetThumbTexture(WHITE)
-    local thumb = s:GetThumbTexture()
-    thumb:SetSize(10, 18)
-    s:SetMinMaxValues(minV, maxV)
-    s:SetValueStep(step)
-    s:SetObeyStepOnDrag(true)
-    -- No mouse wheel: scrolling with the pointer over a slider changed it
-    -- without the player noticing, and one of these decides what gets sold.
-    s:SetScript("OnValueChanged", function(self, v)
-        v = math.floor(v / step + 0.5) * step
-        val:SetText(fmt(v))
-        if not self.silent then set(v) end
-    end)
-    refreshers[#refreshers + 1] = function()
-        s.silent = true
-        s:SetValue(get())
-        val:SetText(fmt(get()))
-        s.silent = false
-    end
-    painters[#painters + 1] = function(t)
-        s:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
-        thumb:SetVertexColor(unpack(t.trim))
-    end
-    AddTip(s, label)
-    return y - 32
-end
-
-local function FlatButton(parent, label, w)
-    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    local fs = ns.Text(b, "GameFontHighlightSmall")
-    fs:SetPoint("CENTER")
-    b:SetFontString(fs)
-    b:SetText(label)
-    local function Fit() b:SetSize(w or math.ceil(fs:GetStringWidth()) + 28, 24) end
-    Fit()
-    ns.OnFont(Fit)
-    b:SetPushedTextOffset(1, -1)
-    b:SetMotionScriptsWhileDisabled(true) -- its tooltip still explains it when greyed out
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetPoint("TOPLEFT", 1, -1)
-    hl:SetPoint("BOTTOMRIGHT", -1, 1)
-    hl:SetColorTexture(1, 1, 1, 0.08)
-    painters[#painters + 1] = function(t)
-        b:SetBackdropColor(0, 0, 0, 0.35)
-        b:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.6)
-    end
-    return b
+    return (kit:Slider(parent, x, y, { label = label, tip = TIPS[label], min = minV, max = maxV, step = step,
+        format = fmt, get = get, set = set, room = 110 }))
 end
 
 local function Button(parent, label, x, y, onClick, tip)
-    local b = FlatButton(parent, label)
+    local b = kit:Button(parent, { label = label, click = onClick, tip = tip or TIPS[label] })
     b:SetPoint("TOPLEFT", x, y)
-    b:SetScript("OnClick", onClick)
-    AddTip(b, label, tip)
     return b
 end
 
--- Greys a control out, or brings it back
-local function Enable(widget, on)
-    if widget.SetEnabled then widget:SetEnabled(on) end
-    widget:SetAlpha(on and 1 or 0.45)
-end
+local function Enable(widget, on) kit:Enable(widget, on) end
 
 -- Draws a line of the Font list in the font it names. A pair such as
 -- "Philosopher + Fira Sans" shows each name in its own font. Returns the
@@ -251,63 +159,11 @@ local function ShowInFont(line, font)
     return w + 40, 20 -- 40: the round marker and the space either side
 end
 
--- A dropdown list. Uses the game's own dropdown (WowStyle1DropdownTemplate);
--- if this client doesn't have it, falls back to a button that cycles choices.
-local lastDropdown, lastHint -- what the last Dropdown call made, for greying it out or rewording its hint
+local lastDropdown -- what the last Dropdown call made, for greying it out or rewording its hint
 local function Dropdown(parent, label, x, y, options, get, set, hint)
-    local fs = ns.Text(parent, "GameFontHighlight")
-    fs:SetPoint("TOPLEFT", x, y - 6)
-    fs:SetText(label)
-    local function TextFor(v)
-        for _, o in ipairs(options) do if o.value == v then return o.text end end
-        return tostring(v)
-    end
-    local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-    if ok and dd and dd.SetupMenu then
-        dd:SetPoint("TOPLEFT", x + LABEL_W - 2, y)
-        dd:SetWidth(COL_W - LABEL_W - 12)
-        dd:SetupMenu(function(_, root)
-            for _, o in ipairs(options) do
-                if o.header then
-                    if root.CreateDivider then root:CreateDivider() end
-                    if root.CreateTitle then root:CreateTitle(o.header) end
-                else
-                    local radio = root:CreateRadio(o.text, function() return get() == o.value end, function()
-                        set(o.value)
-                        for _, r in ipairs(refreshers) do r() end
-                    end)
-                    if o.font and radio and radio.AddInitializer then
-                        radio:AddInitializer(function(b) return ShowInFont(b, o.font) end)
-                    end
-                end
-            end
-        end)
-        refreshers[#refreshers + 1] = function() if dd.GenerateMenu then dd:GenerateMenu() end end
-        AddTip(dd, label)
-        lastDropdown = dd
-    else
-        local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-        b:SetPoint("TOPLEFT", x + LABEL_W, y)
-        b:SetSize(COL_W - LABEL_W - 14, 24)
-        ns.ButtonFace(b)
-        b:SetScript("OnClick", function()
-            local cur = get()
-            local choices = {}
-            for _, o in ipairs(options) do if not o.header then choices[#choices + 1] = o end end
-            for i, o in ipairs(choices) do
-                if o.value == cur then set(choices[i % #choices + 1].value) break end
-            end
-            for _, r in ipairs(refreshers) do r() end
-        end)
-        refreshers[#refreshers + 1] = function() b:SetText(TextFor(get()) .. "  >") end
-        AddTip(b, label)
-        lastDropdown = b
-    end
-    if hint then
-        lastHint = Hint(parent, hint, x + LABEL_W, y - 29, COL_W - LABEL_W - 12)
-        return y - 54
-    end
-    return y - 36
+    y, lastDropdown = kit:Dropdown(parent, x, y, { label = label, tip = TIPS[label], options = options, get = get, set = set, hint = hint,
+        line = function(line, option) if option.font then return ShowInFont(line, option.font) end end })
+    return y
 end
 
 ----------------------------------------------------------------------
@@ -327,8 +183,8 @@ end
 
 local Sections = {}
 local function RefreshAll()
-    for _, r in ipairs(refreshers) do r() end
-    for _, pt in ipairs(painters) do pt(ns.Theme()) end
+    kit:Refresh()
+    kit:Paint(ns.Theme())
 end
 local statuses = {} -- section -> re-reads what its page says about your bags (see ns.OnRedraw)
 
@@ -345,7 +201,7 @@ function Sections.Look(p, x, y)
     y = Dropdown(p, L["Theme"], x, y, themeOptions, function() return ns.ThemeID() end, function(v)
         ns.SaveTheme(v) -- this character only
         ns.ApplyTheme()
-        for _, pt in ipairs(painters) do pt(ns.Theme()) end
+        kit:Paint(ns.Theme())
     end, L["This character only"])
     y = Dropdown(p, L["Frame design"], x, y, {
         { value = "full", text = L["Full"] }, { value = "mini", text = L["Minimalist"] },
@@ -354,11 +210,11 @@ function Sections.Look(p, x, y)
         ns.ApplyTheme()
         ns.Refresh()
     end, L["All your characters"])
-    local designDD, designHint = lastDropdown, lastHint
+    local designDD = lastDropdown
     refreshers[#refreshers + 1] = function() -- greyed out on the Blizzard look, which has no painted frame
         local on = ns.Theme().art ~= nil
         Enable(designDD, on)
-        designHint:SetText(on and L["All your characters"] or L["Not used by the Blizzard theme"])
+        designDD.hint:SetText(on and L["All your characters"] or L["Not used by the Blizzard theme"])
     end
     local fontOptions, group = {}, nil
     for _, f in ipairs(ns.FONTS) do
@@ -442,7 +298,7 @@ function Sections.Characters(p, x, y)
         if v == "" then return end
         dbagDB.mailTo = v
         self:SetText("")
-        for _, r in ipairs(refreshers) do r() end
+        kit:Refresh()
         ns.Refresh()
     end
     mailBox:SetScript("OnEnterPressed", SaveMail)
@@ -608,11 +464,10 @@ local function LockedItems(p, x, y)
         r.icon = r:CreateTexture(nil, "ARTWORK")
         r.icon:SetSize(18, 18)
         r.icon:SetPoint("LEFT", 6, 0)
-        r.unlock = FlatButton(r, L["Unlock"])
+        r.unlock = kit:Button(r, { label = L["Unlock"], tip = L["dBag can sell and mail it again."],
+            click = function() GameTooltip:Hide(); ns.SetLocked(r.id, false) end })
         r.unlock:SetHeight(20)
         r.unlock:SetPoint("RIGHT", -2, 0)
-        r.unlock:SetScript("OnClick", function() GameTooltip:Hide(); ns.SetLocked(r.id, false) end)
-        AddTip(r.unlock, L["Unlock"], L["dBag can sell and mail it again."])
         r.name = ns.Text(r, "GameFontHighlight")
         r.name:SetPoint("LEFT", 32, 0)
         r.name:SetPoint("RIGHT", r.unlock, "LEFT", -8, 0)
@@ -728,7 +583,7 @@ function Sections.Ammo(p, x, y)
             L["Shows the low ammo warning now, with its sound, so you know what to look out for."])
         y = y - 34
     end
-    y = Check(p, L["Buy ammo at vendors"], x, y, DB("ammoBuy"), function(v) dbagDB.ammoBuy = v; for _, r in ipairs(refreshers) do r() end end,
+    y = Check(p, L["Buy ammo at vendors"], x, y, DB("ammoBuy"), function(v) dbagDB.ammoBuy = v; kit:Refresh() end,
         L["Tops you up whenever you talk to a vendor who sells your ammo. Says in chat what it bought."],
         L["Tops you up at any vendor who sells your ammo."])
 
@@ -905,16 +760,16 @@ function Sections.Categories(p, x, y)
         row:SetScript("OnLeave", function() hl:Hide() end)
 
         -- show / hide
-        local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-        cb:SetSize(24, 24)
-        cb:SetPoint("LEFT", 19, 0)
-        cb:SetScript("OnClick", function(self)
-            dbagDB.catHidden[id] = (not self:GetChecked()) or nil
-            ns.ApplyCategoryPrefs()
-            row:Paint()
-        end)
+        local cb = kit:Tick(row, {
+            get = function() return not dbagDB.catHidden[id] end,
+            set = function(on)
+                dbagDB.catHidden[id] = (not on) or nil
+                ns.ApplyCategoryPrefs()
+            end,
+            off = function() return id == "misc" end,
+        })
+        cb:SetPoint("LEFT", 22, 0)
         if id == "misc" then
-            cb:Disable()
             AddTip(cb, L["Show"], L["Miscellaneous holds everything that doesn't fit elsewhere, and the items of hidden categories, so it's always shown."])
         else
             AddTip(cb, L["Show"], L["Untick to hide this category. Its items show in Miscellaneous instead."])
@@ -985,7 +840,7 @@ function Sections.Categories(p, x, y)
             local col = ns.CAT_COLOR[id]
             sw:SetBackdropColor(col[1], col[2], col[3], 1)
             sw:SetBackdropBorderColor(0, 0, 0, 1)
-            cb:SetChecked(not dbagDB.catHidden[id])
+            cb.Read()
             if not box:HasFocus() then box:SetText(def.title) end
             local hidden = dbagDB.catHidden[id]
             icon:SetDesaturated(hidden and true or false)

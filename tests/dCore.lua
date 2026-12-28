@@ -644,3 +644,311 @@ function dCore.Panel(frame, alpha, painted)
     end
     return panel
 end
+
+----------------------------------------------------------------------
+-- Settings controls: tick boxes, sliders, dropdowns, buttons, headings and
+-- boxes that look the same in every addon. Make one kit for each window:
+--   local kit = dCore.Controls({ text =, heading =, width =, labels =, call =, tallest = })
+-- text(parent, template) and heading(parent, size) make words in the addon's
+--   font (a TextKit's :Text and :Heading)
+-- width: how wide a page's column is    labels: room for the words on its left
+-- call(fn, ...) (optional) runs what a click does, to catch errors
+-- tallest(words) (optional): how high they are in the tallest font on offer
+-- Then kit:Paint(theme) colours everything the kit made, kit:Refresh() re-reads
+-- the saved settings, and OnPaint and OnRefresh add the window's own parts.
+-- Check, Slider, Dropdown and Heading are put at x, y on a page, and return
+-- the y for whatever comes next, then the control.
+-- Words given as `label`, `hint` or `tip` can be functions, read each time.
+----------------------------------------------------------------------
+local TICK, TICK_BOX = "Interface\\Buttons\\UI-CheckBox-Check", "Interface\\Buttons\\UI-CheckBox-Up"
+local OFF_ALPHA = 0.45 -- greyed out
+local function Word(v) if type(v) == "function" then return v() end return v end
+
+function dCore.Controls(opts)
+    local kit = { painters = {}, refreshers = {} }
+    local width, side = opts.width, opts.labels
+    local function Call(fn, ...)
+        if opts.call then return opts.call(fn, ...) end
+        return fn(...)
+    end
+
+    function kit:OnPaint(fn)
+        self.painters[#self.painters + 1] = fn
+        if self.theme then fn(self.theme) end
+    end
+    function kit:OnRefresh(fn) self.refreshers[#self.refreshers + 1] = fn end
+    function kit:Paint(theme)
+        self.theme = theme
+        for _, fn in ipairs(self.painters) do Call(fn, theme) end
+    end
+    function kit:Refresh()
+        for _, fn in ipairs(self.refreshers) do Call(fn) end
+    end
+
+    -- Words in one of the theme's colours ("text", "muted", "trim", "accent")
+    function kit:Words(parent, template, colour, text)
+        local fs = opts.text(parent, template)
+        fs:SetJustifyH("LEFT")
+        fs:SetText(text or "")
+        if colour then
+            self:OnPaint(function(t) fs:SetTextColor(t[colour][1], t[colour][2], t[colour][3]) end)
+        end
+        return fs
+    end
+
+    function kit:Tip(frame, title, text)
+        frame:HookScript("OnEnter", function(f)
+            GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
+            GameTooltip:SetText(Word(title), 1, 1, 1)
+            local more = Word(text)
+            if more then GameTooltip:AddLine(more, nil, nil, nil, true) end
+            GameTooltip:Show()
+        end)
+        frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+
+    -- A dark box with a thin line round it, in the theme's metal. dark and
+    -- strength: how solid each is. Returns its textures.
+    function kit:Edged(frame, dark, strength)
+        local bg = frame:CreateTexture(nil, "BACKGROUND")
+        bg:SetTexture(WHITE)
+        bg:SetAllPoints()
+        bg:SetVertexColor(0, 0, 0, dark)
+        local parts = { bg }
+        for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+            local e = frame:CreateTexture(nil, "BORDER")
+            e:SetTexture(WHITE)
+            e:SetPoint(p[1])
+            e:SetPoint(p[2])
+            if i <= 2 then e:SetHeight(1) else e:SetWidth(1) end
+            parts[i + 1] = e
+        end
+        self:OnPaint(function(t)
+            for i = 2, 5 do parts[i]:SetVertexColor(t.trim[1], t.trim[2], t.trim[3], strength) end
+        end)
+        return parts
+    end
+
+    -- Greys a control out, or brings it back
+    function kit:Enable(widget, on)
+        on = on and true or false
+        if widget.SetEnabled then widget:SetEnabled(on) end
+        widget:SetAlpha(on and 1 or OFF_ALPHA)
+    end
+    local function KeepTip(widget) -- its tooltip still explains it when greyed out
+        if widget.SetMotionScriptsWhileDisabled then widget:SetMotionScriptsWhileDisabled(true) end
+    end
+
+    function kit:Heading(page, x, y, text)
+        local fs = opts.heading(page, 14)
+        fs:SetPoint("TOPLEFT", x, y)
+        fs:SetText(text)
+        local line = page:CreateTexture(nil, "ARTWORK")
+        line:SetTexture(WHITE)
+        line:SetSize(width - 12, 1)
+        line:SetPoint("TOPLEFT", x, y - 20)
+        self:OnPaint(function(t)
+            fs:SetTextColor(t.trim[1], t.trim[2], t.trim[3])
+            line:SetVertexColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
+        end)
+        return y - 32, fs
+    end
+
+    -- A painted button (the red one on Blizzard's theme). You place it.
+    -- o: label, tip, click, width (else it fits its words)
+    function kit:Button(parent, o)
+        local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+        b:SetText(o.label)
+        local words = b:GetFontString()
+        b:SetSize(o.width or math.max(90, math.ceil(words and words:GetStringWidth() or 0) + 34), 24)
+        KeepTip(b)
+        b:SetScript("OnClick", function() Call(o.click) end)
+        if o.tip then self:Tip(b, o.label, o.tip) end
+        local face = dCore.ButtonFace(b)
+        self:OnPaint(function(t) face:Paint(t) end)
+        return b
+    end
+
+    -- Just the box to tick, for a row that has its own words. You place it.
+    -- o: get, set, off (a function: greyed out?), width, height (the area you can click)
+    function kit:Tick(parent, o)
+        local b = CreateFrame("Button", nil, parent)
+        b:SetSize(o.width or 18, o.height or 18)
+        KeepTip(b)
+        local box = CreateFrame("Frame", nil, b)
+        box:SetSize(17, 17)
+        box:SetPoint("TOPLEFT")
+        local edged = self:Edged(box, 0.6, 1)
+        local own = box:CreateTexture(nil, "ARTWORK") -- the game's own box, on Blizzard's theme
+        own:SetTexture(TICK_BOX)
+        own:SetPoint("CENTER")
+        own:SetSize(24, 24)
+        self:OnPaint(function(t)
+            own:SetShown(t.native == true)
+            for _, part in ipairs(edged) do part:SetShown(not t.native) end
+        end)
+        b.tick = box:CreateTexture(nil, "OVERLAY")
+        b.tick:SetTexture(TICK)
+        b.tick:SetPoint("CENTER")
+        b.tick:SetSize(24, 24)
+        local shine = b:CreateTexture(nil, "HIGHLIGHT")
+        shine:SetTexture(WHITE)
+        shine:SetVertexColor(1, 1, 1, 0.12)
+        shine:SetAllPoints(box)
+        function b.Read()
+            b.tick:SetShown(o.get() and true or false)
+            kit:Enable(b, not (o.off and o.off()))
+        end
+        b:SetScript("OnClick", function()
+            Call(o.set, not o.get())
+            kit:Refresh()
+        end)
+        self:OnRefresh(b.Read)
+        return b
+    end
+
+    -- A tick box with words. o: label, hint, tip, get, set, off
+    function kit:Check(page, x, y, o)
+        local b = self:Tick(page, { get = o.get, set = o.set, off = o.off, width = width - 12 })
+        b:SetPoint("TOPLEFT", x, y)
+        b.label = self:Words(b, "GameFontHighlight", "text", Word(o.label))
+        b.label:SetPoint("TOPLEFT", 26, -2)
+        b.label:SetWidth(width - 40)
+        local down = 28
+        if o.hint then
+            b.hint = self:Words(b, "GameFontHighlightSmall", "muted", Word(o.hint))
+            b.hint:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -3)
+            b.hint:SetWidth(width - 40)
+            b.hint:SetSpacing(2)
+            local tall = math.ceil(opts.tallest and opts.tallest(b.hint) or b.hint:GetStringHeight())
+            b:SetHeight(21 + tall)
+            down = 32 + tall
+        end
+        if o.tip then self:Tip(b, o.label, o.tip) end
+        self:OnRefresh(function()
+            if type(o.label) == "function" then b.label:SetText(o.label()) end
+            if type(o.hint) == "function" then b.hint:SetText(o.hint()) end
+        end)
+        return y - down, b
+    end
+
+    -- o: label, tip, min, max, step, format(value), get, set, off, room (for
+    -- the value at the end, if it's long)
+    function kit:Slider(page, x, y, o)
+        local label = self:Words(page, "GameFontHighlight", "text", o.label)
+        label:SetPoint("TOPLEFT", x, y - 1)
+        local value = self:Words(page, "GameFontHighlight", "accent")
+        value:SetPoint("TOPRIGHT", page, "TOPLEFT", x + width - 12, y - 1)
+        value:SetJustifyH("RIGHT")
+        local s = CreateFrame("Slider", nil, page)
+        s:SetOrientation("HORIZONTAL")
+        s:SetSize(width - side - (o.room or 66), 16)
+        s:SetPoint("TOPLEFT", x + side, y)
+        self:Edged(s, 0.6, 0.35)
+        s:SetMinMaxValues(o.min, o.max)
+        s:SetValueStep(o.step)
+        s:SetObeyStepOnDrag(true)
+        s:EnableMouse(true)
+        local thumb = s:CreateTexture(nil, "ARTWORK")
+        thumb:SetTexture(WHITE)
+        thumb:SetSize(10, 18)
+        s:SetThumbTexture(thumb)
+        self:OnPaint(function(t) thumb:SetVertexColor(t.trim[1], t.trim[2], t.trim[3]) end)
+        -- no mouse wheel: scrolling past a slider would change it by accident
+        s:SetScript("OnValueChanged", function(_, v)
+            if s.silent then return end
+            v = math.floor(v / o.step + 0.5) * o.step
+            if v == o.get() then return end
+            value:SetText(o.format(v))
+            Call(o.set, v)
+        end)
+        if o.tip then self:Tip(s, o.label, o.tip) end
+        self:OnRefresh(function()
+            s.silent = true
+            s:SetValue(o.get())
+            s.silent = false
+            value:SetText(o.format(o.get()))
+            local on = not (o.off and o.off())
+            self:Enable(s, on)
+            label:SetAlpha(on and 1 or OFF_ALPHA)
+            value:SetAlpha(on and 1 or OFF_ALPHA)
+        end)
+        s.label, s.value = label, value
+        return y - 32, s
+    end
+
+    -- A list to pick from: the game's own dropdown, or a button that steps
+    -- through the choices if the game hasn't got it.
+    -- o: label, hint, tip, get, set, off, and options: a list, or a function
+    -- giving one, of { value =, text = } and { header = }. line(button, option)
+    -- (optional) draws one line of the open list, for the game's AddInitializer
+    function kit:Dropdown(page, x, y, o)
+        local label = self:Words(page, "GameFontHighlight", "text", o.label)
+        label:SetPoint("TOPLEFT", x, y - 6)
+        local function Pick(value)
+            Call(o.set, value)
+            kit:Refresh()
+        end
+        local ok, dd = pcall(CreateFrame, "DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+        if ok and dd and dd.SetupMenu then
+            dd:SetWidth(width - side - 12)
+            dd:SetupMenu(function(_, root)
+                for _, c in ipairs(Word(o.options)) do
+                    if c.header then
+                        if root.CreateDivider then root:CreateDivider() end
+                        if root.CreateTitle then root:CreateTitle(c.header) end
+                    else
+                        local radio = root:CreateRadio(c.text, function() return o.get() == c.value end, function() Pick(c.value) end)
+                        if o.line and radio and radio.AddInitializer then
+                            radio:AddInitializer(function(line) return o.line(line, c) end)
+                        end
+                    end
+                end
+            end)
+        else
+            dd = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+            dd:SetSize(width - side - 12, 24)
+            local face = dCore.ButtonFace(dd)
+            self:OnPaint(function(t) face:Paint(t) end)
+            dd:SetScript("OnClick", function()
+                local choices, at = {}, 0
+                for _, c in ipairs(Word(o.options)) do
+                    if not c.header then
+                        choices[#choices + 1] = c
+                        if c.value == o.get() then at = #choices end
+                    end
+                end
+                if #choices > 0 then Pick(choices[at % #choices + 1].value) end
+            end)
+            dd.steps = true
+        end
+        dd:SetPoint("TOPLEFT", x + side, y)
+        KeepTip(dd)
+        if o.tip then self:Tip(dd, o.label, o.tip) end
+        if o.hint then
+            dd.hint = self:Words(page, "GameFontHighlightSmall", "muted")
+            dd.hint:SetPoint("TOPLEFT", x + side, y - 29)
+            dd.hint:SetWidth(width - side - 12)
+        end
+        self:OnRefresh(function()
+            local on = not (o.off and o.off())
+            if not on and dd.CloseMenu then dd:CloseMenu() end -- it may have been open
+            if dd.steps then
+                for _, c in ipairs(Word(o.options)) do
+                    if not c.header and c.value == o.get() then dd:SetText(c.text .. "  >") end
+                end
+            elseif dd.GenerateMenu then
+                dd:GenerateMenu()
+            end
+            self:Enable(dd, on)
+            label:SetAlpha(on and 1 or OFF_ALPHA)
+            if dd.hint then
+                dd.hint:SetText(Word(o.hint))
+                dd.hint:SetAlpha(on and 1 or OFF_ALPHA)
+            end
+        end)
+        return y - (o.hint and 54 or 36), dd
+    end
+
+    return kit
+end

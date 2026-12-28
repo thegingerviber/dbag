@@ -41,6 +41,9 @@ local function Open(class, db, opts)
             return scroll
         end,
     }
+    env.CreateFont = function() return forever.FakeFrame() end
+    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {}) -- the controls come from here
+    for k, v in pairs(opts and opts.ns or {}) do ns[k] = v end
     forever.Load(game, "Settings.lua", ns)
     ns.ToggleSettings()
     local panel
@@ -96,6 +99,21 @@ describe("the settings window", function()
             local _, db = Open("HUNTER", { settingsPage = page })
             assert.equal(page, db.settingsPage)
         end
+    end)
+
+    it("hides and shows a category from its tick box, but never Miscellaneous", function()
+        local applied = 0
+        local cats = { SECTIONS = { { id = "ah", title = "Auction" }, { id = "misc", title = "Misc" } },
+            CAT_COLOR = { ah = { 1, 1, 1 }, misc = { 1, 1, 1 } }, DEFAULT_CAT_TITLE = {}, ApplyCategoryPrefs = function() applied = applied + 1 end }
+        local made, db = Open("MAGE", { settingsPage = "Categories" }, { ns = cats })
+        local ticks = {}
+        for _, f in ipairs(made) do if f.tick then ticks[#ticks + 1] = f end end
+        ticks[1]:Click()
+        assert.is_true(db.catHidden.ah)
+        assert.is_false(ticks[1].tick:IsShown())
+        ticks[1]:Click()
+        assert.is_nil(db.catHidden.ah)
+        assert.equal(2, applied)
     end)
 
     describe("Font list", function()

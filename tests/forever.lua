@@ -54,6 +54,7 @@ FakeFrame = function()
         if k == "IsShown" then return function() return shown end end
         if k == "SetText" then return function(_, t) text = t end end
         if k == "GetText" then return function() return text end end
+        if k == "GetSize" then return function() return SIZES.GetWidth, SIZES.GetHeight end end
         if SIZES[k] then return function() return SIZES[k] end end
         if k == "GetFontString" or k == "GetThumbTexture" or k:match("^Create") then
             return function() local c = FakeFrame(); rawset(c, "GetParent", function() return frame end); return c end
