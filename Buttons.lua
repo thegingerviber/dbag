@@ -42,25 +42,42 @@ end
 --   opts.wide: that button is wider than it's tall, so it needs the long art
 --   opts.gold: the symbol's colour on the Blizzard theme; without it, the
 --              symbol only shows on painted themes
+--   opts.text: the button's own words, when they aren't the game's. The button is
+--              drawn by dBag on the Blizzard theme, so nothing's hidden here
+--   opts.choice: it's one of a set. b:SetChosen(true) lights it up, with a gold
+--                edge, and the rest are darker
 function ns.ButtonFace(b, opts)
     local icon, gold, symbol = opts and opts.icon, opts and opts.gold, opts and opts.symbol
     local square = icon and not opts.wide
     local red = {} -- what the game (or RedButton.tga) draws
     for _, r in ipairs({ b:GetRegions() }) do
-        if r ~= icon and r:GetObjectType() == "Texture" then red[#red + 1] = r end
+        if not (opts and opts.text) and r ~= icon and r:GetObjectType() == "Texture" then red[#red + 1] = r end
     end
     local normal, over, off = b:GetNormalFontObject(), b:GetHighlightFontObject(), b:GetDisabledFontObject()
 
     -- Words, and a symbol on a wide button, sit on the long art; other symbols on
     -- the square one
     local face, shine, stitch = {}, {}, nil -- shine: the same again, lit up under the mouse
+    local text, choice, chosen = opts and opts.text, opts and opts.choice, false
+    local lit, ring = {}, {} -- the chosen one: the same again, always lit, and its edge
+    local sets = { face, shine }
+    if choice then sets[3], sets[4] = lit, ring end
     for i = 1, square and 1 or 3 do
         face[i] = b:CreateTexture(nil, "BACKGROUND", nil, 1)
         shine[i] = b:CreateTexture(nil, "HIGHLIGHT")
         shine[i]:SetBlendMode("ADD")
         shine[i]:SetAlpha(0.3)
+        if choice then
+            lit[i] = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+            lit[i]:SetBlendMode("ADD")
+            lit[i]:SetAlpha(0.5)
+            ring[i] = b:CreateTexture(nil, "BORDER")
+            ring[i]:SetTexture(MEDIA .. "Chosen")
+            ring[i]:SetVertexColor(1, 0.82, 0)
+            ring[i]:SetTexCoord(({ 0, 20, 44 })[i] / 64, ({ 20, 44, 64 })[i] / 64, 0, 44 / 64)
+        end
     end
-    for _, set in ipairs({ face, shine }) do
+    for _, set in ipairs(sets) do
         if square then
             set[1]:SetAllPoints()
         else
@@ -83,7 +100,12 @@ function ns.ButtonFace(b, opts)
         local most = math.floor((LONG.w - 2 * CAP) / stitch)
         local fits = math.floor((b:GetWidth() - 2 * w) / scale / stitch + 0.5)
         local middle = math.max(1, math.min(fits, most)) * stitch
-        for _, set in ipairs({ face, shine }) do
+        if choice then
+            local edge = math.min(b:GetHeight() * 20 / 44, b:GetWidth() / 2)
+            ring[1]:SetWidth(edge)
+            ring[3]:SetWidth(edge)
+        end
+        for _, set in ipairs({ face, shine, choice and lit or nil }) do
             if square then
                 Cut(set[1], 0, SQUARE.w)
             else
@@ -96,7 +118,7 @@ function ns.ButtonFace(b, opts)
         end
     end
     local function Paint(file)
-        for _, set in ipairs({ face, shine }) do
+        for _, set in ipairs({ face, shine, choice and lit or nil }) do
             for _, t in ipairs(set) do t:SetTexture(file) end
         end
         Fit()
@@ -135,8 +157,25 @@ function ns.ButtonFace(b, opts)
 
     local pressed, dimmed = false, false
     local function Shade()
-        local shade = pressed and 0.7 or 1
+        local shade = (choice and not chosen and 0.7 or 1) * (pressed and 0.7 or 1)
         for _, t in ipairs(face) do t:SetVertexColor(shade, shade, shade) end
+    end
+    local function Choose()
+        local th = ns.Theme()
+        local art = ns.ButtonArt(th) ~= nil
+        for i = 1, #lit do
+            lit[i]:SetShown(art and chosen)
+            ring[i]:SetShown(art and chosen)
+        end
+        Shade()
+        if text and art then
+            local c = chosen and { 1, 0.96, 0.88 } or ns.ButtonInk(th)
+            text:SetTextColor(c[1], c[2], c[3])
+        end
+    end
+    function b:SetChosen(on)
+        chosen = on and true or false
+        Choose()
     end
     local function Press(on)
         pressed = on and b:IsEnabled() and true or false
@@ -178,5 +217,6 @@ function ns.ButtonFace(b, opts)
             b:SetDisabledFontObject(font or off or normal)
         end
         Dim()
+        Choose()
     end)
 end

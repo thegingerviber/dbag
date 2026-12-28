@@ -484,6 +484,31 @@ describe("a /reload in the middle of a fight", function()
     end)
 end)
 
+describe("the view buttons", function()
+    it("are straps on painted themes and a strip on Blizzard's, and follow what's showing", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        local main = ns.bagWindow
+        local chosen = {}
+        for _, b in ipairs({ main.tabs[1], main.tabs[2], main.tabs[3], main.viewSwitch.bags, main.viewSwitch.bank }) do
+            local set = b.SetChosen
+            rawset(b, "SetChosen", function(self, on) chosen[b] = on; return set(self, on) end)
+        end
+        for _, th in ipairs(ns.THEMES) do
+            for k in pairs(chosen) do chosen[k] = nil end
+            ns.SetTheme(th.id); game.RunTimers()
+            assert.equal(th.native or false, next(chosen) == nil, th.id)
+            assert.equal(th.native or false, main.tabs[1].wash:IsShown(), th.id)
+            assert.equal(th.native and 8 or 16, main.pickerGap)
+        end
+        ns.SetTheme("hunterpack"); game.RunTimers()
+        main.tabs[2]:Click(); assert.is_true(chosen[main.tabs[2]]); assert.is_false(chosen[main.tabs[1]])
+        ns.ShowView(nil, "bank"); game.RunTimers()
+        assert.is_true(chosen[main.viewSwitch.bank]); assert.is_false(chosen[main.viewSwitch.bags])
+        assert.same({}, errors)
+    end)
+end)
+
 describe("every class", function()
     it("opens the bags and settings without an error, at level 1 and 60", function()
         for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do

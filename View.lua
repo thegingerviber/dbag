@@ -141,7 +141,7 @@ local function Pill(parent, text, onClick)
     function b:FitText() self:SetWidth(math.max(44, self.text:GetStringWidth() + 20)) end
     b:FitText()
     ns.OnFont(function() b:FitText() end)
-    ns.FlatHighlight(b)
+    b.wash = ns.FlatHighlight(b)
     b:SetScript("OnClick", onClick)
     return b
 end
@@ -168,11 +168,17 @@ local function BuildSwitch()
         GameTooltip:Show()
     end)
     seg.bank:SetScript("OnLeave", GameTooltip_Hide)
-    seg.bags:SetPoint("LEFT", 2, 0)
-    seg.bank:SetPoint("LEFT", seg.bags, "RIGHT", 2, 0)
-    local function FitSwitch() seg:SetSize(seg.bags:GetWidth() + seg.bank:GetWidth() + 6, 30) end -- as tall as the view tabs' box
-    FitSwitch()
-    ns.OnFont(FitSwitch)
+    for _, b in ipairs({ seg.bags, seg.bank }) do ns.ButtonFace(b, { text = b.text, choice = true }) end
+    function seg:Fit() -- as tall as the view tabs' box. On painted themes, two straps like the tabs
+        local art = ns.ButtonArt(ns.Theme()) ~= nil
+        self.bags:SetHeight(art and 22 or 24)
+        self.bank:SetHeight(art and 22 or 24)
+        self.bags:SetPoint("LEFT", art and 0 or 2, 0)
+        self.bank:SetPoint("LEFT", self.bags, "RIGHT", art and 3 or 2, 0)
+        self:SetSize(self.bags:GetWidth() + self.bank:GetWidth() + (art and 3 or 6), 30)
+    end
+    seg:Fit()
+    ns.OnFont(function() seg:Fit() end)
 
     picker = CreateFrame("Button", nil, main, "BackdropTemplate")
     picker:SetFrameLevel(main:GetFrameLevel() + 17)
@@ -190,7 +196,8 @@ local function BuildSwitch()
     picker.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up") -- the game's small down arrow
     picker.arrow:SetSize(12, 12)
     picker.arrow:SetPoint("RIGHT", -6, -2)
-    ns.FlatHighlight(picker)
+    ns.ButtonFace(picker, { text = picker.text })
+    picker.wash = ns.FlatHighlight(picker)
     picker:SetScript("OnClick", function()
         if menu:IsShown() then menu:Hide() else ns.OpenCharacterMenu() end
     end)
@@ -600,23 +607,33 @@ function ns.PaintViews()
     if not seg then return end
     local th = ns.Theme()
     local key, src = Current()
+    local art = ns.ButtonArt(th) ~= nil -- themed straps, like the view tabs
+    seg:Fit()
     for id, b in pairs({ bags = seg.bags, bank = seg.bank }) do
         local on = src == id
-        b:SetBackdropColor(th.trim[1], th.trim[2], th.trim[3], on and 1 or 0)
-        if on then b.text:SetTextColor(0.07, 0.05, 0.03) else b.text:SetTextColor(th.text[1], th.text[2], th.text[3], ns.UNSELECTED_ALPHA) end
+        b:SetBackdropColor(th.trim[1], th.trim[2], th.trim[3], on and not art and 1 or 0)
+        b.wash:SetShown(not art)
+        if art then b:SetChosen(on)
+        elseif on then b.text:SetTextColor(0.07, 0.05, 0.03) else b.text:SetTextColor(th.text[1], th.text[2], th.text[3], ns.UNSELECTED_ALPHA) end
         ns.SoftShadow(b.text, on)
     end
-    seg:SetBackdropColor(0, 0, 0, 0.45)
-    seg:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
+    seg:SetBackdropColor(0, 0, 0, art and 0 or 0.45)
+    seg:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], art and 0 or 0.55)
 
     local rec = ns.CharacterRecord(key) or {}
     local cr, cg, cb = ClassColor(rec.class or select(2, UnitClass("player")))
     picker.dot:SetVertexColor(cr, cg, cb)
     picker.text:SetText(rec.name or UnitName("player"))
-    picker.text:SetTextColor(cr, cg, cb)
-    picker:SetWidth(picker.text:GetStringWidth() + 44)
-    picker:SetBackdropColor(0, 0, 0, 0.45)
-    picker:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.8)
+    local ink = art and ns.ButtonInk(th) or { cr, cg, cb } -- on a strap, the dot has the class colour
+    picker.text:SetTextColor(ink[1], ink[2], ink[3])
+    picker.arrow:SetDesaturated(art)
+    if art then picker.arrow:SetVertexColor(ink[1], ink[2], ink[3]) else picker.arrow:SetVertexColor(1, 1, 1) end
+    picker.wash:SetShown(not art)
+    main.pickerGap = art and 16 or 8
+    picker:SetPoint("LEFT", seg, "RIGHT", main.pickerGap, 0)
+    picker:SetSize(picker.text:GetStringWidth() + 44, art and 22 or 30)
+    picker:SetBackdropColor(0, 0, 0, art and 0 or 0.45)
+    picker:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], art and 0 or 0.8)
 
     local s = ns.GetSnapshot()
     if s then
