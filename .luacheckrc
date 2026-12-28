@@ -23,7 +23,7 @@ globals = {
 -- The parts of the WoW API dbag uses
 read_globals = {
     "dCore", -- the shared look, its own addon
-    "CLOSE", "UnitFactionGroup", "SendMailNameEditBox", "HasSendMailItem", "SendMailSubjectEditBox", "MenuUtil", "GameFontHighlight", "GameFontNormal", "GameFontDisableSmall",
+    "CLOSE", "UnitFactionGroup", "SendMailNameEditBox", "HasSendMailItem", "SendMailSubjectEditBox", "MenuUtil", "GameFontHighlight", "GameFontNormal", "GameFontHighlightSmall", "GameFontDisableSmall",
     -- frames, widgets and templates
     "CreateFrame", "UIParent", "GameTooltip", "GameTooltip_Hide", "ItemRefTooltip", "Minimap",
     "BankFrame", "MerchantFrame", "MailFrameTab2", "ContainerFrameCombinedBags", "SettingsPanel",

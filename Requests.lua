@@ -21,7 +21,17 @@ local waiting = false -- to look again, once the bank's been saved
 -- What this alt has been asked for of this item: the request, or nil
 function ns.RequestFor(rec, itemKey) return rec.requests and rec.requests[itemKey] end
 
--- found: an item from Logic.FindElsewhere. Asking replaces another character's request
+-- Stacks already picked for a request, if they've logged on since it was made
+local function Unpick(rec, r)
+    for slotKey in pairs(r.seen or {}) do
+        local m = rec.marks and rec.marks[slotKey]
+        if m and m.to == "mail" and m.who == r.who then rec.marks[slotKey] = nil end
+    end
+    r.seen = nil
+end
+
+-- found: an item from Logic.FindElsewhere. Asks for all of them; ns.AskAmount changes
+-- that. Asking replaces another character's request
 function ns.AskFor(rec, found)
     ns.CancelRequest(rec, found.key)
     rec.requests = rec.requests or {}
@@ -30,12 +40,15 @@ end
 function ns.CancelRequest(rec, itemKey)
     local r = ns.RequestFor(rec, itemKey)
     if not r then return end
-    -- stacks already picked for it, if they've logged on since
-    for slotKey in pairs(r.seen or {}) do
-        local m = rec.marks and rec.marks[slotKey]
-        if m and m.to == "mail" and m.who == r.who then rec.marks[slotKey] = nil end
-    end
+    Unpick(rec, r)
     rec.requests[itemKey] = nil
+end
+-- want: how many, or nil for all of them
+function ns.AskAmount(rec, itemKey, want)
+    local r = ns.RequestFor(rec, itemKey)
+    if not r or r.want == want then return end
+    Unpick(rec, r) -- they're picked afresh at the next log on
+    r.want = want
 end
 
 ----------------------------------------------------------------------
@@ -64,6 +77,7 @@ end
 local function Apply()
     local requests = Mine()
     if not requests or not next(requests) then return end
+    if ns.MailPosting() then return end -- stacks are being split and leaving; ns.CheckRequests looks afterwards
     local wanted = {} -- without the ones put off until later
     for item, r in pairs(requests) do if not later[item] then wanted[item] = r end end
     local before = {}
@@ -76,9 +90,24 @@ local function Apply()
     if ns.RefreshPost then ns.RefreshPost() end
 end
 
--- A letter took what was in this slot: that's not you taking it off the list
-function ns.RequestSent(slotKey)
-    for _, r in pairs(Mine() or {}) do if r.seen then r.seen[slotKey] = nil end end
+function ns.CheckRequests() if settled then ns.SafeCall("requests", Apply) end end
+
+-- A letter took what was in this slot, so many of them: that's not you taking it off the list
+function ns.RequestSent(slotKey, count)
+    local requests = Mine() or {}
+    for item, r in pairs(requests) do
+        if r.seen and r.seen[slotKey] then
+            r.seen[slotKey] = nil
+            if r.want then r.want = r.want - count end
+            if r.want and r.want <= 0 then requests[item] = nil end -- that's all they asked for
+        end
+    end
+end
+-- Part of a stack was split off to send, and is in another slot now
+function ns.RequestSplit(from, to)
+    for _, r in pairs(Mine() or {}) do
+        if r.seen and r.seen[from] then r.seen[from], r.seen[to] = nil, true end
+    end
 end
 
 local function Colour(a)

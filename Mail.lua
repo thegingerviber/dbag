@@ -23,6 +23,8 @@ local results = {}    -- this mailbox visit: group id -> { state, text }
 local manualOnly = false -- the game has refused to let dBag send this session
 
 function ns.MailOpen() return mailOpen end
+-- True from pressing Send now until it's all gone, even while you have to press Blizzard's Send
+function ns.MailPosting() return post ~= nil end
 function ns.MailBusy() return post ~= nil and post.state ~= "manual" end
 -- state: "busy", "manual" (press Blizzard's Send), "sent" or "failed"
 function ns.MailResult(id) local r = results[id]; if r then return r.state, r.text end end
@@ -73,8 +75,11 @@ function ns.MailQueue()
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local who = info and info.itemID and not info.isBound and ns.MailWho(bag, slot, info.itemID)
             if who then
+                local count, m = info.stackCount or 1, ns.Marks()[bag .. ":" .. slot]
+                -- only some of this stack was asked for (Requests.lua)
+                local part = m and m.id == info.itemID and m.n and m.n < count and m.n or nil
                 entries[#entries + 1] = { bag, slot, info.itemID, who = who, icon = info.iconFileID,
-                    count = info.stackCount or 1, link = info.hyperlink }
+                    count = part or count, part = part, link = info.hyperlink }
             end
         end
     end
@@ -117,6 +122,7 @@ local function Fail(why)
     print(TAG .. L["the post to %s stopped: %s"]:format(post.name, why))
     SetState("failed", why)
     post = nil
+    if ns.CheckRequests then ns.CheckRequests() end
     Changed()
 end
 
@@ -136,6 +142,7 @@ local function Finish()
     dbagDB.mailRecent[post.name] = time()
     SetState("sent", text)
     post = nil
+    if ns.CheckRequests then ns.CheckRequests() end
     Changed()
     if ns.Refresh then ns.Refresh() end
 end
@@ -174,13 +181,59 @@ local function Send(tries)
     end
 end
 
-local function Letter(tries)
+-- Splitting a stack, when only some of it was asked for: the part that's going
+-- lands in a free slot of an ordinary bag, and takes the mark with it
+local Letter
+
+local function FreeSlot()
+    for _, bag in ipairs(ns.BagIDs()) do
+        local free, family = C_Container.GetContainerNumFreeSlots(bag)
+        if (free or 0) > 0 and (family or 0) == 0 then -- not a quiver or an herb bag
+            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                if not C_Container.GetContainerItemInfo(bag, slot) then return bag, slot end
+            end
+        end
+    end
+end
+
+local function Landed(it, bag, slot, tries)
+    if not mailOpen then return end
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    if info and info.itemID == it[3] and not info.isLocked and (info.stackCount or 1) == it.part then
+        local marks, from, to = ns.Marks(), it[1] .. ":" .. it[2], bag .. ":" .. slot
+        marks[to], marks[from] = marks[from], nil
+        if ns.RequestSplit then ns.RequestSplit(from, to) end
+        return Letter()
+    end
+    if tries < 10 then return After(SETTLE, function() Landed(it, bag, slot, tries + 1) end) end
+    Fail(L["the stack wouldn't split. Try again in a moment."])
+end
+
+local function Split(it, tries)
+    if not mailOpen then return end
+    if not C_Container.SplitContainerItem then return Fail(L["the game won't let dBag split a stack. Split it yourself, then pick the part to send."]) end
+    local bag, slot = FreeSlot()
+    if not bag then return Fail(L["splitting a stack needs a free bag slot."]) end
+    if not ns.StillThere(it) then -- locked for a moment, after coming off a letter
+        if tries < 5 then return After(SETTLE, function() Split(it, tries + 1) end) end
+        return Fail(L["the stack wouldn't split. Try again in a moment."])
+    end
+    C_Container.SplitContainerItem(it[1], it[2], it.part) -- it's on the cursor now
+    C_Container.PickupContainerItem(bag, slot)
+    if CursorHasItem() then ClearCursor() end
+    After(SETTLE, function() Landed(it, bag, slot, 1) end)
+end
+
+function Letter(tries)
     tries = tries or 1
     if not mailOpen then return end
     local group = FindGroup(post.id)
     if not group then return Finish() end
     post.slots = {}
     if CursorHasItem() then ClearCursor() end
+    for _, it in ipairs(group.items) do
+        if it.part then return Split(it, 1) end
+    end
     for _, it in ipairs(group.items) do
         if #post.slots >= MaxStacks() then break end
         -- only an item that's still where dBag last saw it, and free to move
@@ -232,7 +285,7 @@ local function LetterWent()
         if post.state ~= "manual" or not ns.StillThere(it) then
             local key = it[1] .. ":" .. it[2]
             marks[key] = nil
-            if ns.RequestSent then ns.RequestSent(key) end
+            if ns.RequestSent then ns.RequestSent(key, it.count) end
             went = went + 1
         end
     end
@@ -255,6 +308,7 @@ f:SetScript("OnEvent", function(_, event, a, b)
     elseif event == "MAIL_CLOSED" then
         if not mailOpen then return end -- the game can say this twice
         mailOpen, post = false, nil
+        if ns.CheckRequests then ns.CheckRequests() end
         for k in pairs(results) do results[k] = nil end
         if ns.Picking() then ns.RefreshPost() else ns.HidePost() end
         if ns.Refresh then ns.Refresh() end
