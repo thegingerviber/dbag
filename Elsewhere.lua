@@ -5,10 +5,9 @@
 -- and goes while you type. Click a name to see their bags or bank, or the
 -- envelope to have them post it to you (Requests.lua).
 
-local ADDON, ns = ...
+local _, ns = ...
 local L, Logic = ns.L, ns.Logic
 local C_Item, C_Timer = C_Item, C_Timer
-local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local W, H, SIDE, TOP, FOOT = 360, 400, 24, 64, 36 -- the same as Send to alts: clear of every theme's artwork
@@ -208,10 +207,7 @@ local function FillNote(r, y, th)
     local note, request = frame.note, ns.RequestFor(r.rec, r.item.key)
     note.most, note.want = r.most, request and request.want
     local n = math.min(note.want or note.most, note.most)
-    if not note.amount:HasFocus() then note.amount:SetText(n) end
-    note.less:SetEnabled(n > 1)
-    note.more:SetEnabled(n < note.most)
-    if note.want then note.all:UnlockHighlight() else note.all:LockHighlight() end -- lit while it's all of them
+    note.how:Set(n, note.most, not note.want)
     note.pick:SetShown(note.most > 1)
     note.text:SetPoint("TOPLEFT", 10, note.most > 1 and -(BTN + 17) or -9)
     note.text:SetText((n == 1 and L["%s will have 1 ready to post when you next log on to them."]:format(asked.name)
@@ -220,7 +216,6 @@ local function FillNote(r, y, th)
     note.text:SetTextColor(th.text[1], th.text[2], th.text[3])
     note.label:SetTextColor(th.text[1], th.text[2], th.text[3])
     note:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
-    note.box:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.8)
     local h = (note.most > 1 and BTN + 17 or 9) + math.ceil(note.text:GetStringHeight() or 0) + 10
     note:SetHeight(h)
     note:SetPoint("TOPLEFT", 0, -y - 4)
@@ -317,75 +312,12 @@ local function BuildNote(f)
     note.label:SetPoint("LEFT")
     note.label:SetText(L["How many?"])
 
-    -- the same buttons as the rest of the window: theme art, or Blizzard's red ones
-    local function Button(width, symbol, words, tip, click)
-        local b = CreateFrame("Button", nil, pick, "UIPanelButtonTemplate")
-        b:SetSize(width, BTN)
-        if symbol then
-            b.icon = b:CreateTexture(nil, "ARTWORK")
-            b.icon:SetTexture(MEDIA .. symbol)
-            b.icon:SetSize(BTN - 8, BTN - 8)
-            b.icon:SetPoint("CENTER")
-            ns.ButtonFace(b, { icon = b.icon, gold = { 1, 0.89, 0.1 } })
-        else
-            b:SetText(words)
-            ns.ButtonFace(b)
-        end
-        b:SetScript("OnClick", function()
-            note.amount:ClearFocus()
-            click(IsShiftKeyDown() and 5 or 1)
-        end)
-        b:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(tip, 1, 1, 1)
-            if symbol then GameTooltip:AddLine(L["Shift+click for 5."]) end
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", GameTooltip_Hide)
-        return b
-    end
-    local function Now() return note.want or note.most end
-    note.less = Button(BTN, "Minus", nil, L["One fewer"], function(by) SetAmount(math.max(Now() - by, 1)) end)
-    note.more = Button(BTN, "Plus", nil, L["One more"], function(by) SetAmount(Now() + by) end)
-    note.all = Button(48, nil, L["All"], L["Ask for all of them"], function() SetAmount(note.most) end)
-
-    local box = CreateFrame("Frame", nil, pick, "BackdropTemplate")
-    box:SetSize(46, BTN)
-    box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    box:SetBackdropColor(0, 0, 0, 0.5)
-    local e = CreateFrame("EditBox", nil, box)
-    e:SetAutoFocus(false)
-    e:SetFontObject(GameFontHighlightSmall)
-    e:SetPoint("TOPLEFT", 3, -1)
-    e:SetPoint("BOTTOMRIGHT", -3, 1)
-    e:SetJustifyH("CENTER")
-    e:SetNumeric(true)
-    e:SetMaxLetters(5)
-    ns.UseBoxFont(e)
-    e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    e:SetScript("OnTextChanged", function(self, typed)
-        local n = tonumber(self:GetText())
-        if typed and n and n > 0 then SetAmount(n) end
-    end)
-    local function Leave(self) self:ClearFocus() end
-    e:SetScript("OnEnterPressed", Leave)
-    e:SetScript("OnEscapePressed", Leave)
-    e:SetScript("OnEditFocusLost", function(self)
-        self:HighlightText(0, 0)
-        ns.RefreshElsewhere() -- shows what was kept: never less than 1, or more than they have
-    end)
-    e:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["How many to ask for"], 1, 1, 1)
-        GameTooltip:Show()
-    end)
-    e:SetScript("OnLeave", GameTooltip_Hide)
-    note.box, note.amount = box, e
-
-    note.less:SetPoint("LEFT", 82, 0)
-    box:SetPoint("LEFT", note.less, "RIGHT", 4, 0)
-    note.more:SetPoint("LEFT", box, "RIGHT", 4, 0)
-    note.all:SetPoint("LEFT", note.more, "RIGHT", 4, 0)
+    local how = dCore.Amount(pick, { changed = SetAmount, left = function() ns.RefreshElsewhere() end, box = ns.UseBoxFont,
+        words = { all = L["All"], less = L["One fewer"], more = L["One more"], every = L["Ask for all of them"],
+            amount = L["How many to ask for"], shift = L["Shift+click for 5."] } })
+    how:SetPoint("LEFT", 82, 0)
+    ns.Themed(function(th) how:Paint(th) end)
+    note.how, note.less, note.more, note.all, note.amount = how, how.less, how.more, how.all, how.amount
     note:Hide()
     f.note = note
     -- scrolls down to it, if you clicked an envelope near the bottom

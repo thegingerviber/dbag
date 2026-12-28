@@ -489,22 +489,20 @@ describe("the view buttons", function()
         local game, ns, errors = Load()
         ns.ShowBags(); game.RunTimers()
         local main = ns.bagWindow
-        local chosen = {}
-        for _, b in ipairs({ main.tabs[1], main.tabs[2], main.tabs[3], main.viewSwitch.bags, main.viewSwitch.bank }) do
-            local set = b.SetChosen
-            rawset(b, "SetChosen", function(self, on) chosen[b] = on; return set(self, on) end)
-        end
+        local bags, bank = main.viewSwitch.bags, main.viewSwitch.bank
         for _, th in ipairs(ns.THEMES) do
-            for k in pairs(chosen) do chosen[k] = nil end
             ns.SetTheme(th.id); game.RunTimers()
-            assert.equal(th.native or false, next(chosen) == nil, th.id)
-            assert.equal(th.native or false, main.tabs[1].wash:IsShown(), th.id)
-            assert.equal(th.native and 8 or 16, main.pickerGap)
+            local plain = th.native or false
+            assert.equal(plain, main.tabs[1].wash:IsShown(), th.id)
+            assert.equal(plain and 8 or 16, main.pickerGap)
+            assert.same({ plain, false, false, plain, false }, { main.tabs[1].bg:IsShown(), main.tabs[2].bg:IsShown(), main.tabs[3].bg:IsShown(),
+                bags.bg:IsShown(), bank.bg:IsShown() }, th.id)
         end
-        ns.SetTheme("hunterpack"); game.RunTimers()
-        main.tabs[2]:Click(); assert.is_true(chosen[main.tabs[2]]); assert.is_false(chosen[main.tabs[1]])
+        ns.SetTheme("blizzard"); game.RunTimers()
+        main.tabs[2]:Click(); assert.is_true(main.tabs[2].bg:IsShown()); assert.is_false(main.tabs[1].bg:IsShown())
+        assert.equal("onebag", game.env.dbagDB.view)
         ns.ShowView(nil, "bank"); game.RunTimers()
-        assert.is_true(chosen[main.viewSwitch.bank]); assert.is_false(chosen[main.viewSwitch.bags])
+        assert.is_true(bank.bg:IsShown()); assert.is_false(bags.bg:IsShown())
         assert.same({}, errors)
     end)
 end)
@@ -700,6 +698,31 @@ describe("Found elsewhere and Post to me", function()
         assert.equal("6 elsewhere, on 1 character", w.total:GetText())
         row:Click(); assert.equal("Alt-Forever#1", ns.GetSnapshot().key); game.RunTimers(); assert.is_true(w:IsShown())
         Search(game, ns, ""); assert.is_false(w:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("opens from the search button, and closes again when you're done", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); game.RunTimers()
+        local w = ns.bagWindow
+        local button, bar, box = w.searchButton, w.searchBar, w.search
+        local focus = false
+        rawset(box, "HasFocus", function() return focus end)
+        rawset(bar, "IsMouseOver", function() return false end)
+        local function Is(open) assert.equal(open, bar:IsShown()); assert.equal(not open, button:IsShown()) end
+        local function Open_() button:Click(); focus = true; Is(true) end
+        Is(false)
+        Open_(); bar:Click(); Is(false)                                   -- its magnifying glass
+        Open_(); bar:Fire("GLOBAL_MOUSE_DOWN"); Is(false)                 -- a click elsewhere, nothing typed
+        Open_(); Search(game, ns, "po"); assert.is_true(Found(game):IsShown())
+        Search(game, ns, ""); Is(true)                                    -- letters deleted: still typing
+        Search(game, ns, "potion")
+        bar:Fire("GLOBAL_MOUSE_DOWN"); focus = false; box:GetScript("OnEditFocusLost")(box); Is(true) -- the search stays
+        ns.ShowBags(); game.RunTimers(); Is(true)
+        box:GetScript("OnEscapePressed")(box); Is(false); assert.equal("", box:GetText())
+        box:GetScript("OnTextChanged")(box); game.RunTimers(); assert.is_false(Found(game):IsShown())
+        Open_(); Search(game, ns, "potion"); focus = false; Search(game, ns, ""); Is(false) -- the box's own X
+        Open_(); Search(game, ns, "potion"); w:GetScript("OnHide")(w); Is(false); assert.equal("", box:GetText())
         assert.same({}, errors)
     end)
 
@@ -982,5 +1005,28 @@ describe("Found elsewhere and Post to me", function()
                 assert.same({}, ns.Marks()); assert.same({}, rec.requests); assert.same({}, errors)
             end
         end)
+    end)
+
+    it("only draws pictures that dBag or dCore really has, in every theme", function()
+        forever.pictures = {}
+        local game, ns, errors = Load()
+        for _, design in ipairs({ "full", "mini" }) do
+            game.env.dbagDB.frameDesign = design
+            for _, th in ipairs(ns.THEMES) do ns.SetTheme(th.id); ns.ShowBags(); game.RunTimers() end
+        end
+        ns.bagWindow.find:Open(); ns.CloseSearch(); ns.LockBadge(ns.bagWindow); ns.ToggleSettings(); game.RunTimers()
+        local checked = 0
+        for file in pairs(forever.pictures) do
+            local own = file:match("^Interface\\AddOns\\dbag\\(.+)$")
+            if own then
+                own = own:gsub("\\", "/")
+                local f = io.open(own, "rb") or io.open(own .. ".tga", "rb")
+                assert.is_truthy(f, file); f:close(); checked = checked + 1
+            elseif file:find("AddOns\\dCore\\", 1, true) then
+                assert.is_truthy(helper.DCoreFile(file), file); checked = checked + 1
+            end
+        end
+        assert.is_true(checked > 100, checked)
+        assert.same({}, errors)
     end)
 end)

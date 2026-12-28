@@ -149,17 +149,6 @@ end
 
 -- A quiet hover highlight for text buttons: a faint flat wash. Blizzard's
 -- MouseHilight glow smears blue over text, which made labels look blurry.
--- Tab text has no shadow: crisper, and the tabs sit on a plain dark strip.
--- (callers still say whether the text is dark, should a soft shadow come back.)
--- Unselected tabs and switches: the theme's text colour, dimmed, so the
--- selected one (solid fill, dark text) stands out. Same for every switch.
-ns.UNSELECTED_ALPHA = 0.6
-
-function ns.SoftShadow(fs)
-    fs:SetShadowOffset(0, 0)
-    fs:SetShadowColor(0, 0, 0, 0)
-end
-
 function ns.FlatHighlight(btn)
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
@@ -1157,23 +1146,16 @@ end
 -- end clear of the frame; too narrow a window is widened to the theme's
 -- minimum. The tests check every theme at many window sizes.
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
-    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 136, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
-    searchW = 150, rowW = 540, -- the search box; the view tabs, Bags/Bank and character picker together
-    searchRow = 28 } -- the search box's own row, in a narrow window
--- The tabs row and search box in their usual places, below the title bar
+    SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 161, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
+    rowW = 540 } -- the view tabs, Bags/Bank and character picker together
+-- The tabs row in its usual place, below the title bar
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
-local SEARCH_ROW = 28 -- the search box's own row, under the tabs, in a narrow window (KAN-52)
 local function PlaceToolbar()
     if not main.tabBox then return end
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("TOPLEFT", PADDING, TOOLBAR_Y)
-    main.search:ClearAllPoints()
-    main.search:SetPoint("TOPRIGHT", -PADDING, TOOLBAR_Y - 3 - (scan.searchBelow and SEARCH_ROW or 0))
+    scan.barRoom = nil -- the buttons are in the title bar, away from the tabs
 end
--- The narrowest window the usual tabs row and search box fit in side by
--- side; narrower, the search box goes on its own row under the tabs, so the
--- character picker never runs into it (KAN-52)
-local function ToolbarMinW() return PADDING + ART_K.rowW + 12 + ART_K.searchW + PADDING end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function ArtMinW(set)
     local c = artCache[set]
@@ -1193,8 +1175,7 @@ local function PlaceForArt(set, w, h)
     main.closeButton:SetPoint("RIGHT", main, "TOPRIGHT", -lay.closeOffset, -lay.buttonsY)
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("LEFT", main, "TOPLEFT", lay.rowX, -lay.rowY)
-    main.search:ClearAllPoints()
-    main.search:SetPoint("TOPRIGHT", main, "TOPRIGHT", -lay.searchInset, -lay.searchY)
+    scan.barRoom = w - lay.closeOffset - ART_K.buttonsW - lay.rowX - ART_K.rowW
     main.usedText:ClearAllPoints()
     main.usedText:SetPoint("BOTTOMLEFT", lay.footerLeft, lay.footerY)
     main.money:ClearAllPoints()
@@ -1279,12 +1260,13 @@ local function FinishLayout(y)
         chromeW = contentX + PADDING, chromeH = FOOTER_H + BORDER + (h - plainH),
         headerH = HEADER_H, topFor = main.art and ns.ArtTopFor or nil,
         sideH = sideH > 0 and (sideH - headerH) or 0,
-        artMinW = main.art and (ArtMinW(main.art.set)) or 0, toolbarW = ToolbarMinW(), searchRow = SEARCH_ROW,
+        artMinW = main.art and (ArtMinW(main.art.set)) or 0,
         roomW = UIParent:GetWidth() - 16 - over.left - over.right,
         roomH = UIParent:GetHeight() - 16 - over.top - over.bottom,
     }
     main:SetSize(w, h)
     PinTop()
+    ns.FitSearchBar()
     -- sidebar counts
     if main.side then
         main.side:SetShown(dbagDB.sidebar)
@@ -1357,16 +1339,11 @@ local function Refresh()
         artTop = Logic.ArtTopRow(set, tw, ART_K)
         -- note it in the report (/dbag report) when the top changes
         local note = ("%s: window %d wide, tabs row %d, %s"):format(tostring(set.folder) .. (set.mini and " (minimalist)" or ""), tw, ART_K.rowW,
-            artTop and ("items from " .. artTop.headerH .. (artTop.searchBelow and ", search on its own row" or ""))
+            artTop and ("items from " .. artTop.headerH)
                 or "no room for the usual top at this width")
         if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
     end
-    if artTop then
-        headerH, scan.searchBelow = artTop.headerH, artTop.searchBelow -- already counts the search row
-    else
-        scan.searchBelow = contentX + cols * rowH - SPACING + PADDING < ToolbarMinW()
-        if scan.searchBelow then headerH = headerH + SEARCH_ROW end -- the search box's own row
-    end
+    if artTop then headerH = artTop.headerH end
     ns.PaintMailCount()
     if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
@@ -1538,32 +1515,13 @@ end
 ----------------------------------------------------------------------
 -- The title-bar buttons (sort, lock, cog, close): filled with the theme's
 -- colour, or red with a yellow symbol like Blizzard's own on the Blizzard theme
-local ICON_GOLD = { 1, 0.89, 0.1 }
-local TITLE_BTN = 22
--- width: for one longer than the rest; its ends keep their shape
-local function GoldIcon(button, file, width)
-    if not button.icon then
-        button:SetSize(width or TITLE_BTN, TITLE_BTN)
-        for i = 1, width and 3 or 1 do
-            local face = button:CreateTexture(nil, "BACKGROUND")
-            face:SetTexture(MEDIA .. "RedButton")
-            if not width then
-                face:SetAllPoints()
-            else
-                local at = i == 1 and "LEFT" or i == 3 and "RIGHT" or "CENTER"
-                face:SetPoint(at)
-                face:SetSize(i == 2 and width - 16 or 8, TITLE_BTN)
-                face:SetTexCoord(({ 0, 8, 14 })[i] / 22, ({ 8, 14, 22 })[i] / 22, 0, 1)
-            end
-        end
-        button.icon = button:CreateTexture(nil, "ARTWORK")
-        button.icon:SetSize(TITLE_BTN - 8, TITLE_BTN - 8)
-        button.icon:SetPoint("CENTER")
-        button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-        button:SetPushedTextOffset(1, -1)
-        ns.ButtonFace(button, { icon = button.icon, gold = ICON_GOLD, symbol = file, wide = width ~= nil })
+-- width: for one longer than the rest
+local function GoldIcon(button, symbol, width)
+    if not button.face then
+        button.face = dCore.IconButton(button, symbol, width)
+        ns.Themed(function(th) button.face:Paint(th) end)
     end
-    button:SetSymbol(file)
+    button.face:SetSymbol(symbol)
 end
 
 ns.GoldIcon = GoldIcon
@@ -1578,15 +1536,15 @@ local function ApplyLook()
 end
 
 local VIEWS = {
-    { id = "categories", label = L["Categories"] },
-    { id = "onebag",     label = L["One Bag"] },
-    { id = "bags",       label = L["By Bag"] },
+    { id = "categories", text = L["Categories"] },
+    { id = "onebag",     text = L["One Bag"] },
+    { id = "bags",       text = L["By Bag"] },
 }
 
 local function SetView(id)
     dbagDB.view = id
     Log("INFO", "view: %s", id)
-    for _, tab in ipairs(main.tabs) do tab:Paint() end
+    main.tabBox:SetChosen(id)
     SafeCall("redraw", Refresh)
 end
 
@@ -1596,6 +1554,48 @@ local function SetFilter(id)
     Log("INFO", "filter: %s", tostring(id or "all"))
     ns.SearchChanged()
     SafeCall("redraw", Refresh)
+end
+
+-- Search: a button with the others that opens into a bar in the same row
+-- (dCore.SearchButton)
+function ns.CloseSearch() main.find:Close() end
+-- The bar's width, and what it covers when the window's narrow
+function ns.FitSearchBar()
+    local open, picker = main.searchBar:IsShown(), main.charPicker
+    local w, overPicker, overLetter = Logic.SearchBar(scan.barRoom, picker and picker:GetWidth() or 0)
+    main.searchBar:SetWidth(w)
+    main.searchBar:ClearAllPoints()
+    main.searchBar:SetPoint("RIGHT", open and overLetter and main.sendToAlts or main.searchButton, "RIGHT")
+    main.sendToAlts:SetShown(not (open and overLetter))
+    if picker then picker:SetShown(not (open and overPicker)) end
+end
+local function BuildSearch(beside)
+    local find = dCore.SearchButton(main.chrome, {
+        width = Logic.SEARCH_BAR.width,
+        words = { search = L["Search"], about = L["Looks in these bags, your bank and your other characters."], close = L["Close search"] },
+        changed = function(text)
+            searchText = text:lower()
+            Logic.SplitWords(searchText, searchWords)
+            RequestRefresh()
+            ns.SearchChanged()
+        end,
+        toggled = function() ns.FitSearchBar() end,
+        box = function(box)
+            ns.UseBoxFont(box)
+            if box.Instructions then ns.UseBoxFont(box.Instructions) end
+            box:HookScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                GameTooltip:SetText(L["Search"])
+                GameTooltip:AddLine(L["Item names, plus: boe, soulbound, upgrade, junk, common, green, blue, epic, a section name (gear, ammo, reagents, vendor...), or ilvl>30. Several words must all match."], 1, 1, 1, true)
+                GameTooltip:AddLine(L["Also looks in your bank and on your other characters."], 0.5, 0.85, 1, true)
+                GameTooltip:Show()
+            end)
+            box:HookScript("OnLeave", GameTooltip_Hide)
+        end,
+    })
+    find.button:SetPoint("RIGHT", beside, "LEFT", -3, 0)
+    main.find, main.searchButton, main.searchBar, main.search = find, find.button, find.bar, find.box
+    ns.Themed(function(th) find:Paint(th) end)
 end
 
 local BAG_EVENTS = { "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
@@ -1713,81 +1713,14 @@ local function CreateMainFrame()
     pIcon:SetTexture(BACKPACK_ICON)
     pIcon:SetTexCoord(0.14, 0.86, 0.14, 0.86) -- crop the button's own pale rim
 
-    -- Row 1: view tabs, sort, search; slots free under the search box
+    -- Row 1: the view tabs
     local rowY = TOOLBAR_Y
-    local tabBox = CreateFrame("Frame", nil, main, "BackdropTemplate")
-    main.tabBox = tabBox
+    local tabBox = dCore.Choices(main, { choices = VIEWS, width = 82, joined = true, text = ns.Text, pick = SetView })
+    main.tabBox, main.tabs = tabBox, {}
     tabBox:SetPoint("TOPLEFT", PADDING, rowY)
-    tabBox:SetSize(3 * 84 + 8, 30)
-    tabBox:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    tabBox:SetBackdropColor(0, 0, 0, 0.45)
     tabBox:SetFrameLevel(main:GetFrameLevel() + 17) -- above sections, item buttons and the painted frame's ornaments
-    main.tabs = {}
-    for i, v in ipairs(VIEWS) do
-        local tab = CreateFrame("Button", nil, tabBox)
-        tab:SetSize(84, 24)
-        tab:SetPoint("LEFT", 4 + (i - 1) * 84, 0)
-        tab.bg = tab:CreateTexture(nil, "BACKGROUND")
-        tab.bg:SetAllPoints()
-        tab.text = ns.Text(tab, "GameFontHighlightSmall")
-        tab.text:SetPoint("CENTER")
-        tab.text:SetText(v.label)
-        ns.ButtonFace(tab, { text = tab.text, choice = true })
-        tab.wash = ns.FlatHighlight(tab)
-        tab:RegisterForClicks("LeftButtonUp")
-        tab:SetScript("OnClick", function() SetView(v.id) end)
-        function tab:Paint()
-            local th, on = ns.Theme(), dbagDB.view == v.id
-            -- painted themes: straps like the title-bar buttons, as tall as them and
-            -- in line. The Blizzard theme: a strip with the chosen one filled in
-            local art = ns.ButtonArt(th) ~= nil
-            self:SetSize(art and 82 or 84, art and 22 or 24)
-            self:SetPoint("LEFT", art and (i - 1) * 85 or 4 + (i - 1) * 84, 0)
-            self.bg:SetShown(not art)
-            self.wash:SetShown(not art)
-            if art then
-                self:SetChosen(on)
-            elseif on then
-                self.bg:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 1)
-                self.text:SetTextColor(0.07, 0.05, 0.03)
-            else
-                self.bg:SetColorTexture(0, 0, 0, 0)
-                self.text:SetTextColor(th.text[1], th.text[2], th.text[3], ns.UNSELECTED_ALPHA)
-            end
-            ns.SoftShadow(self.text, on)
-        end
-        main.tabs[i] = tab
-    end
-    -- thin dividers between the view tabs, so they read as three choices
-    tabBox.dividers = {}
-    for i = 1, 2 do
-        local d = tabBox:CreateTexture(nil, "ARTWORK")
-        d:SetSize(1, 16)
-        d:SetPoint("CENTER", tabBox, "LEFT", 4 + i * 84, 0)
-        tabBox.dividers[i] = d
-    end
-
-    local search = CreateFrame("EditBox", nil, main, "SearchBoxTemplate")
-    search:SetSize(150, 22)
-    search:SetFrameLevel(main:GetFrameLevel() + 17) -- in front of the painted frame's quiver
-    search:SetPoint("TOPRIGHT", -PADDING, rowY - 3)
-    ns.UseBoxFont(search)
-    if search.Instructions then ns.UseBoxFont(search.Instructions) end
-    search:HookScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText(L["Search"])
-        GameTooltip:AddLine(L["Item names, plus: boe, soulbound, upgrade, junk, common, green, blue, epic, a section name (gear, ammo, reagents, vendor...), or ilvl>30. Several words must all match."], 1, 1, 1, true)
-        GameTooltip:AddLine(L["Also looks in your bank and on your other characters."], 0.5, 0.85, 1, true)
-        GameTooltip:Show()
-    end)
-    search:HookScript("OnLeave", GameTooltip_Hide)
-    search:HookScript("OnTextChanged", function(self)
-        searchText = (self:GetText() or ""):lower()
-        Logic.SplitWords(searchText, searchWords)
-        RequestRefresh()
-        ns.SearchChanged()
-    end)
-    main.search = search
+    for i, v in ipairs(VIEWS) do main.tabs[i] = tabBox.buttons[v.id] end
+    tabBox:SetChosen(dbagDB.view)
 
     ns.BuildMailPick(main)
 
@@ -1817,6 +1750,7 @@ local function CreateMainFrame()
     main.sendToAlts = send
     TooltipOn(send, L["Send to alts"], L["Pick items to post to your other characters."])
     main.sortButton = sort
+    BuildSearch(send)
 
 
     -- Sidebar: every category with its colour dot and item count. Doubles as
@@ -2037,14 +1971,7 @@ local function CreateMainFrame()
         titleLine:SetColorTexture(unpack(th.trim))
         main.title:SetTextColor(unpack(th.text))
         pRing:SetColorTexture(unpack(th.trim))
-        local straps = ns.ButtonArt(th) ~= nil -- the view buttons stand on their own (tab:Paint)
-        tabBox:SetWidth(straps and 252 or 3 * 84 + 8)
-        tabBox:SetBackdropColor(0, 0, 0, straps and 0 or 0.45)
-        tabBox:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], straps and 0 or 0.35)
-        for _, d in ipairs(tabBox.dividers) do
-            d:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.45)
-            d:SetShown(not straps)
-        end
+        tabBox:Paint(th)
         side:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.35)
         for _, row in pairs(side.rows) do row:Paint() end
         main.usedText:SetTextColor(unpack(th.muted))
@@ -2052,7 +1979,6 @@ local function CreateMainFrame()
         footLine:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], 0.35)
         -- painted frames draw their own bottom bar; the line would cut through the footer text
         footLine:SetShown(main.art == nil)
-        for _, tab in ipairs(main.tabs) do tab:Paint() end
         if ns.PaintViews then ns.PaintViews() end
         RequestRefresh()
     end)
@@ -2084,7 +2010,7 @@ local function CreateMainFrame()
                 pcall(CloseBankFrame)
             end
         end
-        self.search:SetText("")
+        ns.CloseSearch()
         ns.StopPicking()
         ns.StopLocking()
         ns.HideElsewhere()
@@ -2601,8 +2527,7 @@ end
 -- the search box's own row when it needs one (for Auto-size)
 ns.ArtTopFor = function(w)
     local t = main.art and Logic.ArtTopRow(main.art.set, w, ART_K)
-    if t then return t.headerH, true end
-    return HEADER_H, false
+    return t and t.headerH or HEADER_H
 end
 -- Auto-size (KAN-52): what suits this screen and these bags, from the last
 -- time the window was drawn (nil before it's been opened)

@@ -147,13 +147,12 @@ local function Pill(parent, text, onClick)
 end
 
 local function BuildSwitch()
-    seg = CreateFrame("Frame", nil, main, "BackdropTemplate")
+    seg = dCore.Choices(main, { text = ns.Text, choices = { { id = "bags", text = L["Bags"] }, { id = "bank", text = L["Bank"] } },
+        pick = function(id) ns.ShowView(Current(), id) end })
     seg:SetFrameLevel(main:GetFrameLevel() + 17)
-    seg:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     seg:SetPoint("LEFT", main.tabBox, "RIGHT", 18, 0)
     main.viewSwitch = seg
-    seg.bags = Pill(seg, L["Bags"], function() local key = Current(); ns.ShowView(key, "bags") end)
-    seg.bank = Pill(seg, L["Bank"], function() local key = Current(); ns.ShowView(key, "bank") end)
+    seg.bags, seg.bank = seg.buttons.bags, seg.buttons.bank
     seg.bank:SetScript("OnEnter", function(self)
         local rec = ns.CharacterRecord(Current()) or {}
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -168,36 +167,17 @@ local function BuildSwitch()
         GameTooltip:Show()
     end)
     seg.bank:SetScript("OnLeave", GameTooltip_Hide)
-    for _, b in ipairs({ seg.bags, seg.bank }) do ns.ButtonFace(b, { text = b.text, choice = true }) end
-    function seg:Fit() -- as tall as the view tabs' box. On painted themes, two straps like the tabs
-        local art = ns.ButtonArt(ns.Theme()) ~= nil
-        self.bags:SetHeight(art and 22 or 24)
-        self.bank:SetHeight(art and 22 or 24)
-        self.bags:SetPoint("LEFT", art and 0 or 2, 0)
-        self.bank:SetPoint("LEFT", self.bags, "RIGHT", art and 3 or 2, 0)
-        self:SetSize(self.bags:GetWidth() + self.bank:GetWidth() + (art and 3 or 6), 30)
-    end
-    seg:Fit()
     ns.OnFont(function() seg:Fit() end)
 
-    picker = CreateFrame("Button", nil, main, "BackdropTemplate")
+    picker = dCore.Picker(main, { text = ns.Text })
     picker:SetFrameLevel(main:GetFrameLevel() + 17)
-    picker:SetHeight(30) -- as tall as the view tabs' box
-    picker:SetPoint("LEFT", seg, "RIGHT", 8, 0)
     main.charPicker = picker
-    picker:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    picker.dot = picker:CreateTexture(nil, "ARTWORK")
-    picker.dot:SetTexture(MEDIA .. "Dot")
-    picker.dot:SetSize(8, 8)
-    picker.dot:SetPoint("LEFT", 9, 0)
-    picker.text = ns.Text(picker, "GameFontHighlightSmall")
-    picker.text:SetPoint("LEFT", picker.dot, "RIGHT", 6, 0)
-    picker.arrow = picker:CreateTexture(nil, "ARTWORK")
-    picker.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up") -- the game's small down arrow
-    picker.arrow:SetSize(12, 12)
-    picker.arrow:SetPoint("RIGHT", -6, -2)
-    ns.ButtonFace(picker, { text = picker.text })
-    picker.wash = ns.FlatHighlight(picker)
+    ns.Themed(function(th)
+        seg:Paint(th)
+        picker:Paint(th)
+        main.pickerGap = th.art and 16 or 8
+        picker:SetPoint("LEFT", seg, "RIGHT", main.pickerGap, 0)
+    end)
     picker:SetScript("OnClick", function()
         if menu:IsShown() then menu:Hide() else ns.OpenCharacterMenu() end
     end)
@@ -607,33 +587,10 @@ function ns.PaintViews()
     if not seg then return end
     local th = ns.Theme()
     local key, src = Current()
-    local art = ns.ButtonArt(th) ~= nil -- themed straps, like the view tabs
-    seg:Fit()
-    for id, b in pairs({ bags = seg.bags, bank = seg.bank }) do
-        local on = src == id
-        b:SetBackdropColor(th.trim[1], th.trim[2], th.trim[3], on and not art and 1 or 0)
-        b.wash:SetShown(not art)
-        if art then b:SetChosen(on)
-        elseif on then b.text:SetTextColor(0.07, 0.05, 0.03) else b.text:SetTextColor(th.text[1], th.text[2], th.text[3], ns.UNSELECTED_ALPHA) end
-        ns.SoftShadow(b.text, on)
-    end
-    seg:SetBackdropColor(0, 0, 0, art and 0 or 0.45)
-    seg:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], art and 0 or 0.55)
-
+    seg:SetChosen(src)
     local rec = ns.CharacterRecord(key) or {}
     local cr, cg, cb = ClassColor(rec.class or select(2, UnitClass("player")))
-    picker.dot:SetVertexColor(cr, cg, cb)
-    picker.text:SetText(rec.name or UnitName("player"))
-    local ink = art and ns.ButtonInk(th) or { cr, cg, cb } -- on a strap, the dot has the class colour
-    picker.text:SetTextColor(ink[1], ink[2], ink[3])
-    picker.arrow:SetDesaturated(art)
-    if art then picker.arrow:SetVertexColor(ink[1], ink[2], ink[3]) else picker.arrow:SetVertexColor(1, 1, 1) end
-    picker.wash:SetShown(not art)
-    main.pickerGap = art and 16 or 8
-    picker:SetPoint("LEFT", seg, "RIGHT", main.pickerGap, 0)
-    picker:SetSize(picker.text:GetStringWidth() + 44, art and 22 or 30)
-    picker:SetBackdropColor(0, 0, 0, art and 0 or 0.45)
-    picker:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], art and 0 or 0.8)
+    picker:Set(rec.name or UnitName("player"), cr, cg, cb)
 
     local s = ns.GetSnapshot()
     if s then

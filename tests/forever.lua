@@ -6,7 +6,7 @@
 --
 -- CONFIRMED lists where each function was seen working on Forever. Add to it
 -- only after it's been checked in game (by Dave, or a /dump he ran).
-local forever = {}
+local forever = { pictures = {} } -- pictures: every picture file drawn since a test emptied it
 
 forever.CONFIRMED = {
     -- in use since 1.0 and working in game
@@ -52,6 +52,7 @@ FakeFrame = function()
         if k == "Hide" then return function() shown = false end end
         if k == "SetShown" then return function(_, v) shown = v and true or false end end
         if k == "IsShown" then return function() return shown end end
+        if k == "SetTexture" then return function(_, file) if type(file) == "string" then forever.pictures[file] = true end end end
         if k == "SetText" then return function(_, t) text = t end end
         if k == "GetText" then return function() return text end end
         if k == "GetSize" then return function() return SIZES.GetWidth, SIZES.GetHeight end end

@@ -1,13 +1,6 @@
 -- Buttons that follow the theme (Buttons.lua)
 local helper = require("tests.helper")
 
-local function Themes()
-    local ns, env = {}, setmetatable({}, { __index = _G }) -- dCore makes one global, so keep it to this test
-    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {})
-    setfenv(assert(loadfile("Theme.lua")), env)("dbag", ns)
-    return ns, env.dCore
-end
-
 -- A texture, font or button that remembers what's done to it
 local function Thing(kind)
     local t = { kind = kind, alpha = 1, shown = true, scripts = {}, regions = {}, on = true }
@@ -24,6 +17,7 @@ local function Thing(kind)
         SetPoint = function(self, _, x) self.x = x end,
         GetHeight = function(self) return self.h or 20 end,
         GetWidth = function(self) return self.w or 100 end,
+        GetSize = function(self) return self.w or 100, self.h or 20 end,
         SetWidth = function(self, w) self.w = w end,
         GetRegions = function(self) return unpack(self.regions) end,
         GetNormalFontObject = function(self) return self.normal end,
@@ -41,6 +35,13 @@ local function Thing(kind)
     return setmetatable(t, { __index = m })
 end
 
+local function Themes()
+    local ns, env = {}, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {} }, { __index = _G }) -- dCore makes one global, so keep it to this test
+    setfenv(assert(loadfile("tests/dCore.lua")), env)("dCore", {})
+    setfenv(assert(loadfile("Theme.lua")), env)("dbag", ns)
+    return ns, env.dCore
+end
+
 local function Setup()
     local ns, dCore = Themes()
     local repaint = {}
@@ -49,7 +50,7 @@ local function Setup()
     ns.Theme = function() return ns.THEME_BY_ID[current] end
     ns.Themed = function(fn) repaint[#repaint + 1] = fn; fn(ns.Theme()) end
     local chunk = assert(loadfile("Buttons.lua"))
-    setfenv(chunk, setmetatable({ CreateFont = function() return Thing("Font") end, GameFontNormal = {}, dCore = dCore }, { __index = _G }))
+    setfenv(chunk, setmetatable({ dCore = dCore }, { __index = _G }))
     chunk("dbag", ns)
     return ns, function(id) current = id; for _, fn in ipairs(repaint) do fn(ns.Theme()) end end, dCore
 end
@@ -132,15 +133,15 @@ describe("themed buttons", function()
         local ns, Theme = Setup()
         local b, icon = Thing("Button"), Thing("Texture")
         b.regions = { icon }
-        ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 }, symbol = "Lock" })
+        local face = ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 }, symbol = "Lock" })
         assert.is_truthy(icon.file:find("dCore\\Media\\Icons\\hunter", 1, true))
         assert.same({ 0.25, 0.5, 0, 0.5 }, icon.coord)
-        b:SetSymbol("Letter")
+        face:SetSymbol("Letter")
         assert.same({ 0.25, 0.5, 0.5, 1 }, icon.coord)
         Theme("kaldorei")
         assert.is_truthy(icon.file:find("dCore\\Media\\Icons\\kaldorei", 1, true))
         Theme("blizzard")
-        assert.is_truthy(icon.file:find("Media\\Letter", 1, true))
+        assert.is_truthy(icon.file:find("dCore\\Media\\Symbols\\Letter", 1, true))
         assert.same({ 0, 1, 0, 1 }, icon.coord)
     end)
 
@@ -171,6 +172,23 @@ describe("themed buttons", function()
         assert.equal(20, found)
     end)
 
+    it("have a search symbol of their own for every theme, in its own file", function()
+        local ns, Theme = Setup()
+        local b, icon = Thing("Button"), Thing("Texture")
+        b.regions = { icon }
+        ns.ButtonFace(b, { icon = icon, gold = { 1, 0.89, 0.1 }, symbol = "Search" })
+        local seen = {}
+        for _, th in ipairs(ns.THEMES) do
+            Theme(th.id)
+            assert.is_truthy(icon.file:find(th.native and "Symbols\\Search" or "Search\\" .. th.art, 1, true), th.id)
+            assert.same({ 0, 1, 0, 1 }, icon.coord)
+            local side, size, data = th.native and 64 or 32, helper.DCoreFile(icon.file)
+            assert.equal(18 + side * side * 4, size)
+            assert.is_nil(data and seen[data], th.id .. " has another theme's symbol")
+            if data then seen[data] = true end
+        end
+    end)
+
     it("are cut from the theme's own art, to fit their size", function()
         local ns, Theme = Setup()
         local b = RedButton()
@@ -199,23 +217,23 @@ describe("themed buttons", function()
     end)
 
     it("light up the chosen one of a set, with an edge, and darken the rest", function()
-        local ns, Theme = Setup()
+        local ns, Theme, dCore = Setup()
         Theme("kaldorei")
         local b, words = Thing("Button"), Thing("FontString")
-        ns.ButtonFace(b, { text = words, choice = true })
+        local face = ns.ButtonFace(b, { text = words, choice = true })
         local ring, lit = {}, 0
         local function Look()
             ring, lit = {}, 0
             for _, t in ipairs(b.regions) do
-                if t.file and t.file:find("Media\\Chosen", 1, true) then ring[#ring + 1] = t
+                if t.file and t.file:find("dCore\\Media\\Shapes\\Chosen", 1, true) then ring[#ring + 1] = t
                 elseif t.shown and t.file and t.file:find("Buttons\\kaldorei", 1, true) then lit = lit + 1 end
             end
         end
         Look()
         assert.equal(3, #ring); assert.is_false(ring[1].shown); assert.equal(6, lit)
-        assert.equal(0.7, b.regions[1].color[1]); local ink = ns.ButtonInk(ns.Theme())
+        assert.equal(0.7, b.regions[1].color[1]); local ink = dCore.Ink(ns.Theme())
         assert.same({ ink[1], ink[2], ink[3] }, words.color)
-        b:SetChosen(true); Look()
+        face:SetChosen(true); Look()
         assert.is_true(ring[1].shown); assert.equal(9, lit); assert.equal(1, b.regions[1].color[1])
         assert.is_true(words.color[1] > 0.95)
         words.color = "Blizzard's"
@@ -258,7 +276,7 @@ describe("themed buttons", function()
         local ns, _, dCore = Setup()
         local found = 0
         for _, th in ipairs(ns.THEMES) do
-            local file = ns.ButtonArt(th)
+            local file = dCore.Art("Buttons", th)
             assert.equal(th.native or false, file == nil)
             if file then
                 found = found + 1
