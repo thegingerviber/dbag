@@ -40,7 +40,9 @@ function ns.LockBadge(parent)
     local ring = Part("Dot", 19, 5, GOLD[1], GOLD[2], GOLD[3])
     ring:SetPoint("TOPRIGHT", 5, 5)
     Part("Dot", 17, 6, 0.08, 0.06, 0.04):SetPoint("CENTER", ring)
-    Part("Lock", 11, 7, GOLD[1], GOLD[2], GOLD[3]):SetPoint("CENTER", ring)
+    local lock = Part("Dot", 11, 7, GOLD[1], GOLD[2], GOLD[3])
+    lock:SetPoint("CENTER", ring)
+    dCore.PlainSymbol(lock, "Lock")
     b:SetShown(false)
     return b
 end

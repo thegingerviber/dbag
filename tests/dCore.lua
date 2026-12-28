@@ -9,7 +9,7 @@
 
 local ADDON = ...
 
-dCore = { VERSION = "0.4.0" } -- must match ## Version in dCore.toc
+dCore = { VERSION = "0.5.0" } -- must match ## Version in dCore.toc
 local dCore = dCore
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -152,12 +152,29 @@ function dCore.Shape(name) return MEDIA .. "Shapes\\" .. name end
 -- White symbols, to be coloured: a grid four across and two down
 local CELL = { SortArrows = 0, Lock = 1, Unlock = 2, Gear = 3, Close = 4, Letter = 5, Done = 6, Sell = 7 }
 -- Puts a symbol on a texture. false on the Blizzard theme, which has none.
+-- Search has a file of its own for each theme, 32 x 32 (dBag's tools/search_icons.py).
 function dCore.Symbol(tex, name, theme)
+    if name == "Search" and theme.art then
+        tex:SetTexture(dCore.Art("Search", theme))
+        tex:SetTexCoord(0, 1, 0, 1)
+        return true
+    end
     local file, n = dCore.Art("Icons", theme), CELL[name]
     if not (file and n) then return false end
     local x, y = n % 4, math.floor(n / 4)
     tex:SetTexture(file)
     tex:SetTexCoord(x / 4, (x + 1) / 4, y / 2, (y + 1) / 2)
+    return true
+end
+-- The same in every theme: the ones above (but Done and Sell), for the Blizzard
+-- theme, and some only in this style. false if there isn't one.
+local PLAIN = MEDIA .. "Symbols\\"
+local HAS = { SortArrows = true, Lock = true, Unlock = true, Gear = true, Close = true, Letter = true, Search = true,
+    Plus = true, Minus = true }
+function dCore.PlainSymbol(tex, name)
+    if not HAS[name] then return false end
+    tex:SetTexture(PLAIN .. name)
+    tex:SetTexCoord(0, 1, 0, 1)
     return true
 end
 
@@ -240,7 +257,7 @@ function dCore.TextKit(getId)
 end
 
 ----------------------------------------------------------------------
--- Painted buttons, the same as dBag's. The button stays the game's own
+-- Painted buttons: every addon's are drawn here. The button stays the game's own
 -- (UIPanelButtonTemplate) underneath, so clicks, greying out and tooltips work
 -- as before; only what's drawn changes. The Blizzard theme keeps the red ones.
 -- Buttons\<art>.tga is 256 x 128: a long one for words, whose ends keep their
@@ -251,6 +268,7 @@ local LONG = { x = 4, y = 4, w = 248, h = 48 }
 local SQUARE = { x = 4, y = 64, w = 48, h = 48 }
 local CAP = 34 -- how wide the long one's ends are
 local STITCH = { hunter = 10 } -- stitches this far apart: the middle is a whole number of them
+local GOLD = { 1, 0.89, 0.1 }  -- a symbol on one of Blizzard's red buttons
 
 -- The colour of a painted button's words and symbols: the theme's light text,
 -- warmed halfway to its metal so they don't shout
@@ -264,33 +282,62 @@ local function LabelFont(theme)
     local font = labels[theme.id]
     if not font then
         font = CreateFont("dCoreButtonLabel_" .. theme.id)
-        font:CopyFontObject(GameFontNormal)
-        local c = dCore.Ink(theme)
-        font:SetTextColor(c[1], c[2], c[3])
         labels[theme.id] = font
     end
+    font:CopyFontObject(GameFontNormal) -- again each time: other addons change it as you log in
+    local c = dCore.Ink(theme)
+    font:SetTextColor(c[1], c[2], c[3])
     return font
 end
 
--- Dresses a button, once, after it has its own textures. symbol (optional)
--- makes it a square one showing that symbol instead of words on the painted
--- themes; the Blizzard theme then shows whatever the button had.
--- Returns an object with :Paint(theme).
-function dCore.ButtonFace(b, symbol)
+-- Dresses a button, once, after it has its own textures. Returns an object with
+-- :Paint(theme), to call now and whenever the theme changes, and :SetSymbol(name),
+-- and its symbol's texture, if it has no words, as .icon.
+-- what (optional) is a symbol's name, for a square button showing that symbol on the
+-- painted themes and whatever it had on Blizzard's; or a table with any of:
+--   symbol: a symbol's name. A button with words shows it beside them on painted themes
+--   icon:   the button's own texture for the symbol, when it has no words
+--   wide:   that button is wider than it's tall, so it needs the long art
+--   gold:   the symbol's colour on the Blizzard theme ({ r, g, b }); without it, the
+--           symbol only shows on painted themes
+--   text:   the button's words, when they're the addon's own and not the game's. The
+--           addon draws the button on the Blizzard theme, so nothing's hidden here
+--   choice: it's one of a set. :SetChosen(true) lights it up, with a gold edge, and
+--           the rest are darker
+function dCore.ButtonFace(b, what)
+    local opts = type(what) == "table" and what or {}
+    local alone = type(what) == "string" -- a symbol that needs a texture of its own
+    local icon, gold, symbol = opts.icon, opts.gold, alone and what or opts.symbol
+    local text, choice, chosen = opts.text, opts.choice, false
+    local square = alone or (icon ~= nil and not opts.wide)
     local red = {} -- what the game draws
     for _, r in ipairs({ b:GetRegions() }) do
-        if r:GetObjectType() == "Texture" then red[#red + 1] = r end
+        if not text and r ~= icon and r:GetObjectType() == "Texture" then red[#red + 1] = r end
     end
     local normal, over, off = b:GetNormalFontObject(), b:GetHighlightFontObject(), b:GetDisabledFontObject()
+
     local face, shine, stitch, painted = {}, {}, 1, false -- shine: the same again, lit up under the mouse
-    for i = 1, symbol and 1 or 3 do
+    local lit, ring = {}, {} -- the chosen one: the same again, always lit, and its edge
+    local pictures, sets = { face, shine }, { face, shine }
+    if choice then pictures[3], sets[3], sets[4] = lit, lit, ring end
+    for i = 1, square and 1 or 3 do
         face[i] = b:CreateTexture(nil, "BACKGROUND", nil, 1)
         shine[i] = b:CreateTexture(nil, "HIGHLIGHT")
         shine[i]:SetBlendMode("ADD")
         shine[i]:SetAlpha(0.3)
+        if choice then
+            lit[i] = b:CreateTexture(nil, "BACKGROUND", nil, 2)
+            lit[i]:SetBlendMode("ADD")
+            lit[i]:SetAlpha(0.5)
+            ring[i] = b:CreateTexture(nil, "BORDER")
+            ring[i]:SetTexture(dCore.Shape("Chosen")) -- 64 x 44 of 64 x 64, with ends of 20
+            ring[i]:SetVertexColor(1, 0.82, 0)
+            if square then ring[i]:SetTexCoord(0, 1, 0, 44 / 64)
+            else ring[i]:SetTexCoord(({ 0, 20, 44 })[i] / 64, ({ 20, 44, 64 })[i] / 64, 0, 44 / 64) end
+        end
     end
-    for _, set in ipairs({ face, shine }) do
-        if symbol then
+    for _, set in ipairs(sets) do
+        if square then
             set[1]:SetAllPoints()
         else
             set[1]:SetPoint("TOPLEFT")
@@ -301,14 +348,18 @@ function dCore.ButtonFace(b, symbol)
             set[2]:SetPoint("BOTTOMRIGHT", set[3], "BOTTOMLEFT")
         end
     end
-    local icon
-    if symbol then
+    local beside -- the symbol beside a button's words
+    if alone then
         icon = b:CreateTexture(nil, "ARTWORK")
         icon:SetPoint("TOPLEFT", 5, -5)
         icon:SetPoint("BOTTOMRIGHT", -5, 5)
+    elseif symbol and not icon then
+        beside = b:CreateTexture(nil, "ARTWORK")
+        beside:SetSize(12, 12)
     end
+
     local function Cut(t, x1, x2)
-        local from = symbol and SQUARE or LONG
+        local from = square and SQUARE or LONG
         t:SetTexCoord((from.x + x1) / ART_W, (from.x + x2) / ART_W, from.y / ART_H, (from.y + from.h) / ART_H)
     end
     local function Fit() -- ends as wide as the button's height asks for, and the middle to suit
@@ -319,8 +370,13 @@ function dCore.ButtonFace(b, symbol)
         local most = math.floor((LONG.w - 2 * CAP) / stitch)
         local fits = math.floor((width - 2 * w) / scale / stitch + 0.5)
         local middle = math.max(1, math.min(fits, most)) * stitch
-        for _, set in ipairs({ face, shine }) do
-            if symbol then
+        if choice and not square then
+            local edge = math.min(height * 20 / 44, width / 2)
+            ring[1]:SetWidth(edge)
+            ring[3]:SetWidth(edge)
+        end
+        for _, set in ipairs(pictures) do
+            if square then
                 Cut(set[1], 0, SQUARE.w)
             else
                 set[1]:SetWidth(w)
@@ -331,39 +387,81 @@ function dCore.ButtonFace(b, symbol)
             end
         end
     end
-    local pressed = false
+
+    local dress, theme = { icon = icon }, nil
+    local pressed, dimmed = false, false
     local function Shade()
-        local shade = pressed and 0.7 or 1
+        local shade = (choice and not chosen and 0.7 or 1) * (pressed and 0.7 or 1)
         for _, t in ipairs(face) do t:SetVertexColor(shade, shade, shade) end
-        b:SetAlpha(painted and not b:IsEnabled() and 0.45 or 1)
     end
     local function Press(on)
         pressed = on and b:IsEnabled() and true or false
         Shade()
     end
+    local function Dim() -- the game greys out its own
+        local dim = painted and not b:IsEnabled()
+        if dim then b:SetAlpha(0.45) elseif dimmed then b:SetAlpha(1) end
+        dimmed = dim
+        Press(false)
+    end
     b:HookScript("OnSizeChanged", Fit)
     b:HookScript("OnMouseDown", function() Press(true) end)
     b:HookScript("OnMouseUp", function() Press(false) end)
     b:HookScript("OnHide", function() Press(false) end)
-    b:HookScript("OnEnable", function() Press(false) end)
-    b:HookScript("OnDisable", function() Press(false) end)
+    b:HookScript("OnEnable", Dim)
+    b:HookScript("OnDisable", Dim)
 
-    local dress = {}
-    function dress:Paint(theme)
+    local function Symbol()
+        local themed = symbol ~= nil and dCore.Symbol(icon or beside, symbol, theme)
+        if icon then
+            if symbol and not themed then dCore.PlainSymbol(icon, symbol) end
+            local c = painted and dCore.Ink(theme) or gold
+            icon:SetShown(c ~= nil)
+            if c then icon:SetVertexColor(c[1], c[2], c[3]) end
+        elseif beside then
+            local c, words = dCore.Ink(theme), b:GetFontString()
+            beside:SetShown(themed)
+            beside:SetVertexColor(c[1], c[2], c[3])
+            if words then -- the pair sits in the middle
+                words:ClearAllPoints()
+                words:SetPoint("CENTER", themed and 8 or 0, 0)
+                beside:ClearAllPoints()
+                beside:SetPoint("RIGHT", words, "LEFT", -4, 0)
+            end
+        end
+    end
+    local function Choose()
+        for i = 1, #lit do
+            lit[i]:SetShown(painted and chosen)
+            ring[i]:SetShown(painted and chosen)
+        end
+        Shade()
+        if text and painted then
+            local c = chosen and { 1, 0.96, 0.88 } or dCore.Ink(theme)
+            text:SetTextColor(c[1], c[2], c[3])
+        end
+    end
+
+    function dress:SetSymbol(name)
+        symbol = name
+        if theme then Symbol() end
+    end
+    function dress:SetChosen(on)
+        chosen = on and true or false
+        if theme then Choose() end
+    end
+    function dress:Paint(now)
+        theme = now
         local file = dCore.Art("Buttons", theme)
         painted, stitch = file ~= nil, STITCH[theme.art] or 1
         for _, r in ipairs(red) do r:SetAlpha(painted and 0 or 1) end
         for _, set in ipairs({ face, shine }) do
-            for _, t in ipairs(set) do
-                if file then t:SetTexture(file) end
-                t:SetShown(painted)
-            end
+            for _, t in ipairs(set) do t:SetShown(painted) end
         end
-        if icon then
-            icon:SetShown(dCore.Symbol(icon, symbol, theme))
-            local c = dCore.Ink(theme)
-            icon:SetVertexColor(c[1], c[2], c[3])
+        for _, set in ipairs(file and pictures or {}) do
+            for _, t in ipairs(set) do t:SetTexture(file) end
         end
+        Symbol()
         if normal then -- it has a label
             local font = painted and LabelFont(theme)
             b:SetNormalFontObject(font or normal)
@@ -371,9 +469,378 @@ function dCore.ButtonFace(b, symbol)
             b:SetDisabledFontObject(font or off or normal)
         end
         Fit()
-        Shade()
+        Dim()
+        Choose()
     end
     return dress
+end
+
+-- A button for the top of a window, like dBag's lock and cog: 22 square (or width
+-- wide), with a symbol on it. On the Blizzard theme it's red with a yellow symbol.
+-- b is a plain Button with nothing on it yet. Returns what ButtonFace does.
+dCore.ICON_BUTTON = 22
+function dCore.IconButton(b, symbol, width)
+    local tall = dCore.ICON_BUTTON
+    b:SetSize(width or tall, tall)
+    for i = 1, width and 3 or 1 do -- its ends keep their shape
+        local red = b:CreateTexture(nil, "BACKGROUND")
+        red:SetTexture(PLAIN .. "RedButton")
+        if not width then
+            red:SetAllPoints()
+        else
+            red:SetPoint(i == 1 and "LEFT" or i == 3 and "RIGHT" or "CENTER")
+            red:SetSize(i == 2 and width - 16 or 8, tall)
+            red:SetTexCoord(({ 0, 8, 14 })[i] / 22, ({ 8, 14, 22 })[i] / 22, 0, 1)
+        end
+    end
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(tall - 8, tall - 8)
+    icon:SetPoint("CENTER")
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    b:SetPushedTextOffset(1, -1)
+    return dCore.ButtonFace(b, { icon = icon, gold = GOLD, symbol = symbol, wide = width ~= nil })
+end
+
+----------------------------------------------------------------------
+-- Rows of buttons and controls, the same as dBag's bag window. On painted themes
+-- each part is a strap 22 tall; on Blizzard's, a dark strip 30 tall. Each takes
+-- opts.text(parent, template), which makes a piece of text (a TextKit's kit:Text,
+-- say), and returns a frame with :Paint(theme). Place it yourself.
+----------------------------------------------------------------------
+local STRAP, STRIP, STRIP_PART, APART = 22, 30, 24, 3
+local DARK, QUIET = 0.45, 0.6 -- behind a strip; words that aren't chosen
+
+local function Words(opts, parent, template)
+    return opts.text and opts.text(parent, template) or parent:CreateFontString(nil, "OVERLAY", template)
+end
+local function Strip(kind, parent)
+    local f = CreateFrame(kind, nil, parent, "BackdropTemplate")
+    f:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f:SetHeight(STRIP)
+    function f:PaintStrip(theme, edge) -- see-through on painted themes
+        local plain, c = theme.art == nil, theme.trim
+        self:SetBackdropColor(0, 0, 0, plain and DARK or 0)
+        self:SetBackdropBorderColor(c[1], c[2], c[3], plain and edge or 0)
+    end
+    return f
+end
+local function Wash(b) -- a faint light under the mouse, on the Blizzard theme
+    local t = b:CreateTexture(nil, "HIGHLIGHT")
+    t:SetAllPoints()
+    t:SetTexture(WHITE)
+    t:SetVertexColor(1, 1, 1, 0.08)
+    return t
+end
+
+-- A row of buttons where one is chosen, like Categories, One Bag and By Bag.
+--   opts.choices: { { id = "bags", text = "Bags" }, ... }, left to right
+--   opts.pick(id): runs when one is clicked
+--   opts.width: how wide each is; without it, each fits its words
+--   opts.joined: on the Blizzard theme they share one strip, with lines between
+-- row.buttons[id] is each button. :SetChosen(id) lights one up. :Fit() after the
+-- font changes, or after changing a button's words.
+function dCore.Choices(parent, opts)
+    local row, joined = Strip("Frame", parent), opts.joined
+    local list, lines, theme, chosen = {}, {}, nil, nil
+    row.buttons = {}
+    for i, choice in ipairs(opts.choices) do
+        local b = CreateFrame("Button", nil, row)
+        b.id = choice.id
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetAllPoints()
+        b.bg:SetTexture(WHITE)
+        b.text = Words(opts, b, "GameFontHighlightSmall")
+        b.text:SetPoint("CENTER")
+        b.text:SetShadowOffset(0, 0) -- crisper on a plain dark strip
+        b.text:SetText(choice.text)
+        b.face = dCore.ButtonFace(b, { text = b.text, choice = true })
+        b.wash = Wash(b)
+        b:SetScript("OnClick", function() if opts.pick then opts.pick(choice.id) end end)
+        list[i], row.buttons[choice.id] = b, b
+        if joined and i > 1 then
+            local line = row:CreateTexture(nil, "ARTWORK")
+            line:SetTexture(WHITE)
+            line:SetSize(1, 16)
+            line:SetPoint("CENTER", b, "LEFT")
+            lines[#lines + 1] = line
+        end
+    end
+    function row:Fit()
+        if not theme then return end
+        local plain = theme.art == nil
+        local pad, gap = plain and (joined and 4 or 2) or 0, plain and (joined and 0 or 2) or APART
+        local x = pad
+        for _, b in ipairs(list) do
+            local w = opts.width and opts.width + (plain and joined and 2 or 0) or math.max(44, b.text:GetStringWidth() + 20)
+            b:SetSize(w, plain and STRIP_PART or STRAP)
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", x, 0)
+            x = x + w + gap
+        end
+        self:SetSize(x - gap + pad, STRIP)
+    end
+    local function Show()
+        if not theme then return end
+        local plain, c, t = theme.art == nil, theme.trim, theme.text
+        for _, b in ipairs(list) do
+            local on = b.id == chosen
+            b.bg:SetShown(plain and on)
+            b.bg:SetVertexColor(c[1], c[2], c[3], 1)
+            b.wash:SetShown(plain)
+            b.face:SetChosen(on)
+            if plain and on then b.text:SetTextColor(0.07, 0.05, 0.03, 1)
+            elseif plain then b.text:SetTextColor(t[1], t[2], t[3], QUIET) end
+        end
+    end
+    function row:SetChosen(id)
+        chosen = id
+        Show()
+    end
+    function row:Paint(now)
+        theme = now
+        self:PaintStrip(theme, joined and 0.35 or 0.55)
+        for _, line in ipairs(lines) do
+            line:SetVertexColor(theme.trim[1], theme.trim[2], theme.trim[3], 0.45)
+            line:SetShown(theme.art == nil)
+        end
+        for _, b in ipairs(list) do b.face:Paint(theme) end
+        self:Fit()
+        Show()
+    end
+    return row
+end
+
+-- A button that opens a list, with a coloured dot before its words and an arrow
+-- after them, like dBag's character picker. Open your list in its OnClick.
+-- :Set(words, r, g, b): the words, and the dot's colour (the words' too, on Blizzard's)
+function dCore.Picker(parent, opts)
+    local p = Strip("Button", parent)
+    local theme, colour = nil, { 1, 1, 1 }
+    p.dot = p:CreateTexture(nil, "ARTWORK")
+    p.dot:SetTexture(PLAIN .. "Dot")
+    p.dot:SetSize(8, 8)
+    p.dot:SetPoint("LEFT", 9, 0)
+    p.text = Words(opts or {}, p, "GameFontHighlightSmall")
+    p.text:SetPoint("LEFT", p.dot, "RIGHT", 6, 0)
+    p.arrow = p:CreateTexture(nil, "ARTWORK")
+    p.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up") -- the game's small down arrow
+    p.arrow:SetSize(12, 12)
+    p.arrow:SetPoint("RIGHT", -6, -2)
+    p.face = dCore.ButtonFace(p, { text = p.text })
+    p.wash = Wash(p)
+    function p:Fit() self:SetSize(self.text:GetStringWidth() + 44, theme and theme.art and STRAP or STRIP) end
+    local function Show()
+        p.dot:SetVertexColor(colour[1], colour[2], colour[3])
+        if not theme then return end
+        local art = theme.art ~= nil
+        local c = art and dCore.Ink(theme) or colour
+        p.text:SetTextColor(c[1], c[2], c[3])
+        p.arrow:SetDesaturated(art)
+        if art then p.arrow:SetVertexColor(c[1], c[2], c[3]) else p.arrow:SetVertexColor(1, 1, 1) end
+        p.wash:SetShown(not art)
+    end
+    function p:Set(words, r, g, b)
+        self.text:SetText(words)
+        if r then colour = { r, g, b } end
+        self:Fit()
+        Show()
+    end
+    function p:Paint(now)
+        theme = now
+        self:PaintStrip(theme, 0.8)
+        self.face:Paint(theme)
+        self:Fit()
+        Show()
+    end
+    return p
+end
+
+-- An amount to choose: - [ 20 ] + and, with opts.words.all, a button for all of
+-- them. The buttons are the game's own red ones on the Blizzard theme.
+--   opts.changed(n): runs when the player clicks or types, with 1 to the most
+--   opts.left(): runs when they leave the box
+--   opts.box(editbox): sets the box's font, if the addon has its own
+--   opts.words: { all = "All" }, and tooltips: less, more, every, amount, and
+--               shift ("Shift+click for 5.")
+-- :Set(n, most, all): shows n of most; all = true lights up the All button
+function dCore.Amount(parent, opts)
+    local row, words = CreateFrame("Frame", nil, parent), opts.words or {}
+    local n, most, faces = 1, 1, {}
+    local function Change(to)
+        if opts.changed then opts.changed(math.max(1, math.min(to, most))) end
+    end
+    local function Tip(f, title, more)
+        if not title then return end
+        f:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(title, 1, 1, 1)
+            if more then GameTooltip:AddLine(more) end
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    local function Button(width, symbol, label, tip, click)
+        local b = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        b:SetSize(width, STRAP)
+        if symbol then
+            local icon = b:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(STRAP - 8, STRAP - 8)
+            icon:SetPoint("CENTER")
+            faces[#faces + 1] = dCore.ButtonFace(b, { icon = icon, gold = GOLD, symbol = symbol })
+        else
+            b:SetText(label)
+            faces[#faces + 1] = dCore.ButtonFace(b)
+        end
+        b:SetScript("OnClick", function()
+            row.amount:ClearFocus()
+            click(IsShiftKeyDown() and 5 or 1)
+        end)
+        Tip(b, tip, symbol and words.shift)
+        return b
+    end
+    row.less = Button(STRAP, "Minus", nil, words.less, function(by) Change(n - by) end)
+    row.more = Button(STRAP, "Plus", nil, words.more, function(by) Change(n + by) end)
+    if words.all then row.all = Button(48, nil, words.all, words.every, function() Change(most) end) end
+
+    local box = CreateFrame("Frame", nil, row, "BackdropTemplate")
+    box:SetSize(46, STRAP)
+    box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    box:SetBackdropColor(0, 0, 0, 0.5)
+    local e = CreateFrame("EditBox", nil, box)
+    e:SetAutoFocus(false)
+    e:SetFontObject(GameFontHighlightSmall)
+    e:SetPoint("TOPLEFT", 3, -1)
+    e:SetPoint("BOTTOMRIGHT", -3, 1)
+    e:SetJustifyH("CENTER")
+    e:SetNumeric(true)
+    e:SetMaxLetters(5)
+    if opts.box then opts.box(e) end
+    local function Leave(self) self:ClearFocus() end
+    e:SetScript("OnEnterPressed", Leave)
+    e:SetScript("OnEscapePressed", Leave)
+    e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    e:SetScript("OnTextChanged", function(self, typed)
+        local to = tonumber(self:GetText())
+        if typed and to and to > 0 then Change(to) end
+    end)
+    e:SetScript("OnEditFocusLost", function(self)
+        self:HighlightText(0, 0)
+        self:SetText(n) -- what was kept: never less than 1, or more than there are
+        if opts.left then opts.left() end
+    end)
+    Tip(e, words.amount)
+    row.box, row.amount = box, e
+
+    row.less:SetPoint("LEFT")
+    box:SetPoint("LEFT", row.less, "RIGHT", 4, 0)
+    row.more:SetPoint("LEFT", box, "RIGHT", 4, 0)
+    if row.all then row.all:SetPoint("LEFT", row.more, "RIGHT", 4, 0) end
+    row:SetSize(STRAP * 2 + 46 + 8 + (row.all and 52 or 0), STRAP)
+
+    function row:Set(now, max, all)
+        n, most = now, max
+        if not e:HasFocus() then e:SetText(n) end
+        self.less:SetEnabled(n > 1)
+        self.more:SetEnabled(n < most)
+        if self.all then
+            if all then self.all:LockHighlight() else self.all:UnlockHighlight() end
+        end
+    end
+    function row:Paint(theme)
+        for _, face in ipairs(faces) do face:Paint(theme) end
+        box:SetBackdropBorderColor(theme.trim[1], theme.trim[2], theme.trim[3], 0.8)
+    end
+    return row
+end
+
+-- A search button that opens into a bar in the same place, like dBag's. Escape, the
+-- bar's magnifying glass or its X closes it, and so does a click elsewhere while it's
+-- empty; with something typed it stays open, so a search is never hidden.
+--   opts.changed(text): runs as they type, and with "" when it closes
+--   opts.toggled(open): runs after it opens or closes, to lay out around it. By then
+--                       the bar covers the button and reaches left from its right edge
+--   opts.width: the bar's width (172)
+--   opts.box(editbox): sets fonts, or adds a tooltip
+--   opts.words: tooltips: search, about (a line under it) and close
+-- Returns { button, bar, box } with :Open(), :Close() and :Paint(theme). Place the button.
+function dCore.SearchButton(parent, opts)
+    local find, words = {}, opts.words or {}
+    local function Tip(f, title, body)
+        if not title then return end
+        f:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(title)
+            if body then GameTooltip:AddLine(body, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    local button = CreateFrame("Button", nil, parent)
+    local face = dCore.IconButton(button, "Search")
+    button:SetScript("OnClick", function() find:Open() end)
+    Tip(button, words.search, words.about)
+
+    local bar = CreateFrame("Button", nil, parent)
+    bar:Hide()
+    bar:SetPoint("RIGHT", button, "RIGHT")
+    local long = dCore.IconButton(bar, "Search", opts.width or 172)
+    long.icon:ClearAllPoints()
+    long.icon:SetPoint("LEFT", 5, 0)
+    bar:SetScript("OnClick", function() find:Close() end)
+    Tip(bar, words.close)
+    local well = bar:CreateTexture(nil, "ARTWORK") -- dark, so the words stand out on every theme
+    well:SetPoint("TOPLEFT", 22, -4)
+    well:SetPoint("BOTTOMRIGHT", -5, 4)
+    well:SetTexture(WHITE)
+    well:SetVertexColor(0, 0, 0, 0.6)
+
+    local box = CreateFrame("EditBox", nil, bar, "SearchBoxTemplate")
+    box:SetAutoFocus(false)
+    box:SetPoint("TOPLEFT", 22, -1)
+    box:SetPoint("BOTTOMRIGHT", -5, 1)
+    for _, k in ipairs({ "Left", "Right", "Middle", "searchIcon" }) do -- the game's own edge and glass
+        if box[k] then box[k]:SetAlpha(0) end
+    end
+    box:SetTextInsets(6, 18, 0, 0)
+    if box.Instructions then
+        box.Instructions:ClearAllPoints()
+        box.Instructions:SetPoint("LEFT", 6, 0)
+    end
+    if opts.box then opts.box(box) end
+    local function Empty() return (box:GetText() or "") == "" end
+    box:HookScript("OnTextChanged", function(self)
+        if opts.changed then opts.changed(self:GetText() or "") end
+        if Empty() and not self:HasFocus() then find:Close() end -- its own X
+    end)
+    box:HookScript("OnEscapePressed", function() find:Close() end)
+    box:HookScript("OnEditFocusLost", function() if Empty() then find:Close() end end)
+    -- the event may not be there on every version of the game
+    bar:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
+    bar:HookScript("OnHide", function(self) pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
+    bar:SetScript("OnEvent", function(self)
+        if not self:IsMouseOver() and Empty() then find:Close() end
+    end)
+
+    find.button, find.bar, find.box = button, bar, box
+    function find:Open()
+        bar:Show()
+        button:Hide()
+        if opts.toggled then opts.toggled(true) end
+        box:SetFocus()
+    end
+    function find:Close()
+        if not bar:IsShown() then return end
+        bar:Hide()
+        button:Show()
+        box:ClearFocus()
+        box:SetText("")
+        if opts.toggled then opts.toggled(false) end
+    end
+    function find:Paint(theme)
+        face:Paint(theme)
+        long:Paint(theme)
+    end
+    return find
 end
 
 ----------------------------------------------------------------------

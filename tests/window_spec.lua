@@ -489,22 +489,20 @@ describe("the view buttons", function()
         local game, ns, errors = Load()
         ns.ShowBags(); game.RunTimers()
         local main = ns.bagWindow
-        local chosen = {}
-        for _, b in ipairs({ main.tabs[1], main.tabs[2], main.tabs[3], main.viewSwitch.bags, main.viewSwitch.bank }) do
-            local set = b.SetChosen
-            rawset(b, "SetChosen", function(self, on) chosen[b] = on; return set(self, on) end)
-        end
+        local bags, bank = main.viewSwitch.bags, main.viewSwitch.bank
         for _, th in ipairs(ns.THEMES) do
-            for k in pairs(chosen) do chosen[k] = nil end
             ns.SetTheme(th.id); game.RunTimers()
-            assert.equal(th.native or false, next(chosen) == nil, th.id)
-            assert.equal(th.native or false, main.tabs[1].wash:IsShown(), th.id)
-            assert.equal(th.native and 8 or 16, main.pickerGap)
+            local plain = th.native or false
+            assert.equal(plain, main.tabs[1].wash:IsShown(), th.id)
+            assert.equal(plain and 8 or 16, main.pickerGap)
+            assert.same({ plain, false, false, plain, false }, { main.tabs[1].bg:IsShown(), main.tabs[2].bg:IsShown(), main.tabs[3].bg:IsShown(),
+                bags.bg:IsShown(), bank.bg:IsShown() }, th.id)
         end
-        ns.SetTheme("hunterpack"); game.RunTimers()
-        main.tabs[2]:Click(); assert.is_true(chosen[main.tabs[2]]); assert.is_false(chosen[main.tabs[1]])
+        ns.SetTheme("blizzard"); game.RunTimers()
+        main.tabs[2]:Click(); assert.is_true(main.tabs[2].bg:IsShown()); assert.is_false(main.tabs[1].bg:IsShown())
+        assert.equal("onebag", game.env.dbagDB.view)
         ns.ShowView(nil, "bank"); game.RunTimers()
-        assert.is_true(chosen[main.viewSwitch.bank]); assert.is_false(chosen[main.viewSwitch.bags])
+        assert.is_true(bank.bg:IsShown()); assert.is_false(bags.bg:IsShown())
         assert.same({}, errors)
     end)
 end)
@@ -1007,5 +1005,28 @@ describe("Found elsewhere and Post to me", function()
                 assert.same({}, ns.Marks()); assert.same({}, rec.requests); assert.same({}, errors)
             end
         end)
+    end)
+
+    it("only draws pictures that dBag or dCore really has, in every theme", function()
+        forever.pictures = {}
+        local game, ns, errors = Load()
+        for _, design in ipairs({ "full", "mini" }) do
+            game.env.dbagDB.frameDesign = design
+            for _, th in ipairs(ns.THEMES) do ns.SetTheme(th.id); ns.ShowBags(); game.RunTimers() end
+        end
+        ns.bagWindow.find:Open(); ns.CloseSearch(); ns.LockBadge(ns.bagWindow); ns.ToggleSettings(); game.RunTimers()
+        local checked = 0
+        for file in pairs(forever.pictures) do
+            local own = file:match("^Interface\\AddOns\\dbag\\(.+)$")
+            if own then
+                own = own:gsub("\\", "/")
+                local f = io.open(own, "rb") or io.open(own .. ".tga", "rb")
+                assert.is_truthy(f, file); f:close(); checked = checked + 1
+            elseif file:find("AddOns\\dCore\\", 1, true) then
+                assert.is_truthy(helper.DCoreFile(file), file); checked = checked + 1
+            end
+        end
+        assert.is_true(checked > 100, checked)
+        assert.same({}, errors)
     end)
 end)

@@ -2,8 +2,8 @@
 """Draws each theme's search symbol: a magnifying glass whose lens, handle and mark come
 from that theme's own set (cut_icons.py), and a plain one for the Blizzard theme.
 
-Usage: python3 tools/search_icons.py <Media folder>   (needs node with playwright)
-Writes Media/<Folder>/Search.tga (32 px) and Media/Search.tga (64 px), white, with
+Usage: python3 tools/search_icons.py   (needs node with playwright)
+Writes them in dCore: Media/Search (32 px) and Media/Symbols/Search.tga (64 px), white, with
 brightness as transparency, like the other symbols.
 """
 import io
@@ -11,8 +11,9 @@ import json
 import math
 import struct
 import subprocess
-import sys
+
 from pathlib import Path
+from shared_art import DCORE, shared
 from PIL import Image
 
 W,K="#fff","#000"
@@ -82,4 +83,4 @@ if __name__ == "__main__":
     svgs = {k: f'<svg xmlns="http://www.w3.org/2000/svg" width=320 height=320 viewBox="-4 -6 114 114">{v}</svg>' for k, v in D.items()}
     pngs = json.loads(subprocess.run(["node", "-e", JS], input=json.dumps(svgs), capture_output=True, text=True, check=True).stdout)
     for name, png in pngs.items():
-        save(png, Path(sys.argv[1]) / name / "Search.tga", 32 if name else 64)
+        save(png, shared(name, "Search") if name else DCORE / "Media" / "Symbols" / "Search.tga", 32 if name else 64)
