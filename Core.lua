@@ -39,7 +39,8 @@ local defaults = {
     schema = ns.SCHEMA,
     theme = "hunterpack", -- before 1.2.0. The theme, frame design and font are saved by dCore now
     view = "categories",
-    columns = 14, slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97,
+    columns = 14, -- before 1.7.0. The window follows the biggest bag now; kept for going back
+    slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97,
     point = nil, locked = false,
     showIlvl = true, showUpgrade = true, showBoe = true,
     hideEmpty = true, openAtVendor = true, autoSell = false,
@@ -772,10 +773,9 @@ end
 
 local cols, size, rowH -- set at the start of each redraw
 local drawn = {}       -- the last redraw's real columns and slot size
--- Fitting on screen: the next columns/slot size to try (from FinishLayout),
--- the height of the last layout, and whether this redraw had to fit
-local fitNext, fitLastH, fitted, fitNoWiden = {}, 0, false, false
-local fitRoom = {} -- the room on screen at the last layout: width, height
+-- Fitting on screen: the smaller slot size to try next (from FinishLayout),
+-- and the height of the last layout
+local fitNext, fitLastH = nil, 0
 local scan = {} -- totals from the last bag scan, shared by the pieces below
 local ArtOverhang -- defined with FinishLayout
 local contentX = PADDING -- where the item grid starts (moves right when the sidebar shows)
@@ -1002,8 +1002,8 @@ function ns.SpaceTooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     GameTooltip:SetText(L["Bag space"], 1, 1, 1)
     if main.fitted then
-        GameTooltip:AddLine(L["Fitted to your screen: %d columns, %dpx slots (your settings: %d, %dpx)."]
-            :format(cols, size, dbagDB.columns, dbagDB.slotSize), 0.6, 0.8, 1, true)
+        GameTooltip:AddLine(L["Fitted to your screen: %d columns, %dpx slots (your setting: %dpx)."]
+            :format(cols, size, dbagDB.slotSize), 0.6, 0.8, 1, true)
     end
     for _, b in ipairs(sp.specials) do
         GameTooltip:AddDoubleLine(("|T%s:14:14:0:0|t %s"):format(b.icon or 134400, b.name or ""),
@@ -1228,6 +1228,24 @@ ArtOverhang = function()
     return o
 end
 
+-- The room on screen for the window, in its own units
+local function ScreenRoom()
+    local ui, me, over = UIParent:GetEffectiveScale(), main:GetEffectiveScale(), ArtOverhang()
+    return UIParent:GetWidth() * ui / me - 16 - over.left - over.right,
+        UIParent:GetHeight() * ui / me - 16 - over.top - over.bottom, over
+end
+
+-- As many columns as this character's biggest bag has slots. The same whatever
+-- is showing (the bank, another character), so the window doesn't jump about.
+local bagSizes = {}
+local function WantedColumns()
+    wipe(bagSizes)
+    for bag = 0, (NUM_BAG_SLOTS or 4) do bagSizes[#bagSizes + 1] = GetContainerNumSlots(bag) or 0 end
+    local reagent = Enum.BagIndex and Enum.BagIndex.ReagentBag
+    if reagent then bagSizes[#bagSizes + 1] = GetContainerNumSlots(reagent) or 0 end
+    return Logic.WidestBag(bagSizes)
+end
+
 local function FinishLayout(y)
     local sideH = dbagDB.sidebar and (headerH + (#SECTIONS + 1) * SIDE_ROW + 16 + FOOTER_H + BORDER
         + (ns.SideExtraHeight and ns.SideExtraHeight() or 0)) or 0
@@ -1243,14 +1261,10 @@ local function FinishLayout(y)
     local w = contentX + cols * rowH - SPACING + PADDING
     local plainH = h
     if main.art then w, h = PlaceForArt(main.art.set, w, h) else PlaceToolbar(w) end
-    -- too tall for the screen? Work out a wider (or smaller-slotted) layout
-    -- for Refresh to try instead. The window is sized either way.
-    local ui, me = UIParent:GetEffectiveScale(), main:GetEffectiveScale()
-    local over = ArtOverhang()
-    local maxW = UIParent:GetWidth() * ui / me - 16 - over.left - over.right
-    local maxH = UIParent:GetHeight() * ui / me - 16 - over.top - over.bottom
-    fitNext[1], fitNext[2] = Logic.FitStep(cols, size, w, h, maxW, maxH, SPACING, 24, fitNoWiden)
-    fitLastH, fitRoom[1], fitRoom[2] = h, maxW, maxH
+    -- too tall for the screen? Work out smaller slots for Refresh to try
+    -- instead. The window is sized either way.
+    local _, maxH, over = ScreenRoom()
+    fitNext, fitLastH = Logic.FitSlots(size, h, maxH, 24), h
     -- what Auto-size needs: the window besides its item grid, and the room
     -- on screen at 100% scale (KAN-52)
     -- Nothing here depends on the window's current size or view, so asking
@@ -1269,6 +1283,7 @@ local function FinishLayout(y)
         if e.info or generalBag[e.bag] then oneN = oneN + 1 end
     end
     scan.fit = {
+        columns = scan.columns,
         views = { { counts = cat, plus = 1 }, { counts = perBagN, plus = 0 },
             { counts = { oneN }, plus = 0, perSection = 2 * SPACING - SECTION_GAP } }, -- One Bag has no heading
         spacing = SPACING,
@@ -1328,13 +1343,13 @@ local function Refresh()
     local t0 = debugprofilestop()
     local view = dbagDB.view
     ScanBags()
-    cols, size = dbagDB.columns, dbagDB.slotSize
-    fitted, fitNoWiden = false, false
-    local fitTries, prevH, prevCols = 0, math.huge, cols
-    repeat -- lays out once; again (wider, then smaller slots) if it ran off the screen
+    size, scan.columns = dbagDB.slotSize, WantedColumns()
+    local fitTries, prevH = 0, math.huge
+    repeat -- lays out once; again with smaller slots if it ran off the screen
     SECTION_H = math.max(22, (dbagDB.headerSize or 13) + 9)
     rowH = size + SPACING
     contentX = PADDING + (dbagDB.sidebar and (SIDEBAR_W + SIDE_GAP) or 0)
+    cols = Logic.FitColumns(scan.columns, (ScreenRoom()) - contentX - PADDING, size, SPACING)
     headerH = HEADER_H
     -- how wide the tabs, Bags/Bank and character picker really are (the
     -- picker follows the character's name); a change means working the
@@ -1421,22 +1436,13 @@ local function Refresh()
     end
     FinishLayout(y)
     fitTries = fitTries + 1
-    if fitTries > 1 and fitLastH >= prevH and not fitNoWiden then
-        -- more columns didn't make it shorter (every section is already one
-        -- row): go back to the columns before, and shrink the slots instead
-        fitNoWiden, cols = true, prevCols
-        fitNext[1], fitNext[2] = Logic.FitStep(cols, size, 0, fitLastH, fitRoom[1], fitRoom[2], SPACING, 24, true)
-    end
-    local again = fitNext[1] ~= nil and fitTries < 8 and (fitLastH < prevH or fitNoWiden)
-    if again then
-        prevH, prevCols = math.min(prevH, fitLastH), cols
-        cols, size, fitted = fitNext[1], fitNext[2], true
-    end
+    local again = fitNext ~= nil and fitTries < 8 and fitLastH < prevH
+    if again then prevH, size = fitLastH, fitNext end
     until not again
-    main.fitted = fitted
+    main.fitted = size ~= dbagDB.slotSize or cols ~= scan.columns
     -- what was drawn, and for which settings (ns.ShownSize)
-    drawn.cols, drawn.size = cols, size
-    drawn.forCols, drawn.forSize, drawn.forScale = dbagDB.columns, dbagDB.slotSize, dbagDB.scale
+    drawn.cols, drawn.size, drawn.wanted = cols, size, scan.columns
+    drawn.forSize, drawn.forScale = dbagDB.slotSize, dbagDB.scale
     if ns.OnRedraw then ns.OnRedraw() end
 
     local st, ms = ns.stats, debugprofilestop() - t0
@@ -2312,7 +2318,7 @@ local function Help()
     print("  " .. L["Ctrl+click an item: Auction House · Alt+click: Vendor (again to undo)"])
     print("  " .. L["Ctrl+right-click an item: lock it, so dBag won't sell or mail it"])
     print("  /dbag post — " .. L["pick items for your alts"])
-    print("  /dbag lock · /dbag cols <6-24> · /dbag reset (" .. L["window position"] .. ")")
+    print("  /dbag lock · /dbag reset (" .. L["window position"] .. ")")
     print("  /dbag clear <" .. L["item name"] .. "> · /dbag clearall")
     print("  /dbag changes — " .. L["what's new in this version"])
     print("  /dbag report — " .. L["copyable troubleshooting report"] .. " · /dbag debug · /dbag perf")
@@ -2337,8 +2343,7 @@ SlashCmdList.DBAG = function(msg)
         for _, th in ipairs(ns.THEMES) do names[#names + 1] = th.id end
         print(TAG .. L["themes: "] .. table.concat(names, ", "))
     elseif action == "cols" then
-        dbagDB.columns = math.max(6, math.min(24, tonumber(rest)))
-        RequestRefresh()
+        print(TAG .. L["the window is now as wide as your biggest bag. To make it smaller, lower the window scale or slot size in Settings > Window."])
     elseif action == "reset" then
         ns.ResetPosition()
     elseif action == "lock" then
@@ -2498,12 +2503,13 @@ ns.UndoWindow = function()
     UpdateLockIcon()
     ns.Refresh()
 end
--- The columns and slot size the bags are really drawn at, which can differ
--- from the settings when the window wouldn't fit the screen. nil when the
+-- The columns and slot size the bags are really drawn at, and the columns the
+-- biggest bag asks for: they differ when the window wouldn't fit the screen.
+-- nil when the
 -- bags haven't been drawn since the settings last changed.
 ns.ShownSize = function()
-    if drawn.forCols ~= dbagDB.columns or drawn.forSize ~= dbagDB.slotSize or drawn.forScale ~= dbagDB.scale then return nil end
-    return drawn.cols, drawn.size
+    if drawn.forSize ~= dbagDB.slotSize or drawn.forScale ~= dbagDB.scale then return nil end
+    return drawn.cols, drawn.size, drawn.wanted
 end
 -- Is this item still in the Vendor section? (checked before each sale)
 ns.InVendor = function(bag, slot, info)
@@ -2550,7 +2556,7 @@ ns.AutoSizeWindow = function()
     local r = ns.WindowRecommendation()
     if not r then return nil end
     undo = Logic.WindowSnapshot(dbagDB)
-    dbagDB.columns, dbagDB.slotSize, dbagDB.scale = r.columns, r.slotSize, r.scale
+    dbagDB.slotSize, dbagDB.scale = r.slotSize, r.scale
     ApplyLook()
     RequestRefresh()
     return r

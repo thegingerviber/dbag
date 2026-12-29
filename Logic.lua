@@ -172,10 +172,11 @@ function Logic.NamesLine(names, room)
 end
 
 -- What to say about the size the bags are really drawn at, when the window
--- wouldn't fit the screen as chosen: "slots", "columns", "both" or nil
-function Logic.FitNote(cols, size, chosenCols, chosenSize)
-    if cols ~= chosenCols and size ~= chosenSize then return "both" end
-    return (size ~= chosenSize and "slots") or (cols ~= chosenCols and "columns") or nil
+-- wouldn't fit the screen as it should be (wanted: as many columns as the
+-- biggest bag has slots): "slots", "columns", "both" or nil
+function Logic.FitNote(cols, size, wanted, chosenSize)
+    if cols ~= wanted and size ~= chosenSize then return "both" end
+    return (size ~= chosenSize and "slots") or (cols ~= wanted and "columns") or nil
 end
 
 -- Category order: the order you set, then any category it doesn't mention
@@ -1179,13 +1180,14 @@ function Logic.SlashAction(msg)
     return action, rest
 end
 
--- Auto-size (KAN-52): the columns, slot size and scale that suit this
+-- Auto-size (KAN-52): the slot size and scale that suit this
 -- screen and what's in the bags. need = {
 --   counts   = items in each section shown, e.g. { 12, 30, 4 }; plus = 1
 --              when each section also shows its "+" slot
 --   views    = (optional) several of { counts, plus, perSection }, one per
 --              view (Categories, One Bag, By Bag): the window must fit the
 --              tallest, as they share the columns and slot size
+--   columns  = the window's columns (the biggest bag's slots)
 --   roomW, roomH = the screen's room, in window units at 100% scale
 --   chromeW  = the window's width besides its item grid
 --   chromeH  = its height besides the top (header) and the item grid
@@ -1197,10 +1199,9 @@ end
 -- }
 -- Nothing in it depends on the window's current size, so asking again gives
 -- the same answer. Aims for a window no taller than 80% of the screen and no
--- wider than 60%, with the biggest slots that fit (up to 40), then the fewest
--- columns (at least 10). If even 28px slots won't fit, it takes the
--- narrowest window that's as short as it can be, and turns the scale down.
-Logic.AUTOSIZE = { fillW = 0.6, fillH = 0.8, minCols = 10, maxCols = 24, minSize = 28, maxSize = 40 }
+-- wider than 90%, with the biggest slots that fit (up to 40). If even 28px
+-- slots won't fit, it turns the scale down.
+Logic.AUTOSIZE = { fillW = 0.9, fillH = 0.8, minSize = 28, maxSize = 40 }
 function Logic.WindowSizeFor(need, cols, size)
     local sp = need.spacing or 4
     local w = (need.chromeW or 0) + cols * (size + sp) - sp
@@ -1220,39 +1221,16 @@ function Logic.WindowSizeFor(need, cols, size)
     local side = need.sideH and need.sideH > 0 and (header + need.sideH) or 0
     return w, math.max(h, side)
 end
--- More columns while they still fit in the window's width (it can be held
--- wider than the grid, e.g. for the tabs row), so no gap is left down the
--- right. More columns never make the window taller.
-local function FillWidth(need, cols, size)
-    local sp = need.spacing or 4
-    local w = Logic.WindowSizeFor(need, cols, size)
-    while cols < Logic.AUTOSIZE.maxCols and (need.chromeW or 0) + (cols + 1) * (size + sp) - sp <= w do
-        cols = cols + 1
-    end
-    return cols
-end
 function Logic.RecommendWindow(need)
-    local A = Logic.AUTOSIZE
+    local A, cols = Logic.AUTOSIZE, need.columns
     local maxW, maxH = (need.roomW or 1024) * A.fillW, (need.roomH or 768) * A.fillH
     for size = A.maxSize, A.minSize, -1 do
-        for cols = A.minCols, A.maxCols do
-            local w, h = Logic.WindowSizeFor(need, cols, size)
-            if w > maxW then break end
-            if h <= maxH then return { columns = FillWidth(need, cols, size), slotSize = size, scale = 1 } end
-        end
+        local w, h = Logic.WindowSizeFor(need, cols, size)
+        if w <= maxW and h <= maxH then return { slotSize = size, scale = 1 } end
     end
-    -- nothing fits at 100%: at the smallest slots, the narrowest window that
-    -- is as short as it gets (more columns stop helping once every section
-    -- is one row), then scaled down to fit
-    local best, bw, bh
-    for cols = A.minCols, A.maxCols do
-        local w, h = Logic.WindowSizeFor(need, cols, A.minSize)
-        if best and w > maxW then break end
-        if not best or h < bh - 0.5 then best, bw, bh = cols, w, h end
-    end
-    local scale = math.min(maxW / bw, maxH / bh, 1)
-    scale = math.max(0.6, math.floor(scale * 20) / 20) -- the Window scale slider's steps
-    return { columns = FillWidth(need, best, A.minSize), slotSize = A.minSize, scale = scale }
+    local w, h = Logic.WindowSizeFor(need, cols, A.minSize)
+    local scale = math.min(maxW / w, maxH / h, 1)
+    return { slotSize = A.minSize, scale = math.max(0.6, math.floor(scale * 20) / 20) } -- the Window scale slider's steps
 end
 
 -- How to buy qty ammo: whole stacks first (200, 200, 200...), then whatever
@@ -1268,24 +1246,27 @@ function Logic.AmmoPurchases(qty, stack)
     return list
 end
 
--- Fitting the window on screen. Given the layout just drawn (cols, size,
--- its width w and height h) and the room on screen (maxW, maxH), returns the
--- columns and slot size to try next, or nil when it fits or can't do better.
--- Wider first (more columns, as far as the screen allows), then smaller slots
--- (never below minSize). spacing: the gap between slots. noWiden: widening
--- didn't help last time (every section already fits on one row), so shrink.
-function Logic.FitStep(cols, size, w, h, maxW, maxH, spacing, minSize, noWiden)
-    if h <= maxH then return nil end
-    local colW = size + spacing
-    local roomCols = cols + math.max(0, math.floor((maxW - w) / colW))
-    if roomCols > cols and not noWiden then
-        -- rows shrink roughly in step with columns: aim straight for enough
-        return math.min(roomCols, math.max(cols + 1, math.ceil(cols * h / maxH))), size
-    end
-    if size > minSize then
-        return cols, math.max(minSize, math.min(size - 1, math.floor(size * maxH / h)))
-    end
-    return nil
+-- The window is as wide as the character's biggest bag (Dave, 29 December): one
+-- column for each of its slots, so By Bag shows every bag on one row. sizes:
+-- the slots in each bag. FALLBACK is for when the game hasn't said yet.
+Logic.COLUMNS = { least = 6, most = 36, fallback = 20 }
+function Logic.WidestBag(sizes)
+    local C, most = Logic.COLUMNS, 0
+    for _, n in ipairs(sizes) do most = math.max(most, n) end
+    if most == 0 then return C.fallback end
+    return math.max(C.least, math.min(C.most, most))
+end
+-- ...but never wider than the screen: how many of them fit in room, the width
+-- left for the item grid
+function Logic.FitColumns(wanted, room, size, spacing)
+    return math.max(math.min(Logic.COLUMNS.least, wanted), math.min(wanted, math.floor((room + spacing) / (size + spacing))))
+end
+-- Too tall for the screen? Given the height just drawn (h) and the room there
+-- (maxH), the smaller slot size to try next (never below minSize), or nil when
+-- it fits or can't do better.
+function Logic.FitSlots(size, h, maxH, minSize)
+    if h <= maxH or size <= minSize then return nil end
+    return math.max(minSize, math.min(size - 1, math.floor(size * maxH / h)))
 end
 
 -- Version numbers ("1.2.0") compared part by part, so 1.10 comes after 1.9
@@ -1373,7 +1354,7 @@ end
 -- The Window settings page, back to how dBag ships it (the Reset window to
 -- defaults button). Everything else (theme, categories, pins, sorting...) is
 -- left as it is. The window's position is put back separately.
-Logic.WINDOW_KEYS = { "columns", "slotSize", "headerSize", "scale", "bgAlpha", "locked", "point" }
+Logic.WINDOW_KEYS = { "slotSize", "headerSize", "scale", "bgAlpha", "locked", "point" }
 function Logic.ResetWindow(db, defaults)
     for _, k in ipairs(Logic.WINDOW_KEYS) do db[k] = defaults[k] end
 end

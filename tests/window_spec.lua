@@ -6,10 +6,12 @@ local helper = require("tests.helper")
 local CLOTH, SWORD = 2589, 2488
 
 local split -- can the game split stacks?
+local SCREEN = { w = 1365, h = 768 }
+local worn -- the bags of the last game loaded
 local function Load(extra, onlyOne, more)
     local items = { [CLOTH] = { classID = 7, name = "Linen Cloth", stack = 20 }, [SWORD] = { classID = 2, name = "Sword" } }
-    local game = forever.Game({ guid = "Player-1-ME", surname = "Smith", sendMail = true, split = split, items = items,
-        bags = { [0] = { size = 16, items = { { CLOTH, 20 }, { SWORD, 1, bound = true }, { CLOTH, 5 } } } } })
+    worn = { [0] = { size = 16, items = { { CLOTH, 20 }, { SWORD, 1, bound = true }, { CLOTH, 5 } } } }
+    local game = forever.Game({ guid = "Player-1-ME", surname = "Smith", sendMail = true, split = split, items = items, bags = worn })
     local env = game.env
     env.dbagInventory = { ["Alt-Forever#1"] = { name = "Alt", surname = "One", class = "DRUID", faction = "Alliance", bags = {}, bank = {}, equipped = {} },
         -- never logged in with this version, so no surname yet
@@ -50,6 +52,8 @@ local function Load(extra, onlyOne, more)
         "GameFontNormal", "GameFontNormalLarge", "GameFontNormalSmall", "NumberFontNormal", "NumberFontNormalSmall" }) do
         env[style] = { GetFont = function() return "game.ttf", 12, "" end }
     end
+    rawset(env.UIParent, "GetWidth", function() return SCREEN.w end)
+    rawset(env.UIParent, "GetHeight", function() return SCREEN.h end)
     for k, v in pairs(extra or {}) do env[k] = v end
     local ns, errors = {}, {}
     -- the dCore addon, which the game loads first
@@ -507,7 +511,68 @@ describe("the view buttons", function()
     end)
 end)
 
+describe("the window's width", function()
+    after_each(function() SCREEN.w = 1365 end)
+    it("follows the biggest bag, whatever the old Columns setting was, in every view", function()
+        for _, columns in ipairs({ 6, 14, 24 }) do
+            local game, ns, errors = Load()
+            game.env.dbagDB.columns = columns
+            ns.ShowBags(); game.RunTimers()
+            for _, view in ipairs({ "categories", "onebag", "bags" }) do
+                game.env.dbagDB.view = view
+                ns.Refresh(); game.RunTimers()
+                assert.equal(16, (ns.ShownSize())) -- the backpack here
+            end
+            assert.equal(columns, game.env.dbagDB.columns) -- left for going back to 1.6.1
+            assert.same({}, errors)
+        end
+    end)
+
+    it("stays the same at the bank and for another character", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        ns.ShowView(nil, "bank"); game.RunTimers()
+        assert.equal(16, (ns.ShownSize()))
+        ns.ShowView("Alt-Forever#1", "bags"); game.RunTimers()
+        assert.equal(16, (ns.ShownSize()))
+        assert.same({}, errors)
+    end)
+
+    it("changes when a bigger bag is worn, and says so if the screen's too narrow", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        worn[1] = { size = 28, items = {} }
+        ns.Refresh(); game.RunTimers()
+        assert.equal(28, (ns.ShownSize()))
+        worn[1] = { size = 12, items = {} }
+        ns.Refresh(); game.RunTimers()
+        assert.equal(16, (ns.ShownSize()))
+        SCREEN.w = 700
+        ns.Refresh(); game.RunTimers()
+        local cols, _, wanted = ns.ShownSize()
+        assert.equal(16, wanted); assert.is_true(cols < 16)
+        assert.is_true(ns.bagWindow.fitted)
+        SCREEN.w = 1365
+        ns.Refresh(); game.RunTimers()
+        assert.equal(16, (ns.ShownSize())); assert.is_false(ns.bagWindow.fitted)
+        assert.same({}, errors)
+    end)
+
+    it("leaves the size alone when Auto-size, Undo and /dbag cols are used", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        assert.is_table(ns.AutoSizeWindow()); game.RunTimers()
+        assert.equal(16, (ns.ShownSize()))
+        ns.UndoWindow(); game.RunTimers()
+        assert.equal(37, game.env.dbagDB.slotSize)
+        game.env.SlashCmdList.DBAG("cols 8"); game.RunTimers()
+        assert.equal(16, (ns.ShownSize())); assert.equal(14, game.env.dbagDB.columns)
+        assert.same({}, errors)
+    end)
+end)
+
 describe("the buttons on Blizzard's theme", function()
+    after_each(function() SCREEN.w = 1365 end)
     -- where the cog is; search, the envelope, sort and the lock follow it
     local function Watch(main)
         local at = {}
@@ -547,12 +612,12 @@ describe("the buttons on Blizzard's theme", function()
         rawset(main.native, "CloseButton", X)
         local width
         rawset(main, "SetSize", function(_, w) width = w end)
-        db.columns, db.sidebar = 6, false
+        db.sidebar, SCREEN.w = false, 300
         ns.Refresh(); game.RunTimers()
         assert.equal(X, at.point[2]); assert.equal(104, ns.TopFor(width))
-        local cols, size = ns.ShownSize() -- slots may shrink to fit the pretend screen
+        local cols, size = ns.ShownSize()
         assert.equal(22 + cols * (size + 4) - 4 + 22, width) -- and it isn't made any wider
-        db.columns = 14
+        SCREEN.w = 1365
         ns.Refresh(); game.RunTimers()
         assert.is_true(InRow(at, main)); assert.equal(74, ns.TopFor(width))
         assert.same({}, errors)

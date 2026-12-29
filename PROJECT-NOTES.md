@@ -45,9 +45,9 @@ Still to agree with Dave:
 **Item squares shrink when Window scale reaches 100%** (Major, found 22 December in 1.3.0)
 - **Steps:** turn off Hide empty sections with several sections empty, press Auto-size, set Slot size to 37, then raise Window scale to 100%.
 - **What happens:** the squares grow at each step, then shrink at 100%.
-- **Cause (from the code, and it fits what Dave saw):** two features fight. `Logic.RecommendWindow` (Auto-size) had saved 28px slots at 75%. At 100% the window is too tall for the screen, so `Logic.FitStep` shrinks the slots, down to 24px.
+- **Cause (from the code, and it fits what Dave saw):** two features fight. `Logic.RecommendWindow` (Auto-size) had saved 28px slots at 75%. At 100% the window is too tall for the screen, so `Logic.FitSlots` (then `FitStep`) shrinks the slots, down to 24px.
 - An empty section still takes a heading and a full row, about 67px at the default size.
-- **Suspected, not seen in game:** when the sidebar is what makes the window too tall, shrinking the slots can't help, but `FitStep` does it anyway.
+- **Suspected, not seen in game:** when the sidebar is what makes the window too tall, shrinking the slots can't help, but `FitSlots` does it anyway.
 - **Workaround, confirmed by Dave:** turn on Hide empty sections, then set 37px and 100%.
 
 ## Running the checks
@@ -73,7 +73,7 @@ Still to agree with Dave:
 - Settings are shared by every character, so anything a class, level or weapon can't use has to be checked where it's used, not only hidden in Settings.
 - The game counts mining picks, skinning knives and blacksmith hammers as weapons (`Logic.PROF_TOOLS`).
 - Librams, idols, totems, bows, guns and wands are all worn in slot 18.
-- All three views share the same columns and slot size.
+- All three views share the same columns and slot size. The columns are the slots of the character's biggest bag (`Logic.WidestBag`), at the bank and for other characters too (Dave, 29 December). There's no setting: a narrow screen gets fewer (`Logic.FitColumns`), a short one gets smaller slots, and players can lower the scale. `dbagDB.columns` is only kept for going back to 1.6.1.
 - The width of the tabs row follows the character's name, so long names can change the layout.
 - `SendMail`, `GetSendMailPrice`, `SetSendMailMoney`, `SetSendMailCOD`, `HasSendMailItem`, `GetMerchantItemID`, `C_Item.GetItemFamily`, `C_Item.DoesItemExistByID`, `MenuUtil` and `UnitGUID` aren't confirmed in Forever. dBag must work without them.
 

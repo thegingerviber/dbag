@@ -90,15 +90,14 @@ local TIPS = {
     [L["Keep"]] = L["How much to top up to. Fill my quiver / pouch fills it to the brim (or one stack, with no quiver). It never buys more than fits in your bags."],
     [L["Show minimap button"]] = L["A dBag button on the minimap: left-click opens your bags, right-click opens these settings."],
     [L["Low ammo warning"]] = L["Warns you on screen when your arrows or bullets drop below this. Set to Off for no warning."],
-    [L["Columns"]] = L["How many slots wide the bag window is."],
     [L["Slot size"]] = L["How big each item slot is."],
     [L["Section heading size"]] = L["The text size of the category headings."],
     [L["Window scale"]] = L["Makes the whole bag window bigger or smaller, on top of the game's UI scale."],
     [L["Background opacity"]] = L["How see-through the window's background is."],
     [L["Lock window position"]] = L["Stops the window being dragged by accident. Also the padlock button on the bag window."],
-    [L["Reset to defaults"]] = L["Puts this page back as dBag comes: 14 columns, 37px slots, 13pt headings, 100% scale, 97% opacity, unlocked, and the window back in its usual place. Your theme, categories, pins and other settings stay as they are. Undo takes it back."],
+    [L["Reset to defaults"]] = L["Puts this page back as dBag comes: 37px slots, 13pt headings, 100% scale, 97% opacity, unlocked, and the window back in its usual place. Your theme, categories, pins and other settings stay as they are. Undo takes it back."],
     [L["Undo"]] = L["Puts this page and the window back as they were before the last Auto-size or Reset. It lasts until you log out or reload."],
-    [L["Auto-size window"]] = L["Picks the columns, slot size and scale that suit your screen and what's in your bags: the biggest slots that fit, no taller than most of the screen. You can still change each one above afterwards, or press Undo."],
+    [L["Auto-size window"]] = L["Picks the slot size and scale that suit your screen and what's in your bags: the biggest slots that fit, no taller than most of the screen. You can still change each one above afterwards, or press Undo."],
     [L["Show item level on gear"]] = L["Shows the item level in the corner of armour and weapons."],
     [L["Show BoE label on unbound gear"]] = L["Marks gear that isn't bound to you yet, so you know it can be sold or traded."],
     [L["Show empty slots after each section"]] = L["Fills each category's row with empty slots, so the sections line up."],
@@ -244,17 +243,17 @@ function Sections.Window(p, x, y)
     -- there, so the sliders don't jump about while one is being dragged.
     local note = NoteBox(p, x, y + 2, COL_W - 12, 2)
     statuses.Window = function()
-        local cols, size = nil, nil
-        if ns.ShownSize then cols, size = ns.ShownSize() end
+        local cols, size, wanted = nil, nil, nil
+        if ns.ShownSize then cols, size, wanted = ns.ShownSize() end
         if not cols then
             note:Say(1, L["Open your bags to see how this fits your screen."])
             note:Say(2, "")
             return
         end
-        local kind = Logic.FitNote(cols, size, dbagDB.columns, dbagDB.slotSize)
+        local kind = Logic.FitNote(cols, size, wanted, dbagDB.slotSize)
         if not kind then
             note:Say(1, L["Your bags fit the screen at this size."])
-            note:Say(2, L["Showing %d columns of %dpx slots."]:format(cols, size))
+            note:Say(2, L["%d slots wide, the same as your biggest bag."]:format(cols))
             return
         end
         local chose
@@ -263,16 +262,15 @@ function Sections.Window(p, x, y)
             chose = L["You chose %dpx."]:format(dbagDB.slotSize)
         elseif kind == "columns" then
             note:Say(1, L["Showing %d columns so the window fits your screen."]:format(cols), true)
-            chose = L["You chose %d."]:format(dbagDB.columns)
+            chose = L["Your biggest bag has %d slots."]:format(wanted)
         else
             note:Say(1, L["Showing %d columns of %dpx slots to fit your screen."]:format(cols, size), true)
-            chose = L["You chose %d of %dpx."]:format(dbagDB.columns, dbagDB.slotSize)
+            chose = L["You chose %dpx."]:format(dbagDB.slotSize)
         end
         note:Say(2, chose .. " " .. ((dbagDB.view == "categories" and not dbagDB.hideEmpty)
             and L["To make room, lower the scale or hide empty sections."] or L["To make room, lower the scale."]))
     end
     y = y - 62
-    y = Slider(p, L["Columns"], x, y, 6, 24, 1, tostring, DB("columns"), Set("columns"))
     y = Slider(p, L["Slot size"], x, y, 28, 48, 1, function(v) return v .. "px" end, DB("slotSize"), Set("slotSize"))
     y = Slider(p, L["Section heading size"], x, y, 10, 22, 1, function(v) return v .. "pt" end, DB("headerSize"), Set("headerSize"))
     y = Slider(p, L["Window scale"], x, y, 0.6, 1.25, 0.05, function(v) return math.floor(v * 100 + 0.5) .. "%" end,
@@ -288,8 +286,8 @@ function Sections.Window(p, x, y)
     local rec = Hint(p, "", x, y - 4, COL_W - 12)
     local function ShowRecommendation()
         local r = ns.WindowRecommendation and ns.WindowRecommendation()
-        rec:SetText(r and L["Suggested for your screen: %d columns, %dpx slots, %d%% scale"]:format(
-            r.columns, r.slotSize, math.floor(r.scale * 100 + 0.5)) or L["Open your bags once for a suggested size."])
+        rec:SetText(r and L["Suggested for your screen: %dpx slots, %d%% scale"]:format(
+            r.slotSize, math.floor(r.scale * 100 + 0.5)) or L["Open your bags once for a suggested size."])
         return r ~= nil
     end
     y = y - 22

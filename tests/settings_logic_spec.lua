@@ -44,10 +44,10 @@ describe("the Window page", function()
     end)
 
     it("keeps its own copy of the settings for Undo", function()
-        local db = { columns = 14, slotSize = 37 }
+        local db = { scale = 1, slotSize = 37 }
         local s = Logic.WindowSnapshot(db)
-        db.columns = 20
-        assert.equal(14, s.columns)
+        db.scale = 0.8
+        assert.equal(1, s.scale)
         assert.equal(37, s.slotSize)
     end)
 end)
