@@ -11,6 +11,16 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.6.1", date = "December 2026",
+        notes = {
+            "Fixed: ammo restock only buys arrows or bullets your class, level and weapon can use.",
+            "Fixed: selling rules leave mining picks, skinning knives and blacksmith hammers alone.",
+            "Fixed: upgrade arrows compare ranged, one-hand and off-hand items with the right slot.",
+            "Fixed: librams, idols and totems show in Equipment.",
+            "Fixed: all your items show after a /reload during a fight.",
+        },
+    },
+    {
         version = "1.6.0", date = "December 2026",
         notes = {
             "Send to alts: revamped with new artwork and one-click posting. Look for the envelope button on your bags.",

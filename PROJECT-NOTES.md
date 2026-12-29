@@ -2,7 +2,7 @@
 
 Read this at the start of any work on dBag, and update it at the end. It holds what's particular to dBag; how we work in general lives in the skills. This repo is public, so never put passwords, keys or private details here.
 
-Last updated: 27 December 2026
+Last updated: 29 December 2026
 
 ## What it is
 One bag window for World of Warcraft: Forever, with each category as its own section. Three views (Categories, One Bag, By Bag), plus sorting, search, the bank, other characters' bags, selling, mailing to alts, ammo restock and painted themes.
@@ -12,11 +12,10 @@ One bag window for World of Warcraft: Forever, with each category as its own sec
 - `README.md` lists what each file does and how to add a painted theme.
 
 ## Where things stand
-- **Released version:** 1.6.0 (tagged 24 December 2026): settings clean-up, Send to alts, themed buttons, painted backgrounds and scroll bars. The way back is 1.5.3. Phase: **Release**, done
+- **Released version:** 1.6.1 (29 December 2026): fixes for ammo, the Selling rules, upgrade arrows, relics and /reload in a fight. Checked in game by Dave, except relics (no character to try them on). It doesn't need dCore. The way back is 1.6.0 (24 December). Phase: **Release**, done
 - Dave wants the version number raised only for a release, not for test builds
 - **Themed buttons:** Dave found flat ones and ChatGPT's bright painted ones stood out too much, so every painted theme's buttons are cut from its own header band: run `tools/strap_buttons.py Media` after changing or adding a theme's header strip (dCore's `Media/Slim`). The symbols on them are ChatGPT's: a 4 x 2 sheet, `tools/cut_icons.py`
 - **The "Send to alts" window** (MailPost.lua): it sits beside the bags while you pick and beside the mail window at a mailbox. Each alt has a mail pouch ("Parcels", which Dave picked on 23 December from five ChatGPT designs); the chosen one is open, and at a mailbox so is every pouch with something in it, each with Send now. Clicking the open pouch closes it. The window is one fixed size and scrolls; recently used alts come first. More than four alts: it starts with three and a "Show more" button. More than nine: a search box. The pouches are made from each theme's own header and clasp: run `tools/make_pouches.py Media` after changing or adding a theme. Painted scroll bars (in dCore, tools/make_scroll.py): all 20 painted themes, each a strap and sleeve like Hunter's leather one. Painted backgrounds (ns.PAINTED_BACKS in Window.lua, tools/make_backs.py): all 20 painted themes, 512x512 except Hunter's older 1024 ones. Hunter has Campfire night behind the bags, Mail desk in Send to alts and Trail map (15% darker, for the small text) in Settings; the others follow the same three scenes
-- **Fixed on branch `gear-and-ammo-fixes`, not released:** ammo bought for the wrong class, tools sold by the Selling rules, wrong upgrade arrows on weapons, relics in Miscellaneous, and empty bags after a /reload in a fight. Tested outside the game only. The version is still 1.6.0 until the release
 - **Built on branch `search-and-locking` (on top of `gear-and-ammo-fixes`), not released.** Approved by Dave from mockups, 28 December. Phase: **Full build**. Tested outside the game only:
   - **Locked items** (Lock.lua): Ctrl+right-click, or Settings > Selling. A lock is per item id and per character (`rec.locked`). The shortcut's saved name is `keep`, because `keys.lock` is an old one that's cleared at every login. Locked items are left out of Vendor, Auction House and Mail to Alt in `Logic.Categorize` and `ns.MailWho`. At a vendor a cover sits over each one, because dBag can't stop Blizzard's own right-click selling
   - **Found elsewhere** (Elsewhere.lua): opens beside the bags with every search of 2 letters or more, and stays open, saying so when nothing matches (it used to hide, and Dave found it came and went while typing, 28 December). It reads the saved bags only. It shares its place with Send to alts, so the two never show together

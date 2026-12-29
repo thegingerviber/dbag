@@ -1,5 +1,15 @@
 Versions follow [semantic versioning](https://semver.org): the middle number moves for new features, the last for fixes alone. The newest version is at the top.
 
+### 1.6.1
+
+For WoW: Forever (interface 16001). `/reload` is enough after updating.
+
+- **Fix.** Ammo restock only buys arrows or bullets your class, level and weapon can use.
+- **Fix.** Selling rules leave mining picks, skinning knives and blacksmith hammers alone.
+- **Fix.** Upgrade arrows compare ranged, one-hand and off-hand items with the right slot.
+- **Fix.** Librams, idols and totems show in Equipment.
+- **Fix.** All your items show after a `/reload` during a fight.
+
 ### 1.6.0
 
 For WoW: Forever (interface 16001). `/reload` is enough after updating.
