@@ -662,13 +662,22 @@ function Logic.ArtTopRow(set, w, k)
     return { closeOffset = off, buttonsY = by, rowX = rowX, rowY = by, headerH = headerH }
 end
 
--- Blizzard's own frame: the room between the tabs row and the buttons at its
--- far end, or nil when a window w wide can't hold both. The X isn't one of
--- those buttons there; it stays in the frame's corner.
+-- The top of a window in Blizzard's own frame, w wide. The tabs start beside
+-- the round bag picture, close under the title bar, with the buttons at the far
+-- end of their row (the X stays in the frame's corner). Too narrow for that and
+-- the tabs go under the picture instead; narrower still, and the buttons go to
+-- the title bar as well, so the window never has to grow.
+-- Returns rowX, rowY (the tabs' top left corner, down from the window's top),
+-- headerH (where the items start) and room (the space between the tabs and the
+-- buttons, or nil when the buttons are in the title bar).
 Logic.CLOSE_W = 25 -- the X and the gap beside it, counted in k.buttonsW
-function Logic.PlainRowRoom(w, k)
-    local room = w - 2 * k.PADDING - k.rowW - (k.buttonsW - Logic.CLOSE_W)
-    return room >= 8 and room or nil
+Logic.PLAIN_TOP = { rowX = 64, rowY = 32, headerH = 74 }
+function Logic.PlainTop(w, k)
+    local P = Logic.PLAIN_TOP
+    local free = w - k.PADDING - k.rowW - (k.buttonsW - Logic.CLOSE_W)
+    if free - P.rowX >= 8 then return P.rowX, P.rowY, P.headerH, free - P.rowX end
+    local room = free - k.PADDING
+    return k.PADDING, k.BORDER + k.TITLE_H + 12, k.HEADER_H, room >= 8 and room or nil
 end
 
 -- The search bar, opened from its button: it reaches left from the button's

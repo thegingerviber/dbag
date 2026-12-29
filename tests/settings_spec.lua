@@ -168,15 +168,19 @@ describe("auto-size window (KAN-52)", function()
     end)
 
     it("never lets the buttons touch the tabs on Blizzard's theme", function()
-        local k = { PADDING = 22, buttonsW = 161 }
+        local k = { PADDING = 22, buttonsW = 161, BORDER = 10, TITLE_H = 34, HEADER_H = 104 }
         for rowW = 400, 800, 10 do for w = 240, 1400, 5 do
             k.rowW = rowW
-            local room = L2.PlainRowRoom(w, k)
-            local tabsEnd, buttons = 22 + rowW, w - 22 - (22 + 36 + 3 * 22 + 4 * 3) -- search, envelope, sort, lock, cog
-            if buttons - tabsEnd >= 8 then assert.equal(buttons - tabsEnd, room) else assert.is_nil(room) end
+            local x, y, header, room = L2.PlainTop(w, k)
+            local buttons = w - 22 - (22 + 36 + 3 * 22 + 4 * 3) -- search, envelope, sort, lock, cog
+            if room then assert.is_true(room >= 8); assert.equal(buttons - x - rowW, room)
+            else assert.is_true(buttons - 22 - rowW < 8) end
+            assert.is_true(x >= 58 or y >= 52, "under the bag picture") -- it reaches 56 across and 50 down
+            assert.equal(y == 32 and 12 or 18, header - y - 30) -- the tabs are 30 tall
+            assert.equal(buttons - 64 - rowW >= 8, y == 32)
         end end
-        k.rowW = 540
-        assert.equal(40, L2.PlainRowRoom(760, k)) -- the window as dBag ships it
+        k.rowW = 490 -- Dave's; the window as dBag ships it is 760 wide
+        assert.same({ 64, 32, 74, 48 }, { L2.PlainTop(760, k) })
     end)
 
     it("lets the window shrink with the columns (no gap down the right)", function()

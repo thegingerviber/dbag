@@ -1150,19 +1150,22 @@ local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H 
     rowW = 540 } -- the view tabs, Bags/Bank and character picker together
 -- The tabs row in its usual place, below the title bar. In Blizzard's frame
 -- the buttons sit at the end of that row, as on painted themes, and only the X
--- stays in the corner. A window (w wide) too narrow for both keeps the buttons
--- in the title bar, so it never has to grow.
+-- stays in the corner (Logic.PlainTop, for a window w wide).
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
 local function PlaceToolbar(w)
     if not main.tabBox then return end
-    main.tabBox:ClearAllPoints()
-    main.tabBox:SetPoint("TOPLEFT", PADDING, TOOLBAR_Y)
     local native = main.native and main.native:IsShown() and main.native
-    local room = native and Logic.PlainRowRoom(w, ART_K)
-    scan.barRoom = room or nil -- nil: the buttons are in the title bar, away from the tabs
+    local rowX, rowY, room = PADDING, -TOOLBAR_Y, nil
+    if native then
+        local _
+        rowX, rowY, _, room = Logic.PlainTop(w, ART_K)
+    end
+    main.tabBox:ClearAllPoints()
+    main.tabBox:SetPoint("TOPLEFT", rowX, -rowY)
+    scan.barRoom = room -- nil: the buttons are in the title bar, away from the tabs
     main.gear:ClearAllPoints() -- the other buttons follow the cog
     if room then
-        main.gear:SetPoint("RIGHT", main, "TOPRIGHT", -PADDING, TOOLBAR_Y - 15) -- half the tabs' height
+        main.gear:SetPoint("RIGHT", main, "TOPRIGHT", -PADDING, -rowY - 15) -- half the tabs' height
     elseif native and native.CloseButton then
         main.gear:SetPoint("RIGHT", native.CloseButton, "LEFT", -2, 0)
     else
@@ -1271,7 +1274,7 @@ local function FinishLayout(y)
         spacing = SPACING,
         perSection = SECTION_H + HEAD_GAP + SECTION_GAP,
         chromeW = contentX + PADDING, chromeH = FOOTER_H + BORDER + (h - plainH),
-        headerH = HEADER_H, topFor = main.art and ns.ArtTopFor or nil,
+        headerH = HEADER_H, topFor = ns.TopFor,
         sideH = sideH > 0 and (sideH - headerH) or 0,
         artMinW = main.art and (ArtMinW(main.art.set)) or 0,
         roomW = UIParent:GetWidth() - 16 - over.left - over.right,
@@ -1356,7 +1359,8 @@ local function Refresh()
                 or "no room for the usual top at this width")
         if note ~= lastTopNote then lastTopNote = note; Log("INFO", "%s", note) end
     end
-    if artTop then headerH = artTop.headerH end
+    if artTop then headerH = artTop.headerH
+    elseif not main.art then headerH = ns.TopFor(contentX + cols * rowH - SPACING + PADDING) end
     ns.PaintMailCount()
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
@@ -2530,9 +2534,10 @@ ns.ResetWindow = function()
     UpdateLockIcon()
     RequestRefresh()
 end
--- A painted theme's top at a given width: its height, which already counts
--- the search box's own row when it needs one (for Auto-size)
-ns.ArtTopFor = function(w)
+-- The height of the window's top at a given width, down to the items (also
+-- for Auto-size)
+ns.TopFor = function(w)
+    if main.native and main.native:IsShown() then return (select(3, Logic.PlainTop(w, ART_K))) end
     local t = main.art and Logic.ArtTopRow(main.art.set, w, ART_K)
     return t and t.headerH or HEADER_H
 end

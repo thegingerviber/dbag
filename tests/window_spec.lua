@@ -519,7 +519,7 @@ describe("the buttons on Blizzard's theme", function()
         return at
     end
     local function InRow(at, main)
-        return at.point[2] == main and at.point[1] == "RIGHT" and at.point[3] == "TOPRIGHT" and at.point[4] == -22 and at.point[5] == -71
+        return at.point[2] == main and at.point[1] == "RIGHT" and at.point[3] == "TOPRIGHT" and at.point[4] == -22 and at.point[5] == -47
     end
 
     it("sit at the end of the tabs row, and by the X on painted themes", function()
@@ -549,12 +549,12 @@ describe("the buttons on Blizzard's theme", function()
         rawset(main, "SetSize", function(_, w) width = w end)
         db.columns, db.sidebar = 6, false
         ns.Refresh(); game.RunTimers()
-        assert.equal(X, at.point[2])
+        assert.equal(X, at.point[2]); assert.equal(104, ns.TopFor(width))
         local cols, size = ns.ShownSize() -- slots may shrink to fit the pretend screen
         assert.equal(22 + cols * (size + 4) - 4 + 22, width) -- and it isn't made any wider
         db.columns = 14
         ns.Refresh(); game.RunTimers()
-        assert.is_true(InRow(at, main))
+        assert.is_true(InRow(at, main)); assert.equal(74, ns.TopFor(width))
         assert.same({}, errors)
     end)
 
