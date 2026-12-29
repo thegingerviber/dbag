@@ -1031,3 +1031,94 @@ describe("Found elsewhere and Post to me", function()
         assert.same({}, errors)
     end)
 end)
+
+-- Updating from 1.6.1: the theme, frame design and font move to dCore, and
+-- everything else stays where it was. fixtures/settings-1.6.1.lua is a file
+-- 1.6.1 saved in game.
+describe("settings from 1.6.1", function()
+    local function Copy(v)
+        if type(v) ~= "table" then return v end
+        local out = {}
+        for k, x in pairs(v) do out[k] = Copy(x) end
+        return out
+    end
+    local function Saved()
+        local env = {}
+        setfenv(assert(loadfile("tests/fixtures/settings-1.6.1.lua")), env)()
+        return env
+    end
+    -- Logs in on one character with these saved settings, and opens the bags
+    local function LogIn(saved, key)
+        local rec = saved.dbagInventory[key]
+        local game, ns, errors = Load({ dbagDB = saved.dbagDB, dbagInventory = saved.dbagInventory, dCoreDB = saved.dCoreDB,
+            UnitGUID = function() return key:match("#(.+)$") end, UnitName = function() return rec.name, rec.surname end, GetRealmName = function() return "" end, -- as Forever does
+            UnitClass = function() return rec.class, rec.class end })
+        ns.ShowBags()
+        game.RunTimers()
+        assert.same({}, errors)
+        saved.dCoreDB = game.env.dCoreDB
+        return ns, game.env.dCore
+    end
+    local KEYS = { "Alda-#Player-1-0000000A", "Brisa-#Player-1-0000000B", "Corin-#Player-1-0000000C" }
+
+    it("gives each character its own theme, and them all the same font and frame design", function()
+        local saved = Saved()
+        for i, theme in ipairs({ "druid", "mage", "hunterpack" }) do
+            local ns, dCore = LogIn(saved, KEYS[i])
+            assert.equal(theme, ns.Theme().id)
+            assert.equal("philosopherall", dCore.LookFont().id)
+            assert.equal("mini", dCore.LookDesign())
+        end
+    end)
+
+    it("keeps a theme that isn't the class's own", function()
+        local saved = Saved()
+        saved.dbagInventory[KEYS[2]].theme = "ironforge"
+        assert.equal("ironforge", (LogIn(saved, KEYS[2])).Theme().id)
+    end)
+
+    it("keeps Blizzard's theme, the game's font and the full frames", function()
+        local saved = Saved()
+        local native
+        for _, t in ipairs((LogIn(Saved(), KEYS[1])).THEMES) do if t.native then native = t.id end end
+        saved.dbagInventory[KEYS[1]].theme, saved.dbagDB.font, saved.dbagDB.frameDesign = native, "game", "full"
+        local ns, dCore = LogIn(saved, KEYS[1])
+        assert.equal(native, ns.Theme().id)
+        assert.equal("game", dCore.LookFont().id)
+        assert.equal("full", dCore.LookDesign())
+    end)
+
+    it("changes nothing else, and leaves the old look there for going back to 1.6.1", function()
+        local before, saved = Saved(), Saved()
+        for _, key in ipairs(KEYS) do LogIn(saved, key) end
+        local after = Copy(saved.dbagDB)
+        assert.equal("ctrlright", after.keys.keep) -- the new shortcut
+        after.keys.keep, after.seenVersion = nil, before.dbagDB.seenVersion
+        assert.same(before.dbagDB, after)
+        for _, key in ipairs(KEYS) do
+            local was, now = before.dbagInventory[key], saved.dbagInventory[key]
+            for _, field in ipairs({ "name", "surname", "class", "theme", "bank" }) do
+                assert.same(was[field], now[field], key .. " " .. field)
+            end
+            assert.same({}, now.locked)
+        end
+    end)
+
+    it("doesn't take a click you already use for the new lock shortcut", function()
+        local saved = Saved()
+        saved.dbagDB.keys.vendor = "ctrlright"
+        LogIn(saved, KEYS[1])
+        assert.equal("ctrlright", saved.dbagDB.keys.vendor)
+        assert.equal("off", saved.dbagDB.keys.keep)
+    end)
+
+    it("doesn't undo a look picked since in the shared settings", function()
+        local saved = Saved()
+        local _, dCore = LogIn(saved, KEYS[1])
+        dCore.PickLook({ theme = "ironforge", font = "marcellus", design = "full" })
+        local ns, again = LogIn(saved, KEYS[1])
+        assert.equal("ironforge", ns.Theme().id)
+        assert.equal("marcellus", again.LookFont().id)
+        assert.equal("full", again.LookDesign())
+    end)
+end)

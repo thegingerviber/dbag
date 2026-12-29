@@ -15,3 +15,7 @@ ignore:
   - README.md
   - PROJECT-NOTES.md
   - CHANGELOG.md
+
+# The CurseForge app installs these with dBag
+required-dependencies:
+  - dcore-forever
