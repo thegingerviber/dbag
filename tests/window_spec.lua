@@ -507,6 +507,69 @@ describe("the view buttons", function()
     end)
 end)
 
+describe("the buttons on Blizzard's theme", function()
+    -- where the cog is; search, the envelope, sort and the lock follow it
+    local function Watch(main)
+        local at = {}
+        rawset(main.gear, "ClearAllPoints", function() at.point = nil end)
+        rawset(main.gear, "SetPoint", function(_, ...)
+            assert.is_nil(at.point, "placed twice without clearing")
+            at.point = { ... }
+        end)
+        return at
+    end
+    local function InRow(at, main)
+        return at.point[2] == main and at.point[1] == "RIGHT" and at.point[3] == "TOPRIGHT" and at.point[4] == -22 and at.point[5] == -71
+    end
+
+    it("sit at the end of the tabs row, and by the X on painted themes", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        local main = ns.bagWindow
+        local at = Watch(main)
+        ns.SetTheme("blizzard"); game.RunTimers()
+        for _ = 1, 2 do -- there and back again
+            for _, th in ipairs(ns.THEMES) do
+                ns.SetTheme(th.id); game.RunTimers()
+                assert.equal(th.native or false, InRow(at, main), th.id)
+                if not th.native then assert.equal(main.closeButton, at.point[2], th.id) end
+            end
+        end
+        assert.same({}, errors)
+    end)
+
+    it("go back to the title bar when the window's too narrow, and return when it isn't", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        local main, db = ns.bagWindow, game.env.dbagDB
+        ns.SetTheme("blizzard"); game.RunTimers()
+        local at, X = Watch(main), forever.FakeFrame()
+        rawset(main.native, "CloseButton", X)
+        local width
+        rawset(main, "SetSize", function(_, w) width = w end)
+        db.columns, db.sidebar = 6, false
+        ns.Refresh(); game.RunTimers()
+        assert.equal(X, at.point[2])
+        local cols, size = ns.ShownSize() -- slots may shrink to fit the pretend screen
+        assert.equal(22 + cols * (size + 4) - 4 + 22, width) -- and it isn't made any wider
+        db.columns = 14
+        ns.Refresh(); game.RunTimers()
+        assert.is_true(InRow(at, main))
+        assert.same({}, errors)
+    end)
+
+    it("open and close search in the row without an error", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        ns.SetTheme("blizzard"); game.RunTimers()
+        local main = ns.bagWindow
+        main.searchButton:Click(); assert.is_true(main.searchBar:IsShown())
+        assert.is_true(main.charPicker:IsShown()); assert.is_true(main.sendToAlts:IsShown())
+        ns.CloseSearch(); assert.is_false(main.searchBar:IsShown())
+        assert.same({}, errors)
+    end)
+end)
+
 describe("every class", function()
     it("opens the bags and settings without an error, at level 1 and 60", function()
         for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do

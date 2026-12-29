@@ -1148,13 +1148,26 @@ end
 local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H = HEADER_H,
     SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 161, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
     rowW = 540 } -- the view tabs, Bags/Bank and character picker together
--- The tabs row in its usual place, below the title bar
+-- The tabs row in its usual place, below the title bar. In Blizzard's frame
+-- the buttons sit at the end of that row, as on painted themes, and only the X
+-- stays in the corner. A window (w wide) too narrow for both keeps the buttons
+-- in the title bar, so it never has to grow.
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
-local function PlaceToolbar()
+local function PlaceToolbar(w)
     if not main.tabBox then return end
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("TOPLEFT", PADDING, TOOLBAR_Y)
-    scan.barRoom = nil -- the buttons are in the title bar, away from the tabs
+    local native = main.native and main.native:IsShown() and main.native
+    local room = native and Logic.PlainRowRoom(w, ART_K)
+    scan.barRoom = room or nil -- nil: the buttons are in the title bar, away from the tabs
+    main.gear:ClearAllPoints() -- the other buttons follow the cog
+    if room then
+        main.gear:SetPoint("RIGHT", main, "TOPRIGHT", -PADDING, TOOLBAR_Y - 15) -- half the tabs' height
+    elseif native and native.CloseButton then
+        main.gear:SetPoint("RIGHT", native.CloseButton, "LEFT", -2, 0)
+    else
+        main.gear:SetPoint("RIGHT", main.closeButton, "LEFT", -3, 0)
+    end
 end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function ArtMinW(set)
@@ -1168,7 +1181,7 @@ local function PlaceForArt(set, w, h)
     local key = w .. "x" .. h
     local lay = c[key]
     if lay == nil then lay = Logic.ArtLayout(set, w, h, ART_K) or false; c[key] = lay end
-    if not lay then PlaceToolbar(); return w, h end -- only with a very long tabs row; keep the usual places
+    if not lay then PlaceToolbar(w); return w, h end -- only with a very long tabs row; keep the usual places
     -- the same places on every painted theme (Logic.ART_TOP), so nothing
     -- moves when you switch
     main.closeButton:ClearAllPoints()
@@ -1226,7 +1239,7 @@ local function FinishLayout(y)
     end
     local w = contentX + cols * rowH - SPACING + PADDING
     local plainH = h
-    if main.art then w, h = PlaceForArt(main.art.set, w, h) end
+    if main.art then w, h = PlaceForArt(main.art.set, w, h) else PlaceToolbar(w) end
     -- too tall for the screen? Work out a wider (or smaller-slotted) layout
     -- for Refresh to try instead. The window is sized either way.
     local ui, me = UIParent:GetEffectiveScale(), main:GetEffectiveScale()
@@ -1345,7 +1358,6 @@ local function Refresh()
     end
     if artTop then headerH = artTop.headerH end
     ns.PaintMailCount()
-    if not main.art then PlaceToolbar() end -- a painted theme places it in PlaceForArt
     if main.side then main.side:SetPoint("TOPLEFT", PADDING, -headerH) end
     local y = -headerH
     if main.banner then -- "view only" banner above the sections, for saved views
@@ -1683,6 +1695,7 @@ local function CreateMainFrame()
     gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
     GoldIcon(gear, "Gear")
     gear:SetScript("OnClick", function() ns.ToggleSettings() end)
+    main.gear = gear
 
     -- Window lock, beside the cog
     local lock = CreateFrame("Button", nil, chrome)
@@ -1724,7 +1737,7 @@ local function CreateMainFrame()
 
     ns.BuildMailPick(main)
 
-    -- in the title bar with the lock and cog, the same size as them
+    -- beside the lock and cog, the same size as them
     local sort = CreateFrame("Button", nil, main.chrome)
     sort:SetPoint("RIGHT", main.lock, "LEFT", -3, 0)
     GoldIcon(sort, "SortArrows")
@@ -1932,7 +1945,6 @@ local function CreateMainFrame()
         -- painted theme each redraw moves them clear of the art (PlaceForArt)
         close:ClearAllPoints()
         close:SetPoint("RIGHT", titleBg, "RIGHT", -8, 0)
-        PlaceToolbar() -- a painted theme may move the tabs up again (PlaceForArt)
         main.usedText:ClearAllPoints()
         main.usedText:SetPoint("BOTTOMLEFT", PADDING, BORDER + 9)
         main.money:ClearAllPoints()
@@ -1942,13 +1954,9 @@ local function CreateMainFrame()
             native:SetShown(useNative)
             for _, tex in ipairs(native.backdropParts) do tex:SetShown(useNative) end
         end
-        -- the cog sits by whichever close button is showing, above the frame
-        gear:ClearAllPoints()
-        if useNative and native.CloseButton then
-            gear:SetPoint("RIGHT", native.CloseButton, "LEFT", -2, 0)
-        else
-            gear:SetPoint("RIGHT", close, "LEFT", -3, 0)
-        end
+        -- the tabs and buttons, above the frame; each redraw places them
+        -- again for the window's new width (FinishLayout)
+        PlaceToolbar(main:GetWidth())
         local top = main:GetFrameLevel() + 20
         if useNative then
             for _, part in ipairs({ native.NineSlice, native.TitleContainer, native.PortraitContainer, native.CloseButton }) do

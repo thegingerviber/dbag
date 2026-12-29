@@ -662,6 +662,15 @@ function Logic.ArtTopRow(set, w, k)
     return { closeOffset = off, buttonsY = by, rowX = rowX, rowY = by, headerH = headerH }
 end
 
+-- Blizzard's own frame: the room between the tabs row and the buttons at its
+-- far end, or nil when a window w wide can't hold both. The X isn't one of
+-- those buttons there; it stays in the frame's corner.
+Logic.CLOSE_W = 25 -- the X and the gap beside it, counted in k.buttonsW
+function Logic.PlainRowRoom(w, k)
+    local room = w - 2 * k.PADDING - k.rowW - (k.buttonsW - Logic.CLOSE_W)
+    return room >= 8 and room or nil
+end
+
 -- The search bar, opened from its button: it reaches left from the button's
 -- right edge. room: the free space left of the button, or nil when nothing's
 -- there; pickerW: the character picker beyond it. Too little room and it takes

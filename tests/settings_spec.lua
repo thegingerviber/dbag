@@ -167,6 +167,18 @@ describe("auto-size window (KAN-52)", function()
         end end
     end)
 
+    it("never lets the buttons touch the tabs on Blizzard's theme", function()
+        local k = { PADDING = 22, buttonsW = 161 }
+        for rowW = 400, 800, 10 do for w = 240, 1400, 5 do
+            k.rowW = rowW
+            local room = L2.PlainRowRoom(w, k)
+            local tabsEnd, buttons = 22 + rowW, w - 22 - (22 + 36 + 3 * 22 + 4 * 3) -- search, envelope, sort, lock, cog
+            if buttons - tabsEnd >= 8 then assert.equal(buttons - tabsEnd, room) else assert.is_nil(room) end
+        end end
+        k.rowW = 540
+        assert.equal(40, L2.PlainRowRoom(760, k)) -- the window as dBag ships it
+    end)
+
     it("lets the window shrink with the columns (no gap down the right)", function()
         local need = Painted({ 3, 1, 6, 5, 12, 9, 1, 5 })
         local w14 = L2.WindowSizeFor(need, 14, 31)

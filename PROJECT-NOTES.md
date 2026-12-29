@@ -126,7 +126,7 @@ Still to agree with Dave:
 ## Decisions
 - Feedback comes through CurseForge comments only. The in-game links were removed on 3 December.
 - `/dbag` opens settings and `/dbag bags` opens the bags.
-- On painted themes, the buttons (search is one) and tabs stay in the same place on every theme. The Blizzard theme keeps its own layout.
+- On painted themes, the buttons (search is one) and tabs stay in the same place on every theme. The Blizzard theme has the buttons at the end of the tabs row too, with only the X left in its corner (Dave, 29 December). If its window is too narrow for both, the buttons go back to the title bar, so nobody's window grows.
 - Names are centred on their plates, and heads rest on top of the plate.
 - With the sidebar showing, items are dropped on its category names to reach hidden sections.
 
