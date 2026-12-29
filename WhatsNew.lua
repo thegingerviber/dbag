@@ -12,6 +12,17 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.7.0", date = "December 2026",
+        notes = {
+            "dBag now needs dCore, a free addon with its themes and fonts. Installing by hand? Keep both up to date. Restart WoW fully after updating.",
+            "Lock items: Ctrl+right-click an item and dBag won't sell or mail it. The full list is in Settings > Selling.",
+            "Search is now a button on your bags. It also finds things in your bank and on your other characters.",
+            "Post to me: click the envelope next to something an alt has, choose how many, and it's ready to send when you log on to them.",
+            "Your bags are now as wide as your biggest bag. Too big? Lower the scale in Settings > Window.",
+            "Settings have a new window, and the tabs and character picker match your painted theme. Your theme, frame design and font carry over.",
+        },
+    },
+    {
         version = "1.6.1", date = "December 2026",
         notes = {
             "Fixed: ammo restock only buys arrows or bullets your class, level and weapon can use.",

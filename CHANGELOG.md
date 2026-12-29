@@ -1,5 +1,20 @@
 Versions follow [semantic versioning](https://semver.org): the middle number moves for new features, the last for fixes alone. The newest version is at the top.
 
+### 1.7.0
+
+For WoW: Forever (interface 16001). **dBag now needs dCore**, a free addon with its themes and fonts. Restart WoW fully after updating.
+
+- **dCore:** The CurseForge app installs it for you. If you install addons by hand, add [dCore](https://www.curseforge.com/wow/addons/dcore-forever) yourself or dBag won't load.
+- **Your settings:** Your theme, frame design, font and other settings carry over, except Columns (see Window width).
+- **Lock items:** Ctrl+right-click an item and dBag won't sell or mail it. See the full list in Settings > Selling.
+- **Search button:** Search now opens from a button on your bags, which leaves more room for items.
+- **Found elsewhere:** Searching also shows matches in your bank and on your other characters.
+- **Post to me:** Click the envelope next to something an alt has, choose how many, and it's ready to send when you log on to them.
+- **New buttons:** The view tabs, Bags and Bank, and the character picker now match your painted theme.
+- **Window width:** Your bags are now as wide as your biggest bag, so there's no Columns slider. Too big? Lower the scale in Settings > Window.
+- **Blizzard theme:** The buttons now sit in the same row as the tabs, and there's less empty space at the top.
+- **Settings:** A new window with tabs along the top. Theme, frame design and font are together under Theme and font.
+
 ### 1.6.1
 
 For WoW: Forever (interface 16001). `/reload` is enough after updating.
