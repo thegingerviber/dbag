@@ -1,6 +1,7 @@
 -- dBag ammo restock: at a vendor who sells your arrows or bullets, tops you
 -- up (Settings > Ammo). Hunters, warriors and rogues. Off until ticked.
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Logic = ns.L, ns.Logic
 
 local PROJECTILE = 6 -- item class: arrows and bullets

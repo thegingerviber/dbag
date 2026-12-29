@@ -3,6 +3,7 @@
 -- mailing anything. Tested against a stand-in for WoW Forever
 -- (tests/selling_spec.lua).
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L = ns.L
 
 -- Is this slot still holding the item it held at the last redraw, and free

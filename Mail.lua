@@ -9,6 +9,7 @@
 -- left filled in and you press Blizzard's Send yourself.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Log, TAG, Logic = ns.L, ns.Log, ns.TAG, ns.Logic
 local C_Container, C_Timer = C_Container, C_Timer
 

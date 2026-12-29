@@ -11,6 +11,7 @@
 -- used for choosing.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, TAG, Logic = ns.L, ns.TAG, ns.Logic
 local C_Container, C_Item, C_Timer = C_Container, C_Item, C_Timer
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"

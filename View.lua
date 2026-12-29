@@ -14,6 +14,7 @@
 -- or move them.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Logic = ns.L, ns.Logic
 local MEDIA = "Interface\\AddOns\\dbag\\Media\\"
 local WHITE = "Interface\\Buttons\\WHITE8X8"

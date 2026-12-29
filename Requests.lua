@@ -7,6 +7,7 @@
 -- Nothing is posted until you press Send now at a mailbox.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, TAG, Logic = ns.L, ns.TAG, ns.Logic
 local C_Container, C_Timer = C_Container, C_Timer
 

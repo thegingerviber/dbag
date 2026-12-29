@@ -4,6 +4,7 @@
 -- button in Options > AddOns > dBag.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L = ns.L
 
 -- Each page is one wide column: labels on the left, controls lined up on the

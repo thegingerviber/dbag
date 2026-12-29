@@ -3,6 +3,7 @@
 -- function with ns.Themed() and is repainted when the theme changes.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 
 -- The themes themselves live in dCore, shared with Dave's other addons
 -- (its own addon, which dBag needs; change them in the dcore repo, not here).

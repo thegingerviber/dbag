@@ -3,6 +3,7 @@
 -- settings, plus a slim scroll bar in the theme's colour.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local FULL_SCALE = 0.55 -- the full frame is painted for the big bag window
 

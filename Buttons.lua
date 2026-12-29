@@ -4,6 +4,7 @@
 -- red ones. Here they're only made to follow dBag's theme.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 
 -- Dresses a button. Call it once, after the button has its own textures.
 -- opts: see dCore.ButtonFace, which also says what's returned.

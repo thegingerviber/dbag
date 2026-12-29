@@ -12,6 +12,42 @@ local ADDON = ...
 dCore = { VERSION = "0.5.0" } -- must match ## Version in dCore.toc
 local dCore = dCore
 
+----------------------------------------------------------------------
+-- Is this dCore new enough for an addon?
+-- The game checks that dCore is there, but not how old it is. So each addon
+-- asks at the top of its first file, before it uses anything else from dCore:
+--     if not dCore.Needs("dBag", "0.5.0") then ns.off = true; return end
+-- and starts every other file with:  if ns.off then return end
+-- If dCore is too old the addon stays off, its saved settings are left as they
+-- were, and the player is told in chat once they're in the game.
+----------------------------------------------------------------------
+-- true if version a is at least version b ("1.10.0" is newer than "1.9.0")
+local function AtLeast(a, b)
+    local nextA, nextB = tostring(a):gmatch("%d+"), tostring(b):gmatch("%d+")
+    while true do
+        local x, y = nextA(), nextB()
+        if not x and not y then return true end
+        x, y = tonumber(x or 0), tonumber(y or 0)
+        if x ~= y then return x > y end
+    end
+end
+
+local tooOld -- what to tell the player at login, one line for each addon
+function dCore.Needs(name, version)
+    if AtLeast(dCore.VERSION, version) then return true end
+    if not tooOld then
+        tooOld = {}
+        local f = CreateFrame("Frame")
+        f:RegisterEvent("PLAYER_LOGIN")
+        f:SetScript("OnEvent", function()
+            for _, line in ipairs(tooOld) do print(line) end
+        end)
+    end
+    tooOld[#tooOld + 1] = ("|cffffd100%s is switched off: please update dCore.|r It needs dCore %s or newer, and you have %s.")
+        :format(name, version, dCore.VERSION)
+    return false
+end
+
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 

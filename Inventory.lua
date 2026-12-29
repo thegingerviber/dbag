@@ -6,6 +6,7 @@
 -- change, the bank only while it's open, and nothing runs otherwise.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Log, TAG = ns.L, ns.Log, ns.TAG
 local C_Container, C_Item, C_Timer = C_Container, C_Item, C_Timer
 local GetInfo = C_Container.GetContainerItemInfo

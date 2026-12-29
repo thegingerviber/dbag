@@ -6,6 +6,7 @@
 -- envelope to have them post it to you (Requests.lua).
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Logic = ns.L, ns.Logic
 local C_Item, C_Timer = C_Item, C_Timer
 local WHITE = "Interface\\Buttons\\WHITE8x8"

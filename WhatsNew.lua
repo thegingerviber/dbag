@@ -1,4 +1,5 @@
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L = ns.L
 
 ----------------------------------------------------------------------

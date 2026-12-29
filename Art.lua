@@ -12,6 +12,7 @@
 -- to ART_SETS below, and a palette in dCore.lua with art = "<the entry's key>".
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 
 -- For each set:
 --   folder:   its folder under Media

@@ -2,6 +2,14 @@
 -- Loaded first (see dbag.toc); every other file reads from `ns`.
 
 local ADDON, ns = ...
+-- If dCore is too old for this dBag, dBag stays off: every other file stops at
+-- its first line, and dCore tells the player in chat. Raise the number when dBag
+-- starts using something newer from dCore.
+if not dCore.Needs("dBag", "0.5.0") then
+    ns.off = true
+    function dbag_OnCompartmentClick() end -- the game's addon menu still lists dBag: do nothing, without an error
+    return
+end
 
 ns.ADDON   = ADDON
 ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata(ADDON, "Version")) or "dev"

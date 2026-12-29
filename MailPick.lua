@@ -11,6 +11,7 @@
 -- starts, so the covers are never in the way of using something.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, TAG, Logic = ns.L, ns.TAG, ns.Logic
 local C_Container = C_Container
 local WHITE = "Interface\\Buttons\\WHITE8x8"

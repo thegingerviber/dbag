@@ -3,6 +3,7 @@
 -- of blocked actions that name dbag.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Log, TAG = ns.L, ns.Log, ns.TAG
 
 local OTHER_BAG_ADDONS = { "EllesmereUIBags", "Baganator", "Bagnon", "AdiBags", "BetterBags", "ArkInventory", "ForeverBags" }

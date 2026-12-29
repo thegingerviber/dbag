@@ -5,6 +5,7 @@
 -- The fonts themselves are in dCore, with their licences.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 
 -- the game's font as it was when dbag loaded
 local BASE = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"

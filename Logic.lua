@@ -10,6 +10,7 @@
 -- needs is passed in, so the tests can pass in their own.
 
 local _, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local Logic = {}
 ns.Logic = Logic
 

@@ -8,6 +8,7 @@
 --   * Working tables are reused between redraws; no OnUpdate unless dragging.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Log, SafeCall, TAG = ns.L, ns.Log, ns.SafeCall, ns.TAG
 local Logic = ns.Logic -- sorting rules, search and settings upgrades (Logic.lua)
 

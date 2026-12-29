@@ -7,6 +7,7 @@
 -- Picking is in MailPick.lua, sending in Mail.lua.
 
 local ADDON, ns = ...
+if ns.off then return end -- dCore is too old: see Init.lua
 local L, Logic = ns.L, ns.Logic
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
