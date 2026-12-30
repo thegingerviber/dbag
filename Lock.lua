@@ -227,7 +227,7 @@ function ns.StopLocking(done)
     ns.HideLockCovers()
     GameTooltip:Hide()
     ns.Refresh()
-    ns.SearchChanged() -- "Found elsewhere" can have its place back
+    ns.SearchChanged() -- "Who's got it?" can have its place back
     if done then ns.OpenSettings() end
 end
 

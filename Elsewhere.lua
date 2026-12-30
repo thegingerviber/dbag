@@ -1,4 +1,4 @@
--- dBag "Found elsewhere": when you search your bags, a window beside them lists
+-- dBag "Who's got it?": when you search your bags, a window beside them lists
 -- what your bank and your other characters have that matches, from the last time
 -- each had their bags or bank open. It opens with every search, and stays open
 -- (saying so when nothing matches) until the search is cleared, so it never comes
@@ -418,7 +418,7 @@ local function Build()
     f.total:SetWordWrap(false)
     BuildNote(f)
     f.items, f.holders = items, holders
-    ns.DressWindow(f, { title = L["Found elsewhere"], back = "BackMail", paint = function(th)
+    ns.DressWindow(f, { title = L["Who's got it?"], back = "BackMail", paint = function(th)
         f.scroll.bar:Paint(th)
         Fill()
     end })

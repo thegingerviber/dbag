@@ -772,7 +772,7 @@ describe("locked items in the window", function()
     end)
 end)
 
-describe("Found elsewhere and Post to me", function()
+describe("Who's got it? and Post to me", function()
     local POTION = 929
     local NAMES = { [CLOTH] = "Linen Cloth", [SWORD] = "Sword", [POTION] = "Healing Potion" }
     local known

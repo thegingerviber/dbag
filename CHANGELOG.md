@@ -8,7 +8,7 @@ For WoW: Forever (interface 16001). **dBag now needs dCore**, a free addon with 
 - **Your settings:** Your theme, frame design, font and other settings carry over, except Columns (see Window width).
 - **Lock items:** Ctrl+right-click an item and dBag won't sell or mail it. See the full list in Settings > Selling.
 - **Search button:** Search now opens from a button on your bags, which leaves more room for items.
-- **Found elsewhere:** Searching also shows matches in your bank and on your other characters.
+- **Who's got it?** Searching also shows matches in your bank and on your other characters.
 - **Post to me:** Click the envelope next to something an alt has, choose how many, and it's ready to send when you log on to them.
 - **New buttons:** The view tabs, Bags and Bank, and the character picker now match your painted theme.
 - **Window width:** Your bags are now as wide as your biggest bag, so there's no Columns slider. Too big? Lower the scale in Settings > Window.

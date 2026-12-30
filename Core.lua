@@ -878,7 +878,7 @@ local function SnapItemInfo(container, slot)
     return info, link ~= nil
 end
 
--- One saved slot for "Found elsewhere" (Elsewhere.lua), if it matches the search:
+-- One saved slot for "Who's got it?" (Elsewhere.lua), if it matches the search:
 -- as Logic.FindElsewhere wants it. Second value: true when the game hasn't sent
 -- the item's details yet, so it's worth looking again.
 local savedEntry = {}
@@ -1547,7 +1547,7 @@ local function GoldIcon(button, symbol, width)
 end
 
 ns.GoldIcon = GoldIcon
-ns.LETTER_W = 36 -- the envelope, here and in Found elsewhere: a whole number of stitches on the Hunter art
+ns.LETTER_W = 36 -- the envelope, here and in Who's got it?: a whole number of stitches on the Hunter art
 
 local function UpdateLockIcon()
     GoldIcon(main.lock, dbagDB.locked and "Lock" or "Unlock")

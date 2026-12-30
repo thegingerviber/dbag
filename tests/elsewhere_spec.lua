@@ -37,7 +37,7 @@ describe("telling items apart", function()
     end)
 end)
 
-describe("found elsewhere", function()
+describe("Who's got it?", function()
     local Logic = helper.Logic()
     local NAMES = { [POTION] = "Healing Potion", [CLOTH] = "Linen Cloth" }
     local function Bag(items, bound)
