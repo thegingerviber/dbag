@@ -828,6 +828,24 @@ describe("Found elsewhere and Post to me", function()
         assert.same({}, errors)
     end)
 
+    it("has the same envelope as the bags, with the count clear of it", function()
+        local game, ns, errors = Open()
+        Druid(game)
+        local widths, icon = {}, ns.GoldIcon
+        ns.GoldIcon = function(b, symbol, width)
+            if symbol == "Letter" then widths[#widths + 1] = width or 22 end
+            rawset(b, "SetSize", function(_, w, h) b.w, b.h = w, h end)
+            return icon(b, symbol, width)
+        end
+        ns.ShowBags(); game.RunTimers()
+        Search(game, ns, "potion")
+        ns.GoldIcon = icon
+        local post = Row(game, "Alt-Forever#1").post
+        assert.same({ 36 }, widths)
+        assert.same({ 36, 22 }, { post.w, post.h }) -- and nothing resizes it afterwards
+        assert.same({}, errors)
+    end)
+
     it("opens from the search button, and closes again when you're done", function()
         local game, ns, errors = Open()
         Druid(game); ns.ShowBags(); game.RunTimers()

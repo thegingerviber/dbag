@@ -1547,6 +1547,7 @@ local function GoldIcon(button, symbol, width)
 end
 
 ns.GoldIcon = GoldIcon
+ns.LETTER_W = 36 -- the envelope, here and in Found elsewhere: a whole number of stitches on the Hunter art
 
 local function UpdateLockIcon()
     GoldIcon(main.lock, dbagDB.locked and "Lock" or "Unlock")
@@ -1766,7 +1767,7 @@ local function CreateMainFrame()
     -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
     local send = CreateFrame("Button", nil, main.chrome)
     send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
-    GoldIcon(send, "Letter", 36) -- a whole number of stitches on the Hunter art
+    GoldIcon(send, "Letter", ns.LETTER_W)
     send:SetScript("OnClick", function() ns.SendToAlts() end)
     send.count = send:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall") -- stacks waiting
     send.count:SetPoint("BOTTOMRIGHT", 1, -1)
