@@ -453,10 +453,13 @@ end
 -- last dragged it to (one place for each)
 local function PointKey() return ns.MailOpen() and "postPoint" or "pickPoint" end
 -- Puts a window (w wide) to the right of your bags, or the left when there's no room
+function ns.WindowGap()
+    local art = ns.bagWindow.art
+    return art and not art.set.mini and 76 or 24 -- the full frames stick out further
+end
 function ns.PlaceBeside(f, w)
     local bags = ns.bagWindow
-    local art = bags.art
-    local gap = art and not art.set.mini and 76 or 24 -- the full frames stick out further
+    local gap = ns.WindowGap()
     local scale = bags:GetEffectiveScale() / f:GetEffectiveScale()
     local right = (bags:GetRight() or 0) * scale
     if right + gap + w + 12 <= UIParent:GetWidth() then f:SetPoint("TOPLEFT", bags, "TOPRIGHT", gap, 0)
@@ -556,14 +559,14 @@ local function Build()
         local p, _, rp, x, y = self:GetPoint()
         dbagDB[PointKey()] = { p, rp, x, y }
     end)
+    f:Hide() -- before OnHide's set, or making the window would count as closing it
     -- closing it while you pick is the same as Done (not when Alt+Z hides everything)
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end
         self.atMail, more = nil, false -- starts afresh next time, at the top with the search box empty
         if ns.Picking() then ns.DonePicking(true) end
-        ns.SearchChanged() -- "Found elsewhere" can have its place back
+        ns.PlaceElsewhere() -- the search results can have their place back
     end)
-    f:Hide()
     table.insert(UISpecialFrames, "dbagPostFrame") -- Escape closes it
     f.scroll = ns.SlimScroll(f)
     f.scroll:SetPoint("TOPLEFT", SIDE - PAD, -TOP + PAD)
@@ -611,13 +614,14 @@ function ns.ShowPost()
         wipe(recent)
         for name, at in pairs(dbagDB.mailRecent or {}) do recent[name] = at end
     end
-    ns.HideElsewhere() -- it opens in the same place
     Place()
     frame:Show()
+    ns.PlaceElsewhere() -- the search results make room
     frame:Raise()
     ns.RefreshPost() -- it may have been open already
 end
 function ns.PostShown() return frame ~= nil and frame:IsShown() end
+function ns.PostWindow() return frame end
 function ns.HidePost() if frame then frame:Hide() end end
 function ns.RefreshPost()
     if frame and frame:IsShown() then ns.SafeCall("post window", Fill) end

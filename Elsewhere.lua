@@ -301,11 +301,36 @@ function ns.RefreshElsewhere()
     if frame and frame:IsShown() then ns.SafeCall("found elsewhere", Fill) end
 end
 
+-- Left, bottom, width and height, in this window's units
+local function Rect(f)
+    local l, b, r, t = f:GetLeft(), f:GetBottom(), f:GetRight(), f:GetTop()
+    if not (l and b and r and t) then return nil end
+    local s = f:GetEffectiveScale() / frame:GetEffectiveScale()
+    return { l * s, b * s, (r - l) * s, (t - b) * s }
+end
+
 local function Place()
     frame:ClearAllPoints()
+    ns.PlaceBeside(frame, W)
+    local usual = Rect(frame)
     local p = dbagDB.foundPoint -- where you last dragged it
-    if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-    else ns.PlaceBeside(frame, W) end
+    if p then
+        frame:ClearAllPoints()
+        frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    end
+    -- Send to alts opens in the same place: go beside it, clear of the bags too
+    if not ns.PostShown() then return end
+    local mine, post, bags = Rect(frame), Rect(ns.PostWindow()), Rect(ns.bagWindow)
+    if not (mine and usual and post and bags) then return end
+    local s = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local x, y = Logic.FreeSpot(W, H, UIParent:GetWidth() * s, UIParent:GetHeight() * s, ns.WindowGap(), { mine, usual }, { post, bags })
+    if x == mine[1] and y == mine[2] then return end
+    frame:ClearAllPoints()
+    frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+end
+-- Send to alts has opened or closed
+function ns.PlaceElsewhere()
+    if frame and frame:IsShown() then ns.SafeCall("found elsewhere", Place) end
 end
 
 -- How many to ask for: - [ 20 ] + All
@@ -363,12 +388,12 @@ local function Build()
         local p, _, rp, x, y = self:GetPoint()
         dbagDB.foundPoint = { p, rp, x, y }
     end)
+    f:Hide() -- before OnHide's set, or making the window would count as you closing it
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end -- Alt+Z hides everything for a moment
         asking = nil
         if not hiding then dismissed = ns.SearchText() end
     end)
-    f:Hide()
     table.insert(UISpecialFrames, "dbagFoundFrame") -- Escape closes it
     f.scroll = ns.SlimScroll(f)
     f.scroll:SetPoint("TOPLEFT", SIDE, -TOP)
@@ -407,8 +432,7 @@ local function Look(tries)
     local typed = #ns.SearchText():gsub("%s", "")
     local open = frame ~= nil and frame:IsShown()
     if dismissed or not ns.BagsOpen() or typed == 0 or (typed < LEAST and not open)
-        -- Send to alts opens in the same place, and choosing items to lock is about your bags
-        or ns.PostShown() or ns.Picking() or ns.Locking() then return Hide() end
+        or ns.Locking() then return Hide() end -- choosing items to lock is about your bags
     waiting = false
     if typed < LEAST then found = {}; return ns.RefreshElsewhere() end
     local anywhere = false -- whether there's a saved bag to look in at all

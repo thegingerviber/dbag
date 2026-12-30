@@ -917,16 +917,38 @@ describe("Found elsewhere and Post to me", function()
         assert.same({}, errors)
     end)
 
-    it("gives way to Send to alts, comes back after, and closes with the bags", function()
+    it("stays open beside Send to alts, and closes with the bags", function()
         local game, ns, errors = Open()
         Druid(game); ns.ShowBags(); Search(game, ns, "potion")
         local w = Found(game)
-        ns.StartPicking(); game.RunTimers(); assert.is_false(w:IsShown())
-        ns.StopPicking()
-        local post = Window(game); post:GetScript("OnHide")(post)
-        game.RunTimers(); assert.is_true(w:IsShown())
-        ns.bagWindow:Hide(); ns.bagWindow:GetScript("OnHide")(ns.bagWindow); game.RunTimers()
+        local at; rawset(w, "SetPoint", function(_, ...) at = { ... } end)
+        ns.StartPicking(); game.RunTimers(); assert.is_true(ns.Picking()); assert.is_true(w:IsShown())
+        assert.equal("BOTTOMLEFT", at[1]) -- moved out of the way
+        ns.StopPicking(); game.RunTimers(); assert.is_true(w:IsShown())
+        assert.equal(ns.bagWindow, at[2]) -- and back beside the bags
+        ns.bagWindow:Hide(); game.RunTimers()
         assert.is_false(w:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("opens on the very first search and stays open: bags, search button, then a letter at a time", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); game.RunTimers()
+        ns.bagWindow.searchButton:Click()
+        for _, text in ipairs({ "p", "po", "pot", "poti", "potio", "potion" }) do Search(game, ns, text) end
+        for _ = 1, 5 do game.RunTimers() end
+        assert.is_true(Found(game):IsShown()); assert.equal("Healing Potion", Found(game).items[1].name:GetText())
+        assert.same({}, errors)
+    end)
+
+    it("opens on the first search, whether or not you're picking for an alt, and keeps your picks", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); ns.StartPicking(); ns.ChooseAlt("Alt-Forever#1")
+        ns.Marks()["0:1"] = { id = CLOTH, to = "mail", who = "Alt-Forever#1" }
+        for _, text in ipairs({ "po", "pot", "potion" }) do Search(game, ns, text); assert.is_true(Found(game):IsShown()) end
+        assert.is_true(ns.Picking()); assert.is_true(ns.PostShown()); assert.equal("Alt-Forever#1", ns.PickingFor().key)
+        Search(game, ns, ""); assert.is_false(Found(game):IsShown())
+        assert.is_true(ns.Picking()); assert.equal("Alt-Forever#1", ns.Marks()["0:1"].who)
         assert.same({}, errors)
     end)
 

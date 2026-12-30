@@ -48,9 +48,15 @@ FakeFrame = function()
         if k == "GetScript" then return function(_, name) return scripts[name] end end
         if k == "Fire" then return function(_, event, ...) if scripts.OnEvent then scripts.OnEvent(frame, event, ...) end end end
         if k == "Click" then return function(self) if scripts.OnClick then scripts.OnClick(self, "LeftButton") end end end
-        if k == "Show" then return function() shown = true end end
-        if k == "Hide" then return function() shown = false end end
-        if k == "SetShown" then return function(_, v) shown = v and true or false end end
+        -- like the game, these run OnShow and OnHide at once, but only when it changes. A new
+        -- frame counts as shown, so hiding it after setting OnHide runs that too
+        if k == "Show" or k == "Hide" or k == "SetShown" then return function(_, v)
+            local to = k == "Show" or (k == "SetShown" and v and true or false)
+            if to == shown then return end
+            shown = to
+            local fn = scripts[to and "OnShow" or "OnHide"]
+            if fn then fn(frame) end
+        end end
         if k == "IsShown" then return function() return shown end end
         if k == "SetTexture" then return function(_, file) if type(file) == "string" then forever.pictures[file] = true end end end
         if k == "SetText" then return function(_, t) text = t end end

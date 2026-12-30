@@ -1425,3 +1425,30 @@ function Logic.MigrateSettings(db, defaults, schema, themeExists)
     db.schema = schema
     return from
 end
+
+-- Where a w by h window fits on a screen without covering others. Rectangles are
+-- { left, bottom, width, height }. wanted: places to try first, best first; then it
+-- tries around each of the others. With no clear place, the one that covers least.
+function Logic.FreeSpot(w, h, screenW, screenH, gap, wanted, others)
+    local best, least
+    local function Try(x, y)
+        x = math.max(0, math.min(x, screenW - w))
+        y = math.max(0, math.min(y, screenH - h))
+        local covers = 0
+        for _, o in ipairs(others) do
+            local across = math.min(x + w, o[1] + o[3]) - math.max(x, o[1])
+            local up = math.min(y + h, o[2] + o[4]) - math.max(y, o[2])
+            if across > 0 and up > 0 then covers = covers + across * up end
+        end
+        if not least or covers < least then best, least = { x, y }, covers end
+    end
+    for _, p in ipairs(wanted) do Try(p[1], p[2]) end
+    for _, o in ipairs(others) do
+        local top = o[2] + o[4]
+        Try(o[1] - gap - w, top - h)
+        Try(o[1] + o[3] + gap, top - h)
+        Try(o[1], o[2] - gap - h)
+        Try(o[1], top + gap)
+    end
+    return best[1], best[2], least
+end
