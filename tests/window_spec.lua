@@ -610,8 +610,7 @@ describe("the buttons on Blizzard's theme", function()
         ns.ShowBags(); game.RunTimers()
         local main, db = ns.bagWindow, game.env.dbagDB
         ns.SetTheme("blizzard"); game.RunTimers()
-        local at, X = Watch(main), forever.FakeFrame()
-        rawset(main.native, "CloseButton", X)
+        local at, X = Watch(main), main.closeButton
         local width
         rawset(main, "SetSize", function(_, w) width = w end)
         db.sidebar, SCREEN.w = false, 300
@@ -1557,6 +1556,32 @@ describe("a window's close button", function()
         assert.is_true(red)
         assert.same({}, errors)
     end
+    -- The bag window's too: on Blizzard's theme it used the X of the game's own frame
+    local function Bags(old)
+        local gameX = forever.FakeFrame()
+        local game, ns, errors = Load({ OLD_DCORE = old })
+        ns.ShowBags(); game.RunTimers()
+        local main = ns.bagWindow
+        local close, at = main.closeButton, nil
+        rawset(close, "SetPoint", function(_, ...) at = { ... } end)
+        for _, withFrame in ipairs({ false, true }) do -- the game's frame may or may not come with an X
+            if withFrame then rawset(main.native, "CloseButton", gameX) end
+            for _ = 1, 2 do
+                for _, th in ipairs(ns.THEMES) do
+                    ns.SetTheme(th.id); game.RunTimers()
+                    assert.is_true(close:IsShown(), th.id)
+                    if th.native then
+                        assert.same(withFrame and { "CENTER", gameX, "CENTER" } or { "TOPRIGHT", -3, -1 }, at)
+                    end
+                end
+            end
+        end
+        close:Click()
+        assert.is_false(main:IsShown())
+        assert.same({}, errors)
+    end
+    it("is dBag's own on the bag window, on every theme", function() Bags(false) end)
+    it("is dBag's own on the bag window with dCore 0.5.0", function() Bags(true) end)
     it("is dBag's or dCore's own on every theme", function() Try(false) end)
     it("is the same with dCore 0.5.0", function() Try(true) end)
 end)

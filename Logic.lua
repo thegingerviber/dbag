@@ -665,7 +665,7 @@ end
 
 -- The top of a window in Blizzard's own frame, w wide. The tabs start beside
 -- the round bag picture, close under the title bar, with the buttons at the far
--- end of their row (the X stays in the frame's corner). Too narrow for that and
+-- end of their row (the X, dBag's own, stays in the frame's corner). Too narrow for that and
 -- the tabs go under the picture instead; narrower still, and the buttons go to
 -- the title bar as well, so the window never has to grow.
 -- Returns rowX, rowY (the tabs' top left corner, down from the window's top),

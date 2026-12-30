@@ -1166,8 +1166,6 @@ local function PlaceToolbar(w)
     main.gear:ClearAllPoints() -- the other buttons follow the cog
     if room then
         main.gear:SetPoint("RIGHT", main, "TOPRIGHT", -PADDING, -rowY - 15) -- half the tabs' height
-    elseif native and native.CloseButton then
-        main.gear:SetPoint("RIGHT", native.CloseButton, "LEFT", -2, 0)
     else
         main.gear:SetPoint("RIGHT", main.closeButton, "LEFT", -3, 0)
     end
@@ -1894,7 +1892,9 @@ local function CreateMainFrame()
         native:SetAllPoints(main)
         native:SetFrameLevel(main:GetFrameLevel() + 1)
         native:EnableMouse(false) -- let drags and drops reach the window underneath
-        if native.CloseButton then native.CloseButton:SetScript("OnClick", function() main:Hide() end) end
+        -- The game's X isn't used: it went missing for Dave (30 December), most likely
+        -- hidden or restyled by another addon. dBag's own red one takes its place.
+        if native.CloseButton then native.CloseButton:Hide() end
         if native.SetPortraitToAsset then
             pcall(native.SetPortraitToAsset, native, BACKPACK_ICON)
         elseif native.PortraitContainer and native.PortraitContainer.portrait then
@@ -1975,6 +1975,13 @@ local function CreateMainFrame()
             end
         end
         chrome:SetFrameLevel(top)
+        if useNative then -- dBag's own X, in the corner where the game's would be, above the frame
+            close:Show()
+            close:SetFrameLevel(top)
+            close:ClearAllPoints()
+            if native.CloseButton then close:SetPoint("CENTER", native.CloseButton, "CENTER")
+            else close:SetPoint("TOPRIGHT", -3, -1) end
+        end
         ns.PaintBack(bg, "BackBags", th, dbagDB.bgAlpha or 0.97)
         Gradient(shade, "VERTICAL", 0, 0, 0, 0.30, 0)
         band.TOP:SetVertexColor(unpack(th.trim)); band.LEFT:SetVertexColor(unpack(th.trim))
