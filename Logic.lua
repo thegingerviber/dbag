@@ -1281,24 +1281,6 @@ function Logic.VersionLess(a, b)
     return false
 end
 
--- What a player should be told at login, from the version they last saw:
---   "welcome" on a brand-new install, "notes" with the releases they've
---   missed (newest first), or nil when there's nothing new.
--- `fresh` means dBag had no saved settings at all before this login.
-function Logic.WhatsNew(changelog, seen, current, fresh)
-    if fresh then return "welcome" end
-    if not seen then return nil end -- an older dBag, before notes existed
-    local missed = {}
-    for _, entry in ipairs(changelog) do
-        if Logic.VersionLess(seen, entry.version) and not Logic.VersionLess(current, entry.version) then
-            missed[#missed + 1] = entry
-        end
-    end
-    table.sort(missed, function(x, y) return Logic.VersionLess(y.version, x.version) end)
-    if #missed == 0 then return nil end
-    return "notes", missed
-end
-
 -- Ammo by kind, for the Ammo heading and the low-ammo warning. Projectile
 -- items: subclass 2 is arrows, 3 is bullets; anything else counts as rounds.
 function Logic.AmmoKind(subclassID)

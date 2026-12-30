@@ -44,7 +44,7 @@ local defaults = {
     point = nil, locked = false,
     showIlvl = true, showUpgrade = true, showBoe = true,
     hideEmpty = true, openAtVendor = true, autoSell = false,
-    showNotes = true, -- the What's New window after each update
+    showNotes = true, -- update notes, with a dCore too old to have the setting (dCore.WantsNews)
     showEmptySlots = true, -- item shortcuts live in `keys` (Logic.SHORTCUT_DEFAULTS)
     closeOnPlace = true,   -- close the bags after using a camp item, so placing it isn't blocked
     newGlow = false,                          -- Blizzard's "new item" glow
@@ -2366,7 +2366,7 @@ SlashCmdList.DBAG = function(msg)
     elseif action == "minimap" then
         ns.SetMinimapShown(dbagDB.minimap.hide)
     elseif action == "changes" then
-        ns.ShowWhatsNew(true)
+        ns.ShowWhatsNew()
     elseif action == "diagnostics" then
         ns.Diagnostics(rest)
     else

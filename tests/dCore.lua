@@ -31,6 +31,7 @@ local function AtLeast(a, b)
         if x ~= y then return x > y end
     end
 end
+dCore.AtLeast = AtLeast
 
 local tooOld -- what to tell the player at login, one line for each addon
 function dCore.Needs(name, version)
@@ -1196,6 +1197,142 @@ function dCore.Panel(frame, alpha, painted)
         if self.border then self.border:SetShown(self.shown and self.art and true or false) end
     end
     return panel
+end
+
+----------------------------------------------------------------------
+-- A scroll area with a slim bar, 8 wide, that you place to its right. The bar
+-- hides when everything fits, or while scroll.still is set. Returns the scroll
+-- frame; scroll.bar:Paint(theme) colours it, scroll.bar:SetValue(0) goes to the
+-- top, and scroll.OnScrolled is called as it moves.
+-- It isn't the game's slider, so the thumb always follows the mouse and a click
+-- above or below it jumps there. Painted themes have a painted one.
+-- (From dBag, whose own copy this will replace.)
+----------------------------------------------------------------------
+-- One part of its picture (64 x 256, 12/7 of its real size): a top, a middle that
+-- stretches and a bottom, laid along `on`. x: its left in the picture, tall: its
+-- height there, last: how much of each end keeps its shape
+local function BarPart(bar, on, layer, x, tall, last)
+    local t, wide, stay = {}, 28 * 7 / 12, last * 7 / 12
+    for i = 1, 3 do
+        t[i] = bar:CreateTexture(nil, "ARTWORK", nil, layer)
+        t[i]:SetWidth(wide)
+    end
+    t[1]:SetHeight(stay)
+    t[1]:SetPoint("TOP", on, "TOP")
+    t[3]:SetHeight(stay)
+    t[3]:SetPoint("BOTTOM", on, "BOTTOM")
+    t[2]:SetPoint("TOP", t[1], "BOTTOM")
+    t[2]:SetPoint("BOTTOM", t[3], "TOP")
+    local y = { 2, 2 + last, 2 + tall - last, 2 + tall }
+    return function(file)
+        for i = 1, 3 do
+            t[i]:SetShown(file ~= nil)
+            if file then
+                t[i]:SetTexture(file)
+                t[i]:SetTexCoord(x / 64, (x + 28) / 64, y[i] / 256, y[i + 1] / 256)
+            end
+        end
+    end, function(light)
+        for i = 1, 3 do t[i]:SetVertexColor(light, light, light) end
+    end
+end
+
+function dCore.ScrollArea(parent)
+    local scroll = CreateFrame("ScrollFrame", nil, parent)
+    local bar = CreateFrame("Frame", nil, parent)
+    local value, range, held = 0, 0, nil -- held: how far down the thumb you grabbed it
+    bar:SetWidth(8)
+    bar:SetFrameLevel(scroll:GetFrameLevel() + 5)
+    bar:SetHitRectInsets(-3, -6, 0, 0) -- easier to grab than it looks
+    bar:EnableMouse(true)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(0, 0, 0, 0.45)
+    local thumb = bar:CreateTexture(nil, "ARTWORK")
+    thumb:SetTexture(WHITE)
+    thumb:SetWidth(6)
+    bar.thumb = thumb
+    local PaintTrack = BarPart(bar, bar, 1, 34, 252, 24)
+    local PaintHandle, LightHandle = BarPart(bar, thumb, 2, 2, 96, 16)
+    bar:Hide()
+
+    -- How long the thumb is, and how far it can travel
+    local function Sizes()
+        local h, seen = bar:GetHeight() or 0, scroll:GetHeight() or 0
+        local long = math.min(math.max(24, h * seen / math.max(seen + range, 1)), h)
+        return long, h - long
+    end
+    local function Place()
+        local long, travel = Sizes()
+        thumb:SetHeight(math.max(long, 1))
+        thumb:SetPoint("TOP", 0, range > 0 and -travel * value / range or 0)
+    end
+    function bar:GetValue() return value end
+    function bar:SetValue(v)
+        value = math.min(math.max(v or 0, 0), range)
+        scroll:SetVerticalScroll(value)
+        Place()
+        if scroll.OnScrolled then scroll.OnScrolled(value) end
+    end
+    local function Light()
+        local lit = held or bar:IsMouseOver()
+        thumb:SetAlpha(bar.picture and 0 or lit and 1 or 0.75)
+        LightHandle(lit and 1 or 0.85)
+    end
+    function bar:Paint(th)
+        bar.picture = dCore.Art("Scroll", th)
+        PaintTrack(bar.picture)
+        PaintHandle(bar.picture)
+        track:SetShown(not bar.picture)
+        thumb:SetVertexColor(unpack(th.trim))
+        Light()
+    end
+    Light()
+
+    -- How far down the bar the mouse is
+    local function MouseDown()
+        local _, y = GetCursorPosition()
+        return (bar:GetTop() or 0) - y / bar:GetEffectiveScale()
+    end
+    local function Follow()
+        local _, travel = Sizes()
+        if travel > 0 then bar:SetValue((MouseDown() - held) / travel * range) end
+    end
+    local function LetGo()
+        held = nil
+        bar:SetScript("OnUpdate", nil)
+        Light()
+    end
+    bar:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or range <= 0 then return end
+        local long, travel = Sizes()
+        held = MouseDown() - travel * value / range
+        if held < 0 or held > long then held = long / 2 end -- not on the thumb: bring it here
+        Follow()
+        Light()
+        bar:SetScript("OnUpdate", function() -- only while it's held
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return LetGo() end
+            Follow()
+        end)
+    end)
+    bar:SetScript("OnMouseUp", LetGo)
+    bar:SetScript("OnHide", LetGo)
+    bar:SetScript("OnEnter", Light)
+    bar:SetScript("OnLeave", Light)
+    bar:SetScript("OnSizeChanged", Place)
+
+    scroll:SetScript("OnScrollRangeChanged", function(self, _, most)
+        range = most or self:GetVerticalScrollRange() or 0
+        bar:SetShown(range > 1 and not self.still)
+        if value > range then bar:SetValue(range) else Place() end
+    end)
+    local function Wheel(_, d) if not scroll.still then bar:SetValue(value - d * 40) end end
+    for _, f in ipairs({ scroll, bar }) do
+        f:EnableMouseWheel(true)
+        f:SetScript("OnMouseWheel", Wheel)
+    end
+    scroll.bar = bar
+    return scroll
 end
 
 ----------------------------------------------------------------------

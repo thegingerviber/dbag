@@ -138,7 +138,7 @@ end
 ----------------------------------------------------------------------
 -- The window's frame. An addon's own dress(window, opts) does the same job:
 --   opts.title          the words for the title
---   opts.size(row, top) call first: row is the middle of the tabs' line and top is
+--   opts.size(row, top) (only for a window with tabs) call first: row is the middle of the tabs' line and top is
 --                       where the pages start, both down from the window's top
 --   opts.paint(theme)   call last, every time it's drawn
 -- It draws the title and a close button too, and again when the look changes.
@@ -163,12 +163,12 @@ local function Dress(f, opts)
     f.close = close
     return function()
         local theme = dCore.LookTheme()
-        if theme.art then opts.size(ROW, TOP) else opts.size(PLAIN_ROW, PLAIN_TOP) end
+        if opts.size and theme.art then opts.size(ROW, TOP) elseif opts.size then opts.size(PLAIN_ROW, PLAIN_TOP) end
         plain:Paint(theme)
         local painted = slim:Paint(theme)
         plain:SetShown(not painted)
         back:SetShown(painted)
-        if painted then dCore.Back(back, theme, W, f:GetHeight(), 1) end
+        if painted then dCore.Back(back, theme, f:GetWidth(), f:GetHeight(), 1) end
         local c = painted and dCore.StripInk(theme) or theme.text
         title:SetTextColor(c[1], c[2], c[3])
         title:ClearAllPoints()
@@ -176,6 +176,15 @@ local function Dress(f, opts)
         face:Paint(theme)
         opts.paint(theme)
     end
+end
+
+-- Draws a window's frame with whichever addon has its own, or the one above.
+-- Returns the function that draws it now, and true if an addon's own is used
+-- (which draws itself again when the look changes).
+function dCore.DressWindow(f, opts)
+    local dress, own = Dress, false
+    for _, o in ipairs(addons) do if o.dress then dress, own = o.dress, true end end
+    return dress(f, opts), own
 end
 
 ----------------------------------------------------------------------
@@ -353,9 +362,7 @@ local function Build()
         f.line = kit:Words(f, "GameFontHighlightSmall", "accent", "Changes apply straight away")
     end
 
-    local dress = Dress
-    for _, o in ipairs(addons) do if o.dress then dress, f.dressed = o.dress, true end end
-    f.Draw = dress(f, { title = #addons > 1 and "Settings" or addons[1].name .. " Settings", size = Size, paint = Paint })
+    f.Draw, f.dressed = dCore.DressWindow(f, { title = #addons > 1 and "Settings" or addons[1].name .. " Settings", size = Size, paint = Paint })
     f:SetScript("OnHide", function() Watch(nil) end)
 end
 

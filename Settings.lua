@@ -156,6 +156,8 @@ local function RefreshAll()
     kit:Refresh()
     kit:Paint(ns.Theme())
 end
+-- The What's New window has the same tick as the General page: keep them the same
+function ns.NewsOpened() ns.FollowNews(function() kit:Refresh() end) end
 local statuses = {} -- section -> re-reads what its page says about your bags (see ns.OnRedraw)
 
 -- What the bank option was at login: it only changes over on a reload
@@ -556,15 +558,19 @@ function Sections.General(p, x, y)
     y = Check(p, L["Show minimap button"], x, y,
         function() return not dbagDB.minimap.hide end, function(v) ns.SetMinimapShown(v) end,
         nil, L["Left-click opens your bags, right-click opens settings."])
-    y = Check(p, L["Show what's new after updates"], x, y, DB("showNotes"), function(v) dbagDB.showNotes = v end,
-        L["After each update, a short note pops up once to say what's changed."])
+    y = Check(p, L["Show what's new after updates"], x, y, ns.WantsNews, ns.WantNews,
+        ns.HasNews and L["Opens once after an update. This goes for every addon that uses dCore."]
+            or L["After each update, a line in chat says there's something new."])
+    if ns.HasNews then refreshers[#refreshers + 1] = ns.NewsOpened end
     y = Heading(p, L["Help"], x, y - 10)
-    local new = Button(p, L["What's new"], x, y, function() ns.ShowWhatsNew(true) end,
+    local new = ns.HasNews and Button(p, L["What's new"], x, y, function() ns.ShowWhatsNew() end, -- an older dCore can't show them
         L["See what changed in recent updates."])
-    local report = Button(p, L["Troubleshooting report"], 0, 0, function() ns.Diagnostics("report") end,
+    local report = Button(p, L["Troubleshooting report"], x, y, function() ns.Diagnostics("report") end,
         L["A copyable report of your settings and recent errors, for bug reports."])
-    report:ClearAllPoints()
-    report:SetPoint("LEFT", new, "RIGHT", 8, 0)
+    if new then
+        report:ClearAllPoints()
+        report:SetPoint("LEFT", new, "RIGHT", 8, 0)
+    end
     return Check(p, L["Debug messages in chat"], x, y - 38, DB("debug"), function(v) dbagDB.debug = v end,
         L["Prints errors and what dBag is doing. Leave off for normal play."],
         L["For tracking down a problem. Leave off for normal play."])

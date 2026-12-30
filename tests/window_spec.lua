@@ -57,7 +57,7 @@ local function Load(extra, onlyOne, more)
     for k, v in pairs(extra or {}) do env[k] = v end
     local ns, errors = {}, {}
     -- the dCore addon, which the game loads first
-    for _, file in ipairs({ "dCore", "dCoreSettings" }) do setfenv(assert(loadfile("tests/" .. file .. ".lua")), env)("dCore", {}) end
+    helper.LoadDCore(env, extra and extra.OLD_DCORE)
     for line in io.lines("dbag.toc") do
         local file = line:match("^(%w+%.lua)")
         if file then
@@ -65,7 +65,7 @@ local function Load(extra, onlyOne, more)
             setfenv(chunk, env)
             chunk("dbag", ns)
             if file == "Init.lua" then
-                ns.VERSION = "test"
+                ns.VERSION = extra and extra.VERSION or "test"
                 ns.SafeCall = function(label, fn, ...)
                     local ok, a, b, c = pcall(fn, ...)
                     if not ok then errors[#errors + 1] = label .. ": " .. tostring(a) return nil end
@@ -323,9 +323,11 @@ describe("the bag window with everything loaded", function()
     it("asks who one item is for, changes it, and takes it off again", function()
         local game, ns, errors = Load({ GetCursorPosition = function() return 300, 300 end })
         ns.ShowBags(); game.RunTimers()
+        local news = game.env.dCore.NewsWindow and game.env.dCore.NewsWindow() -- open: this is a new install
+        local keep = news and news.keep
         local function Row(want)
             for _, f in ipairs(game.frames) do
-                if f.tick and f:IsShown() and (f.alt and f.alt.key) == want then return f end
+                if f.tick and f ~= keep and f:IsShown() and (f.alt and f.alt.key) == want then return f end
             end
         end
         ns.ToggleAssign(0, 1, "mail")
@@ -1330,5 +1332,116 @@ describe("settings from 1.6.1", function()
         assert.equal("ironforge", ns.Theme().id)
         assert.equal("marcellus", again.LookFont().id)
         assert.equal("full", again.LookDesign())
+    end)
+end)
+
+-- Update notes: shown in dCore's window, or a line in chat if dCore is too old
+describe("update notes", function()
+    local with = os.getenv("OLD_DCORE") and pending or it -- these need dCore's window
+    local LINE = "dBag 1.7.0 is installed. Update dCore to see what's new."
+    -- Logs in, and waits for the few seconds before notes are shown
+    local function LogIn(db, extra)
+        local all = { VERSION = "1.7.0", dbagDB = db }
+        for k, v in pairs(extra or {}) do all[k] = v end
+        local game, ns, errors = Load(all)
+        game.RunTimers()
+        assert.same({}, errors)
+        return game, ns, game.env.dbagDB, game.env.dCore
+    end
+    local function Said(game)
+        local n = 0
+        for _, line in ipairs(game.printed) do if tostring(line):find("Update dCore to see", 1, true) then n = n + 1 end end
+        return n
+    end
+    local function Section(w, name) for _, s in ipairs(w.sections) do if s.title == name then return s end end end
+    -- dBag's General page, and the tick on it
+    local function Setting(game, ns)
+        ns.OpenSettings(); game.RunTimers()
+        for _, f in ipairs(game.frames) do
+            if f.label and f.tick and f.label:GetText() == "Show what's new after updates" then return f end
+        end
+    end
+    local function HasButton(game, words)
+        for _, f in ipairs(game.frames) do if f.GetText and f:GetText() == words then return true end end
+        return false
+    end
+
+    with("opens dCore's window once after an update, with every release missed", function()
+        local _, ns, db, dCore = LogIn({ seenVersion = "1.6.0" })
+        local w = dCore.NewsWindow()
+        assert.is_true(w:IsShown())
+        local s = Section(w, "dBag")
+        assert.equal("1.7.0", s.entries[1].version); assert.equal(ns.CHANGELOG[1].notes, s.entries[1].notes)
+        assert.equal("1.6.1", s.entries[2].version); assert.equal(2, #s.entries)
+        assert.equal("1.7.0", db.seenVersion)
+        local again, _, _, same = LogIn(db)
+        assert.is_nil(same.NewsWindow()); assert.equal(0, Said(again))
+    end)
+
+    with("welcomes a brand-new install", function()
+        local _, _, db, dCore = LogIn(nil)
+        assert.is_truthy(Section(dCore.NewsWindow(), "Welcome to dBag"))
+        assert.equal("1.7.0", db.seenVersion)
+    end)
+
+    with("keeps notes off for someone who had turned them off", function()
+        local game, ns, db, dCore = LogIn({ seenVersion = "1.6.1", showNotes = false })
+        assert.is_nil(dCore.NewsWindow()); assert.is_false(dCore.WantsNews()); assert.equal("1.7.0", db.seenVersion)
+        assert.is_false(Setting(game, ns).tick:IsShown())
+    end)
+
+    with("opens from /dbag changes and Settings, with dBag first", function()
+        local game, ns, _, dCore = LogIn({ seenVersion = "1.7.0" })
+        assert.is_nil(dCore.NewsWindow())
+        game.env.SlashCmdList.DBAG("changes")
+        assert.equal("dBag", dCore.NewsWindow().sections[1].title); assert.equal(3, #dCore.NewsWindow().sections[1].entries)
+        Setting(game, ns)
+        assert.is_true(HasButton(game, "What's new"))
+    end)
+
+    with("keeps the tick in Settings and the one in the window the same, whichever is clicked", function()
+        for _, first in ipairs({ "settings", "news" }) do
+            local game, ns, _, dCore = LogIn({ seenVersion = "1.7.0" })
+            if first == "news" then dCore.ShowNews("dRotation") end -- opened by another addon
+            local tick = Setting(game, ns)
+            if first == "settings" then ns.ShowWhatsNew() end
+            local keep = dCore.NewsWindow().keep
+            local function Both(on)
+                assert.equal(on, dCore.WantsNews()); assert.equal(on, tick.tick:IsShown()); assert.equal(on, keep.tick:IsShown())
+            end
+            Both(true)
+            keep:Click(); Both(false)
+            tick:Click(); Both(true)
+            tick:Click(); Both(false)
+            keep:Click(); Both(true)
+        end
+    end)
+
+    describe("with dCore 0.5.0", function()
+        local OLD = { OLD_DCORE = true }
+        it("says so in chat once, and opens nothing", function()
+            local game, _, db = LogIn({ seenVersion = "1.6.1" }, OLD)
+            assert.equal(1, Said(game)); assert.equal(LINE, game.printed[#game.printed])
+            assert.equal("1.7.0", db.seenVersion)
+            assert.equal(0, Said((LogIn(db, OLD))))
+        end)
+
+        it("says nothing on a new install, or with notes turned off", function()
+            local game, _, db = LogIn(nil, OLD)
+            assert.equal(0, Said(game)); assert.equal("1.7.0", db.seenVersion)
+            game, _, db = LogIn({ seenVersion = "1.6.1", showNotes = false }, OLD)
+            assert.equal(0, Said(game)); assert.equal("1.7.0", db.seenVersion)
+        end)
+
+        it("keeps its own tick, hides the button, and answers /dbag changes", function()
+            local game, ns, db = LogIn({ seenVersion = "1.7.0" }, OLD)
+            local tick = Setting(game, ns)
+            assert.is_true(tick.tick:IsShown())
+            tick:Click()
+            assert.is_false(db.showNotes); assert.is_false(tick.tick:IsShown())
+            assert.is_false(HasButton(game, "What's new")); assert.is_true(HasButton(game, "Troubleshooting report"))
+            game.env.SlashCmdList.DBAG("changes")
+            assert.equal(1, Said({ printed = { (game.printed[#game.printed]:gsub("update dCore", "Update dCore")) } }))
+        end)
     end)
 end)

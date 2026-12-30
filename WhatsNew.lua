@@ -3,10 +3,11 @@ if ns.off then return end -- dCore is too old: see Init.lua
 local L = ns.L
 
 ----------------------------------------------------------------------
--- What's New: a small window, shown once after each update, saying what
--- changed. A brand-new install gets a short welcome instead. Nothing is
--- fetched online: the notes ship with the addon, and dBag remembers the
--- last version each account has seen (dbagDB.seenVersion).
+-- What's New: dBag's update notes, and the welcome a brand-new install gets.
+-- They're shown in dCore's What's New window, the same one for all of Dave's
+-- addons, once after each update. Nothing is fetched online: the notes ship
+-- with the addon, and dBag remembers the last version each account has seen
+-- (dbagDB.seenVersion).
 ----------------------------------------------------------------------
 
 -- Newest first. Keep each version to a handful of short lines.
@@ -97,178 +98,65 @@ local WELCOME = {
     "Themes and everything else live behind the cog, top right.",
 }
 
-local W, PAD, GAP = 460, 24, 6        -- window width, edge padding, line gap
-local TOP, FOOT = 66, 58              -- the notes start and end this far in
-local MAX_BODY = 306                  -- taller than this and the notes scroll
-local MIN_H, MIN_H_FULL = 250, 360    -- short notes still leave room for the frame's ornaments
-local frame
-local Layout
-
-local function Tip(widget, title, text)
-    widget:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title, 1, 1, 1)
-        GameTooltip:AddLine(text, nil, nil, nil, true)
-        GameTooltip:Show()
-    end)
-    widget:SetScript("OnLeave", GameTooltip_Hide)
-end
-
-local function Build()
-    local f = CreateFrame("Frame", "dbagWhatsNewFrame", UIParent)
-    f:SetWidth(W)
-    f:SetPoint("CENTER", 0, 80)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
-    f:SetToplevel(true)
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    table.insert(UISpecialFrames, "dbagWhatsNewFrame") -- Escape closes it
-    f:Hide()
-
-    -- the notes, in a scroll area that only scrolls when it needs to
-    f.scroll = ns.SlimScroll(f)
-    f.scroll:SetPoint("TOPLEFT", PAD, -TOP)
-    f.scroll.bar:SetPoint("TOPLEFT", f.scroll, "TOPRIGHT", 12, 0)
-    f.scroll.bar:SetPoint("BOTTOMLEFT", f.scroll, "BOTTOMRIGHT", 12, 0)
-    f.body = CreateFrame("Frame", nil, f.scroll)
-    f.body:SetWidth(W - PAD * 2 - 20)
-    f.scroll:SetScrollChild(f.body)
-    f.lines, f.rules = {}, {}
-
-    f.close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    f.close:SetSize(90, 22)
-    f.close:SetPoint("BOTTOMRIGHT", -PAD, 23)
-    f.close:SetText(CLOSE or L["Close"])
-    ns.ButtonFace(f.close)
-    f.close:SetScript("OnClick", function() f:Hide() end)
-    Tip(f.close, L["Close"], L["Close this window. /dbag changes brings it back."])
-
-    f.keep = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-    f.keep:SetSize(24, 24)
-    f.keep:SetPoint("BOTTOMLEFT", PAD - 4, 22)
-    f.keepLabel = ns.Text(f, "GameFontHighlightSmall")
-    f.keepLabel:SetPoint("LEFT", f.keep, "RIGHT", 2, 1)
-    f.keepLabel:SetText(L["Show after each update"])
-    f.keep:SetScript("OnClick", function(self) dbagDB.showNotes = self:GetChecked() and true or false end)
-    Tip(f.keep, L["Show after each update"], L["Untick to stop this window popping up. Also in Settings › General."])
-    f.look = { title = "", paint = function(t) Layout(f, t) end }
-    ns.DressWindow(f, f.look)
-    return f
-end
-
--- Writes the notes into the window; again whenever the theme or font changes
-function Layout(f, C)
-    for _, fs in ipairs(f.lines) do fs:Hide() end
-    for _, r in ipairs(f.rules) do r:Hide() end
-    local width, used, y = f.body:GetWidth(), 0, 0
-    -- one piece of text, reused between showings
-    local function Put(text, font, color, point, x, w)
-        used = used + 1
-        local fs = f.lines[used]
-        if not fs then
-            fs = f.body:CreateFontString(nil, "OVERLAY")
-            f.lines[used] = fs
-        end
-        ns.UseFont(fs, font)
-        fs:SetTextColor(unpack(color))
-        fs:SetSpacing(2)
-        fs:SetWidth(w)
-        fs:SetJustifyH(point == "TOPRIGHT" and "RIGHT" or "LEFT")
-        fs:SetText(text)
-        fs:ClearAllPoints()
-        fs:SetPoint(point, x, y)
-        fs:Show()
-        return fs:GetStringHeight()
-    end
-    local function Notes(notes)
-        for _, text in ipairs(notes) do
-            Put("•", GameFontHighlight, C.accent, "TOPLEFT", 0, 12)
-            y = y - Put(text, GameFontHighlight, C.text, "TOPLEFT", 12, width - 12) - GAP
-        end
-    end
-
-    if f.kind == "welcome" then
-        Notes(WELCOME)
-    else
-        for n, entry in ipairs(f.entries) do
-            if n > 1 then y = y - 8 end
-            Put(entry.date, GameFontDisableSmall, C.muted, "TOPRIGHT", 0, width / 2)
-            y = y - Put(L["Version %s"]:format(entry.version), GameFontNormal, C.accent, "TOPLEFT", 0, width / 2) - 5
-            local rule = f.rules[n]
-            if not rule then
-                rule = f.body:CreateTexture(nil, "ARTWORK")
-                rule:SetHeight(1)
-                f.rules[n] = rule
-            end
-            rule:ClearAllPoints()
-            rule:SetPoint("TOPLEFT", 0, y)
-            rule:SetPoint("TOPRIGHT", 0, y)
-            rule:SetColorTexture(C.trim[1], C.trim[2], C.trim[3], 0.35)
-            rule:Show()
-            y = y - 9
-            Notes(entry.notes)
-        end
-        f.keep:SetChecked(dbagDB.showNotes ~= false)
-    end
-    f.keep:SetShown(f.kind ~= "welcome")
-    f.keepLabel:SetShown(f.kind ~= "welcome")
-    f.keepLabel:SetTextColor(unpack(C.text))
-    f.scroll.bar:Paint(C)
-
-    local bodyH = math.ceil(-y)
-    f.body:SetHeight(bodyH)
-    local full = f.art and not f.art.set.mini
-    local shown = math.max(math.min(bodyH, MAX_BODY), (full and MIN_H_FULL or MIN_H) - TOP - FOOT)
-    f.scroll:SetSize(f.body:GetWidth(), shown)
-    f:SetHeight(TOP + shown + FOOT)
-end
-
--- kind: "welcome" or "notes"; entries: changelog entries, newest first
-local function Fill(kind, entries)
-    frame = frame or Build()
-    frame.kind, frame.entries = kind, entries
-    frame.look.title = kind == "welcome" and L["Welcome to dBag"] or L["What's New"]
-    frame.scroll.bar:SetValue(0)
-    if frame:IsShown() then frame.Dress() else frame:Show() end
-    frame:Raise()
-end
-
--- From the slash command or the settings button: the last few releases
-function ns.ShowWhatsNew()
-    local recent = {}
-    for n = 1, math.min(3, #ns.CHANGELOG) do recent[n] = ns.CHANGELOG[n] end
-    Fill("notes", recent)
-end
-
--- At login: once per update, never in combat, a moment after loading so it
--- doesn't land in the middle of other addons' start-up messages
-local function Check()
-    local kind, missed = ns.Logic.WhatsNew(ns.CHANGELOG, dbagDB.seenVersion, ns.VERSION, ns.firstRun)
+----------------------------------------------------------------------
+-- An older dCore has no window for them: say in chat, once for each update,
+-- that there's something to see. Players who turned notes off hear nothing.
+----------------------------------------------------------------------
+local function Tell()
+    local seen = dbagDB.seenVersion
     dbagDB.seenVersion = ns.VERSION
-    if kind == "welcome" then
-        Fill("welcome")
-    elseif kind == "notes" and dbagDB.showNotes ~= false then
-        Fill("notes", missed)
+    if ns.firstRun or not seen or dbagDB.showNotes == false then return end
+    if ns.Logic.VersionLess(seen, ns.VERSION) then
+        print(L["dBag %s is installed. Update dCore to see what's new."]:format(ns.VERSION))
     end
 end
 
-local watcher = CreateFrame("Frame")
-watcher:RegisterEvent("PLAYER_LOGIN")
-watcher:SetScript("OnEvent", function(self, event)
-    if event == "PLAYER_LOGIN" then
-        C_Timer.After(4, function()
-            if InCombatLockdown() then
-                self:RegisterEvent("PLAYER_REGEN_ENABLED")
-            else
-                ns.SafeCall("what's new", Check)
-            end
-        end)
-    elseif event == "PLAYER_REGEN_ENABLED" then
-        self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-        ns.SafeCall("what's new", Check)
-    end
-end)
+if dCore.AddNews then
+    dCore.AddNews({
+        name = "dBag", version = ns.VERSION, notes = ns.CHANGELOG,
+        seen = function() return dbagDB.seenVersion end,
+        saw = function(version) dbagDB.seenVersion = version end,
+        fresh = function() return ns.firstRun end,
+        welcome = WELCOME,
+        wanted = function() return dbagDB.showNotes ~= false end, -- the tick from before dCore had one
+    })
+else
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("PLAYER_LOGIN")
+    watcher:SetScript("OnEvent", function()
+        C_Timer.After(4, function() ns.SafeCall("what's new", Tell) end) -- clear of other addons' start-up messages
+    end)
+end
+
+----------------------------------------------------------------------
+-- "Show what's new after updates" is one setting with a tick in two windows:
+-- Settings > General and What's New itself. Both can be open, so whichever is
+-- clicked, the other is read again.
+----------------------------------------------------------------------
+ns.HasNews = dCore.AddNews ~= nil
+local followed
+-- Runs fn whenever the tick in the What's New window is clicked. That window
+-- isn't made until it's first opened, so this can be called again.
+function ns.FollowNews(fn)
+    local w = ns.HasNews and dCore.NewsWindow()
+    if not w or followed == w or not w.keep then return end
+    followed = w
+    w.keep:HookScript("OnClick", fn)
+end
+function ns.WantsNews()
+    if ns.HasNews then return dCore.WantsNews() end
+    return dbagDB.showNotes ~= false
+end
+function ns.WantNews(on)
+    if not ns.HasNews then dbagDB.showNotes = on; return end
+    dCore.WantNews(on)
+    local w = dCore.NewsWindow()
+    if w and w:IsShown() and w.Draw then w.Draw() end
+end
+
+-- From /dbag changes or the settings button: the last few releases, dBag's first
+function ns.ShowWhatsNew()
+    if not ns.HasNews then return print(ns.TAG .. L["update dCore to see what's new."]) end
+    dCore.ShowNews("dBag")
+    if ns.NewsOpened then ns.NewsOpened() end -- Settings.lua
+end

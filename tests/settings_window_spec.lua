@@ -1,6 +1,7 @@
 -- The settings window itself, built against the WoW Forever stand-in.
 -- (tests/settings_spec.lua covers the saved settings.)
 local forever = require("tests.forever")
+local helper = require("tests.helper")
 
 local THEME = { trim = { 1, 1, 1, 1 }, accent = { 1, 1, 1, 1 }, text = { 1, 1, 1, 1 }, muted = { 1, 1, 1, 1 }, panel = { 0, 0, 0, 1 } }
 
@@ -35,6 +36,7 @@ local function Open(class, page, db, opts)
         Heading = function() end, Refresh = function() end, OnFont = function() end,
         AmmoChoices = function() return {} end, UseBoxFont = function() end,
         LockedList = function() return {} end,
+        HasNews = true, WantsNews = function() return true end, WantNews = function() end, FollowNews = function() end,
         SlimScroll = function()
             local scroll = forever.FakeFrame()
             scroll.bar = forever.FakeFrame()
@@ -46,7 +48,7 @@ local function Open(class, page, db, opts)
     env.GameFontHighlight = { GetFont = function() return "game.ttf", 12, "" end }
     env.GameFontHighlightSmall, env.GameFontNormal = env.GameFontHighlight, env.GameFontHighlight
     -- the window and the controls come from here
-    for _, file in ipairs({ "dCore", "dCoreSettings" }) do setfenv(assert(loadfile("tests/" .. file .. ".lua")), env)("dCore", {}) end
+    helper.LoadDCore(env)
     for k, v in pairs(opts and opts.ns or {}) do ns[k] = v end
     forever.Load(game, "Settings.lua", ns)
     ns.ToggleSettings()
