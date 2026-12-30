@@ -956,47 +956,89 @@ describe("Found elsewhere and Post to me", function()
         assert.same({}, errors)
     end)
 
-    it("asks with the envelope, and the tick takes it back", function()
+    it("asks for nothing until the tick, and the X backs out or takes it back", function()
         local game, ns, errors = Open()
         local rec = Druid(game)
         ns.ShowBags(); Search(game, ns, "potion")
-        local row = Row(game, "Alt-Forever#1")
-        assert.is_false(row.tick:IsShown())
-        row.post:Click()
-        assert.equal(ns.MyKey(), rec.requests[tostring(POTION)].who)
-        assert.is_true(row.tick:IsShown()); assert.is_true(Found(game).note:IsShown())
-        assert.is_truthy(Found(game).note.text:GetText():find("Alt will have 6 ready", 1, true))
+        local row, note = Row(game, "Alt-Forever#1"), Found(game).note
+        local function Is(...) assert.same({ ... }, { row.post:IsShown(), row.yes:IsShown(), row.no:IsShown(), note:IsShown() }) end
+        Is(true, false, false, false)
+        row.post:Click(); Is(false, true, true, true)
+        assert.is_nil(rec.requests); assert.equal("Bags 2, Bank 4", row.count:GetText())
+        assert.equal("Click the tick to ask Alt for 6, or the X to cancel.", note.text:GetText())
+        row.no:Click(); Is(true, false, false, false); assert.is_nil(rec.requests)
+        row.post:Click(); row.yes:Click(); Is(false, false, true, false)
+        assert.equal(ns.MyKey(), rec.requests[tostring(POTION)].who); assert.equal("Asked for all", row.count:GetText())
+        Search(game, ns, ""); Search(game, ns, "potion"); Is(false, false, true, false) -- still says so later
+        for _, b in ipairs({ row.no, row.yes, row.post }) do b:GetScript("OnEnter")(b) end
         rec.marks = { ["0:1"] = { id = POTION, to = "mail", who = ns.MyKey() }, ["0:2"] = { id = POTION, to = "mail", who = "x" } }
         rec.requests[tostring(POTION)].seen = { ["0:1"] = true } -- they'd logged on since
-        row.post:Click()
+        row.no:Click()
         assert.same({}, rec.requests); assert.is_nil(rec.marks["0:1"]); assert.is_table(rec.marks["0:2"])
-        assert.is_false(row.tick:IsShown()); assert.is_false(Found(game).note:IsShown())
+        Is(true, false, false, false); assert.equal("Bags 2, Bank 4", row.count:GetText())
         assert.same({}, errors)
     end)
 
-    it("lets you choose how many, with the buttons or by typing", function()
+    it("leaves someone else's request alone until the tick", function()
+        local game, ns, errors = Open()
+        local rec = Druid(game)
+        rec.requests = { [tostring(POTION)] = { who = "New-Forever#2", id = POTION, name = "Healing Potion", at = 1, want = 2 } }
+        ns.ShowBags(); Search(game, ns, "potion")
+        local row = Row(game, "Alt-Forever#1")
+        row.post:Click(); row.no:Click()
+        assert.equal("New-Forever#2", rec.requests[tostring(POTION)].who); assert.equal(2, rec.requests[tostring(POTION)].want)
+        row.post:Click(); row.yes:Click()
+        assert.equal(ns.MyKey(), rec.requests[tostring(POTION)].who); assert.is_nil(rec.requests[tostring(POTION)].want)
+        assert.same({}, errors)
+    end)
+
+    it("lets you choose how many first, with the buttons or by typing", function()
         local shift
         local game, ns, errors = Open({ IsShiftKeyDown = function() return shift end })
         local rec = Druid(game)
         ns.ShowBags(); Search(game, ns, "potion")
-        Row(game, "Alt-Forever#1").post:Click()
-        local note, r = Found(game).note, rec.requests[tostring(POTION)]
-        assert.is_nil(r.want); assert.equal(6, note.amount:GetText())
-        note.more:Click(); assert.is_nil(r.want)
-        note.less:Click(); assert.equal(5, r.want); assert.equal(5, note.amount:GetText())
-        assert.is_truthy(note.text:GetText():find("Alt will have 5 ready", 1, true))
-        shift = true; note.less:Click(); assert.equal(1, r.want); shift = false -- never none
-        assert.is_truthy(note.text:GetText():find("Alt will have 1 ready", 1, true))
-        note.more:Click(); assert.equal(2, r.want)
-        note.all:Click(); assert.is_nil(r.want)
+        local row = Row(game, "Alt-Forever#1")
+        row.post:Click()
+        local note = Found(game).note
+        local function Is(n) assert.equal(n, note.amount:GetText()); assert.is_truthy(note.text:GetText():find("Alt for " .. n .. ",", 1, true)) end
+        Is(6); note.more:Click(); Is(6)
+        note.less:Click(); Is(5)
+        shift = true; note.less:Click(); Is(1); shift = false -- never none
+        note.more:Click(); Is(2); note.all:Click(); Is(6)
         local function Type(t) note.amount:SetText(t); note.amount:GetScript("OnTextChanged")(note.amount, true) end
-        Type("3"); assert.equal(3, r.want)
-        Type(""); assert.equal(3, r.want); Type("0"); assert.equal(3, r.want)
-        note.amount:GetScript("OnEditFocusLost")(note.amount); assert.equal(3, note.amount:GetText())
-        Type("50"); assert.is_nil(r.want)
-        -- changed after they've logged on: what was picked for it is let go
-        r.seen, rec.marks = { ["0:1"] = true }, { ["0:1"] = { id = POTION, to = "mail", who = ns.MyKey() } }
-        Type("4"); assert.same({}, rec.marks); assert.is_nil(r.seen)
+        Type("3"); Type(""); Type("0")
+        note.amount:GetScript("OnEditFocusLost")(note.amount); Is(3)
+        Type("50"); Is(6); Type("4"); Is(4)
+        assert.is_nil(rec.requests)
+        row.yes:Click()
+        assert.equal(4, rec.requests[tostring(POTION)].want); assert.equal("Asked for 4", row.count:GetText())
+        -- another go starts afresh, at all of them
+        row.no:Click(); row.post:Click(); Is(6); row.yes:Click(); assert.is_nil(rec.requests[tostring(POTION)].want)
+        assert.same({}, errors)
+    end)
+
+    it("doesn't ask how many when there's only one", function()
+        local game, ns, errors = Open()
+        local rec = Druid(game)
+        rec.snapBags, rec.snapBank = Bag({ POTION, 1 }), nil
+        ns.ShowBags(); Search(game, ns, "potion")
+        local row = Row(game, "Alt-Forever#1")
+        row.post:Click(); assert.is_false(Found(game).note.pick:IsShown())
+        assert.equal("Click the tick to ask Alt for it, or the X to cancel.", Found(game).note.text:GetText())
+        row.yes:Click(); assert.is_table(rec.requests[tostring(POTION)])
+        assert.same({}, errors)
+    end)
+
+    it("has a tick on every theme, from the theme's own symbols or dBag's", function()
+        local game, ns, errors = Open()
+        Druid(game); ns.ShowBags(); Search(game, ns, "potion")
+        local icon, file = Row(game, "Alt-Forever#1").yes.face.icon, nil
+        rawset(icon, "SetTexture", function(_, f) file = f end)
+        ns.SetTheme(ns.THEMES[#ns.THEMES].id); game.RunTimers()
+        for _ = 1, 2 do for _, th in ipairs(ns.THEMES) do -- there and back again
+            ns.SetTheme(th.id); game.RunTimers()
+            assert.is_truthy(file:find(th.art and "Icons\\" .. th.art or "dbag\\Media\\Tick", 1, true), th.id .. " " .. file)
+        end end
         assert.same({}, errors)
     end)
 

@@ -27,7 +27,7 @@ local found = {}
 local waiting = false            -- the game hasn't sent all the names yet
 local dismissed                  -- the search you closed it on: it stays closed until you search for something else
 local hiding = false             -- it's dBag closing it, not you
-local asked                      -- who you've just asked, and what for: they get the amount under their name
+local asking                     -- the envelope you've clicked: its row has the tick, the X and the amount
 local token = 0
 
 local function Hide()
@@ -80,34 +80,59 @@ local function WhoTip(self)
     GameTooltip:Show()
 end
 
-local function PostTip(self)
+-- One envelope: click it, choose how many, then the tick asks for them and the X
+-- backs out. Nothing's asked for before the tick. Afterwards the row says so, and
+-- its X takes the request back.
+local function AskTip(self)
     local r = self.row
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if self.mine then
-        GameTooltip:SetText(self.want and L["Asked for %d"]:format(self.want) or L["Asked for all of them"], 1, 1, 1)
-        GameTooltip:AddLine(L["Click to cancel."], nil, nil, nil, true)
-    else
-        GameTooltip:SetText(L["Post to me"], 1, 1, 1)
-        GameTooltip:AddLine(L["Has it ready to send when you next log on to %s."]:format(r.first), nil, nil, nil, true)
-        if self.other then
-            GameTooltip:AddLine(L["%s has asked for this. You'd get it instead."]:format(self.other), 1, 0.7, 0.28, true)
-        end
+    GameTooltip:SetText(self == r.yes and L["Ask for this"] or L["Post to me"], 1, 1, 1)
+    GameTooltip:AddLine(L["Has it ready to send when you next log on to %s."]:format(r.first), nil, nil, nil, true)
+    if r.other then
+        GameTooltip:AddLine(L["%s has asked for this. You'd get it instead."]:format(r.other), 1, 0.7, 0.28, true)
+    end
+    GameTooltip:Show()
+end
+local function CancelTip(self)
+    local r = self.row
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L["Cancel"], 1, 1, 1)
+    if r.mine then
+        GameTooltip:AddLine(L["It'll be ready to send when you next log on to %s. Click if you don't want it any more."]:format(r.first), nil, nil, nil, true)
     end
     GameTooltip:Show()
 end
 
-local function PostClick(self)
+local function OpenClick(self)
     local r = self.row
-    if self.mine then
-        ns.CancelRequest(r.rec, r.item.key)
-        if asked and asked.key == r.key and asked.item == r.item.key then asked = nil end
-    else
-        ns.AskFor(r.rec, r.item)
-        asked = { key = r.key, item = r.item.key, name = r.first, rec = r.rec }
-    end
+    GameTooltip:Hide()
+    asking = { key = r.key, item = r.item.key } -- want: how many, or nil for all of them
     ns.RefreshElsewhere()
-    if asked then frame.ShowNote() end
-    PostTip(self)
+    frame.ShowNote()
+end
+local function AskClick(self)
+    local r = self.row
+    GameTooltip:Hide()
+    if not asking then return end
+    ns.AskFor(r.rec, r.item, asking.want)
+    asking = nil
+    ns.RefreshElsewhere()
+end
+local function CancelClick(self)
+    local r = self.row
+    GameTooltip:Hide()
+    if r.mine then ns.CancelRequest(r.rec, r.item.key) else asking = nil end
+    ns.RefreshElsewhere()
+end
+
+local function RowButton(r, symbol, width, tip, click)
+    local b = CreateFrame("Button", nil, r)
+    b.row = r
+    ns.GoldIcon(b, symbol, width)
+    b:SetScript("OnClick", click)
+    b:SetScript("OnEnter", tip)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
 end
 
 local function HolderRow(i)
@@ -116,25 +141,18 @@ local function HolderRow(i)
     r = CreateFrame("Button", nil, frame.body)
     r:SetSize(BODY_W - INDENT + 4, WHO_H)
     ns.FlatHighlight(r)
-    r.post = CreateFrame("Button", nil, r)
-    r.post.row = r
-    ns.GoldIcon(r.post, "Letter", ns.LETTER_W) -- the same button as the one on the bags
+    r.post = RowButton(r, "Letter", ns.LETTER_W, AskTip, OpenClick) -- the same button as the one on the bags
     r.post:SetPoint("RIGHT", -2, 0)
-    -- once you've asked: a gold tick (its shape says so too, not only its colour)
-    r.gold = r.post:CreateTexture(nil, "OVERLAY", nil, 1)
-    r.gold:SetPoint("TOPLEFT", 1, -1)
-    r.gold:SetPoint("BOTTOMRIGHT", -1, 1)
-    r.gold:SetColorTexture(1, 0.82, 0)
-    r.tick = r.post:CreateTexture(nil, "OVERLAY", nil, 2)
-    r.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-    r.tick:SetVertexColor(0.12, 0.08, 0.02)
-    r.tick:SetSize(22, 22)
-    r.tick:SetPoint("CENTER")
-    r.post:SetScript("OnClick", PostClick)
-    r.post:SetScript("OnEnter", PostTip)
-    r.post:SetScript("OnLeave", GameTooltip_Hide)
+    r.no = RowButton(r, "Close", nil, CancelTip, CancelClick)
+    r.no:SetPoint("RIGHT", -2, 0)
+    r.yes = RowButton(r, "Done", nil, AskTip, AskClick)
+    r.yes:SetPoint("RIGHT", r.no, "LEFT", -3, 0)
+    ns.Themed(function(th) -- dCore has a tick for every painted theme, but not for Blizzard's
+        if th.art then return end
+        r.yes.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\Tick")
+        r.yes.face.icon:SetTexCoord(0, 1, 0, 1)
+    end)
     r.count = ns.Text(r, "GameFontHighlightSmall")
-    r.count:SetPoint("RIGHT", -(ns.LETTER_W + 8), 0)
     r.name = ns.Text(r, "GameFontHighlightSmall")
     r.name:SetPoint("LEFT", 4, 0)
     r.name:SetPoint("RIGHT", r.count, "LEFT", -8, 0)
@@ -165,19 +183,21 @@ local function FillHolder(r, g, h, th, canPost)
     r.most = h.free -- not counting soulbound ones
     r.name:SetText(r.who)
     r.name:SetTextColor(ns.ClassRGB(h.rec.class))
-    r.count:SetText(Counts(h))
-    r.count:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
     local can, why = Logic.CanAsk(h, g.id, canPost)
     local request = not h.me and ns.RequestFor(h.rec, g.key) or nil
     local mine = request ~= nil and request.who == ns.MyKey()
+    local choosing = can and not mine and asking ~= nil and asking.key == h.key and asking.item == g.key
     r.why = not mine and why or nil
-    r.post:SetShown(can or mine)
-    r.gold:SetShown(mine)
-    r.tick:SetShown(mine)
-    r.post.mine = mine
-    r.post.want = mine and request.want or nil
+    r.mine, r.choosing = mine, choosing
+    r.post:SetShown(can and not mine and not choosing)
+    r.yes:SetShown(choosing)
+    r.no:SetShown(mine or choosing)
+    r.count:SetPoint("RIGHT", mine and -(BTN + 8) or choosing and -(2 * BTN + 11) or -(ns.LETTER_W + 8), 0)
+    local c = mine and dCore.Ink(th) or th.muted
+    r.count:SetTextColor(c[1], c[2], c[3])
+    r.count:SetText(not mine and Counts(h) or request.want and L["Asked for %d"]:format(request.want) or L["Asked for all"])
     local other = request and not mine and ns.CharacterRecord(request.who)
-    r.post.other = other and Logic.FullName(other, request.who) or nil
+    r.other = other and Logic.FullName(other, request.who) or nil
 end
 
 ----------------------------------------------------------------------
@@ -202,17 +222,17 @@ local function Total()
     return mine and L["%d elsewhere, %s and in %s"]:format(n, on, own) or L["%d elsewhere, %s"]:format(n, on)
 end
 
--- The amount, and what happens next: under the character you've just asked
+-- The amount, and what to do next: under the character whose envelope you clicked
 local function FillNote(r, y, th)
-    local note, request = frame.note, ns.RequestFor(r.rec, r.item.key)
-    note.most, note.want = r.most, request and request.want
-    local n = math.min(note.want or note.most, note.most)
-    note.how:Set(n, note.most, not note.want)
+    local note = frame.note
+    note.most = r.most
+    if asking.want and asking.want >= note.most then asking.want = nil end
+    local n = asking.want or note.most
+    note.how:Set(n, note.most, not asking.want)
     note.pick:SetShown(note.most > 1)
     note.text:SetPoint("TOPLEFT", 10, note.most > 1 and -(BTN + 17) or -9)
-    note.text:SetText((n == 1 and L["%s will have 1 ready to post when you next log on to them."]:format(asked.name)
-        or L["%s will have %d ready to post when you next log on to them."]:format(asked.name, n))
-        .. "\n|cffb0a48e" .. L["Click the tick to cancel."] .. "|r")
+    note.text:SetText(note.most == 1 and L["Click the tick to ask %s for it, or the X to cancel."]:format(r.first)
+        or L["Click the tick to ask %s for %d, or the X to cancel."]:format(r.first, n))
     note.text:SetTextColor(th.text[1], th.text[2], th.text[3])
     note.label:SetTextColor(th.text[1], th.text[2], th.text[3])
     note:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.55)
@@ -247,7 +267,7 @@ local function Fill()
             w:SetPoint("TOPLEFT", INDENT - 4, -y)
             w:Show()
             y = y + WHO_H
-            if asked and w.post.mine and asked.key == h.key and asked.item == g.key then
+            if w.choosing then
                 y, noted = y + FillNote(w, y, th), true
             end
         end
@@ -288,10 +308,10 @@ local function Place()
     else ns.PlaceBeside(frame, W) end
 end
 
--- How many to ask for: - [ 20 ] + All. It's saved as it changes.
+-- How many to ask for: - [ 20 ] + All
 local function SetAmount(n)
-    if not asked then return end
-    ns.AskAmount(asked.rec, asked.item, Logic.AskAmount(n, frame.note.most))
+    if not asking then return end
+    asking.want = Logic.AskAmount(n, frame.note.most)
     ns.RefreshElsewhere()
 end
 
@@ -345,7 +365,7 @@ local function Build()
     end)
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end -- Alt+Z hides everything for a moment
-        asked = nil
+        asking = nil
         if not hiding then dismissed = ns.SearchText() end
     end)
     f:Hide()

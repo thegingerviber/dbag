@@ -31,25 +31,18 @@ local function Unpick(rec, r)
     r.seen = nil
 end
 
--- found: an item from Logic.FindElsewhere. Asks for all of them; ns.AskAmount changes
--- that. Asking replaces another character's request
-function ns.AskFor(rec, found)
+-- found: an item from Logic.FindElsewhere; want: how many, or nil for all of them.
+-- Asking replaces another character's request
+function ns.AskFor(rec, found, want)
     ns.CancelRequest(rec, found.key)
     rec.requests = rec.requests or {}
-    rec.requests[found.key] = { who = ns.MyKey(), id = found.id, name = found.name, at = time() }
+    rec.requests[found.key] = { who = ns.MyKey(), id = found.id, name = found.name, at = time(), want = want }
 end
 function ns.CancelRequest(rec, itemKey)
     local r = ns.RequestFor(rec, itemKey)
     if not r then return end
     Unpick(rec, r)
     rec.requests[itemKey] = nil
-end
--- want: how many, or nil for all of them
-function ns.AskAmount(rec, itemKey, want)
-    local r = ns.RequestFor(rec, itemKey)
-    if not r or r.want == want then return end
-    Unpick(rec, r) -- they're picked afresh at the next log on
-    r.want = want
 end
 
 ----------------------------------------------------------------------
