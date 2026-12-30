@@ -21,24 +21,38 @@ local function MemoryKB()
 end
 
 ----------------------------------------------------------------------
--- Report text
+-- Report text. With a dCore that has a Feedback page, dBag's part goes in the
+-- report there. An older one has no such page, so dBag shows its own window.
+-- Players post these in public, so no character names.
 ----------------------------------------------------------------------
-local function BuildReport()
+-- Every name dBag knows, and what the report says instead
+local function Names()
+    local names = {}
+    local function Add(name, put) if type(name) == "string" and name ~= "" then names[name] = put end end
+    local function Both(first, last, put)
+        Add(first, put); Add(last, put)
+        if first and last then Add(first .. " " .. last, put) end
+    end
+    for _, rec in pairs(dbagInventory or {}) do
+        if type(rec) == "table" then Both(rec.name, rec.surname, "<alt>") end
+    end
+    for name in pairs(dbagDB.mailRecent or {}) do Add(name, "<alt>") end
+    Add(dbagDB.mailTo, "<alt>")
+    local first, last = UnitName("player")
+    Both(first, last, "<me>")
+    return names
+end
+
+-- Not listed with the settings: an alt's name, and the look, which is dCore's now
+local NOT_LISTED = { mailTo = true, theme = true, font = true, frameDesign = true }
+
+local function ReportLines()
     local out = {}
     local function add(fmt, ...) out[#out + 1] = select("#", ...) > 0 and fmt:format(...) or fmt end
-    local version, build, _, toc = GetBuildInfo()
     local st = ns.stats
-
-    add("dBag %s (settings schema %d)", ns.VERSION, dbagDB and dbagDB.schema or 0)
-    add("Game %s build %s, interface %s, locale %s", version, build, tostring(toc), GetLocale())
-    add("Character: level %d %s", UnitLevel("player"), select(2, UnitClass("player")))
-    add("")
-    add("-- Other addons")
     local others = {}
     for _, name in ipairs(OTHER_BAG_ADDONS) do if IsLoaded(name) then others[#others + 1] = name end end
     add("Other bag addons running: %s", #others > 0 and table.concat(others, ", ") or "none")
-    add("")
-    add("-- Performance")
     local kb = MemoryKB()
     add("Memory: %s", kb and ("%.0f KB"):format(kb) or "unknown")
     add("Redraws: %d (from %d requests)", st.refreshes, st.requests)
@@ -46,28 +60,41 @@ local function BuildReport()
         st.lastMs, st.refreshes > 0 and st.totalMs / st.refreshes or 0, st.maxMs)
     add("Item buttons: %d, cached items: %d", ns.ButtonCount(), ns.CacheSize())
     add("")
-    add("-- Settings")
+    add("Settings")
     local keys = {}
-    for k, v in pairs(dbagDB) do if type(v) ~= "table" then keys[#keys + 1] = k end end
+    for k, v in pairs(dbagDB) do if type(v) ~= "table" and not NOT_LISTED[k] then keys[#keys + 1] = k end end
     table.sort(keys)
     for _, k in ipairs(keys) do add("%s = %s", k, tostring(dbagDB[k])) end
-    local assigned = 0
-    for _ in pairs(dbagDB.assign) do assigned = assigned + 1 end
     local marked, chars = 0, 0
     for _ in pairs(ns.Marks()) do marked = marked + 1 end
     for _ in pairs(dbagInventory or {}) do chars = chars + 1 end
     add("Marked stacks: %d   Characters recorded: %d   Showing: %s   Mail to: %s", marked, chars,
-        ns.Source and ns.Source() or "?", (dbagDB.mailTo ~= "" and dbagDB.mailTo) or "-")
+        ns.GetSnapshot() and "another character" or ns.Source(), (dbagDB.mailTo or "") ~= "" and "set" or "not set")
     add("")
-    add("-- Log (%d errors this session)", ns.errorCount)
-    local lines = ns.GetLog()
+    add("Log (%d errors this session)", ns.errorCount)
+    local lines, names = ns.Logic.LogForReport(ns.GetLog(), 40), Names()
     if #lines == 0 then add("(empty)") end
-    for i = math.max(1, #lines - 40), #lines do add(lines[i]) end
-    return table.concat(out, "\n")
+    for _, line in ipairs(lines) do out[#out + 1] = ns.Logic.Nameless(line, names) end
+    return out
+end
+
+if dCore.AddReport then dCore.AddReport({ name = "dBag", version = ns.VERSION, lines = ReportLines }) end
+
+-- dBag's own window has to say what dCore's page would
+local function BuildReport()
+    local version, build, _, toc = GetBuildInfo()
+    return table.concat({
+        ("dBag %s, dCore %s"):format(ns.VERSION, tostring(dCore.VERSION)),
+        ("Game %s build %s, interface %s, locale %s"):format(version, build, tostring(toc), GetLocale()),
+        ("Character: level %d %s"):format(UnitLevel("player"), (select(2, UnitClass("player")))),
+        ("Theme: %s"):format(ns.Theme().id),
+        "",
+        table.concat(ReportLines(), "\n"),
+    }, "\n")
 end
 
 ----------------------------------------------------------------------
--- Report window: a read-only text box you can select and copy
+-- Report window, for a dCore with no Feedback page: a read-only text box you can select and copy
 ----------------------------------------------------------------------
 local reportFrame
 
@@ -145,6 +172,8 @@ function ns.Diagnostics(cmd)
         local st, kb = ns.stats, MemoryKB()
         print(TAG .. L["memory %s · %d redraws from %d requests · last %.2f ms · slowest %.2f ms"]:format(
             kb and ("%.0f KB"):format(kb) or "?", st.refreshes, st.requests, st.lastMs, st.maxMs))
+    elseif dCore.OpenFeedback then
+        dCore.OpenFeedback()
     else
         ShowReport()
     end

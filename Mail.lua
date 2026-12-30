@@ -119,7 +119,7 @@ local function SetState(state, text)
 end
 
 local function Fail(why)
-    Log("WARN", "post to %s stopped: %s", post.name, why)
+    Log("WARN", "post stopped: %s", why) -- no names: the log goes in reports
     print(TAG .. L["the post to %s stopped: %s"]:format(post.name, why))
     SetState("failed", why)
     post = nil
@@ -138,7 +138,7 @@ local function Finish()
     local text = L["%d stacks posted"]:format(post.sent)
     if post.cost > 0 then text = text .. " " .. L["for %s"]:format(GetMoneyString(post.cost, true)) end
     print(TAG .. L["sent %d stacks to %s."]:format(post.sent, post.name))
-    Log("INFO", "posted %d stacks to %s", post.sent, post.name)
+    Log("INFO", "posted %d stacks", post.sent)
     dbagDB.mailRecent = dbagDB.mailRecent or {}
     dbagDB.mailRecent[post.name] = time()
     SetState("sent", text)

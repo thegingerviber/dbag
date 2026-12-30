@@ -5,7 +5,7 @@
 std = "lua51"
 max_line_length = false        -- long tooltip and help strings are fine
 -- .lua and .luarocks hold the test tools on GitHub, not dbag code
-exclude_files = { "tests/fixtures/**", ".lua/**", ".luarocks/**", ".install/**", "tests/dCore.lua", "tests/dCoreSettings.lua", "tests/dCoreWhatsNew.lua" }
+exclude_files = { "tests/fixtures/**", ".lua/**", ".luarocks/**", ".install/**", "tests/dCore.lua", "tests/dCoreSettings.lua", "tests/dCoreWhatsNew.lua", "tests/dCoreFeedback.lua" }
 
 ignore = {
     "212/self",                -- unused `self` in widget scripts

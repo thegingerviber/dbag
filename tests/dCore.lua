@@ -616,10 +616,52 @@ end
 --   opts.pick(id): runs when one is clicked
 --   opts.width: how wide each is; without it, each fits its words
 --   opts.joined: on the Blizzard theme they share one strip, with lines between
+--   opts.tabs: on the Blizzard theme they're tabs like the game's Options window's,
+--     standing on a line this long (Dave's pick, 30 Dec 2026)
 -- row.buttons[id] is each button. :SetChosen(id) lights one up. :Fit() after the
 -- font changes, or after changing a button's words.
+local TAB, TAB_ON, TAB_TALL = "Options_Tab_", "Options_Tab_Active_", 28 -- the game's own art, and the most room it gets
+local function TabArt(b)
+    local t = {}
+    for _, side in ipairs({ "Left", "Right", "Middle" }) do t[side] = b:CreateTexture(nil, "BACKGROUND") end
+    t.Left:SetPoint("BOTTOMLEFT")
+    t.Right:SetPoint("BOTTOMRIGHT")
+    t.Middle:SetPoint("BOTTOMLEFT", t.Left, "BOTTOMRIGHT")
+    t.Middle:SetPoint("BOTTOMRIGHT", t.Right, "BOTTOMLEFT")
+    return function(shown, on)
+        for side, tex in pairs(t) do
+            tex:SetShown(shown)
+            if shown then
+                local name = (on and TAB_ON or TAB) .. side
+                local info = C_Texture.GetAtlasInfo(name)
+                local scale = math.min(1, TAB_TALL / info.height)
+                tex:SetAtlas(name)
+                tex:SetSize(info.width * scale, info.height * scale)
+            end
+        end
+    end
+end
+local function HasTabArt() -- all six, or it's the plain strip
+    if not (C_Texture and C_Texture.GetAtlasInfo) then return false end
+    for _, kind in ipairs({ TAB, TAB_ON }) do
+        for _, side in ipairs({ "Left", "Right", "Middle" }) do
+            local info = C_Texture.GetAtlasInfo(kind .. side)
+            if not (info and (info.height or 0) > 0) then return false end
+        end
+    end
+    return true
+end
+
 function dCore.Choices(parent, opts)
     local row, joined = Strip("Frame", parent), opts.joined
+    local tabs = opts.tabs and HasTabArt()
+    if tabs then
+        row.floor = row:CreateTexture(nil, "BORDER")
+        row.floor:SetTexture(WHITE)
+        row.floor:SetSize(opts.tabs, 1)
+        row.floor:SetPoint("BOTTOMLEFT", 0, -1)
+        row.floor:SetVertexColor(0.36, 0.34, 0.31)
+    end
     local list, lines, theme, chosen = {}, {}, nil, nil
     row.buttons = {}
     for i, choice in ipairs(opts.choices) do
@@ -634,6 +676,11 @@ function dCore.Choices(parent, opts)
         b.text:SetText(choice.text)
         b.face = dCore.ButtonFace(b, { text = b.text, choice = true })
         b.wash = Wash(b)
+        if tabs then
+            b.tab = TabArt(b)
+            b:SetScript("OnEnter", function() if theme and theme.art == nil then b.text:SetTextColor(1, 1, 1, 1) end end)
+            b:SetScript("OnLeave", function() row:SetChosen(chosen) end)
+        end
         b:SetScript("OnClick", function() if opts.pick then opts.pick(choice.id) end end)
         list[i], row.buttons[choice.id] = b, b
         if joined and i > 1 then
@@ -647,10 +694,21 @@ function dCore.Choices(parent, opts)
     function row:Fit()
         if not theme then return end
         local plain = theme.art == nil
+        if plain and tabs then
+            local x = 4
+            for _, b in ipairs(list) do
+                local w = b.text:GetStringWidth() + 40
+                b:SetSize(w, STRIP)
+                b:ClearAllPoints()
+                b:SetPoint("BOTTOMLEFT", x, 0)
+                x = x + w + 5
+            end
+            return self:SetSize(x - 5, STRIP)
+        end
         local pad, gap = plain and (joined and 4 or 2) or 0, plain and (joined and 0 or 2) or APART
         local x = pad
         for _, b in ipairs(list) do
-            local w = opts.width and opts.width + (plain and joined and 2 or 0) or math.max(44, b.text:GetStringWidth() + 20)
+            local w = math.max(opts.width and opts.width + (plain and joined and 2 or 0) or 44, b.text:GetStringWidth() + 20)
             b:SetSize(w, plain and STRIP_PART or STRAP)
             b:ClearAllPoints()
             b:SetPoint("LEFT", x, 0)
@@ -663,11 +721,20 @@ function dCore.Choices(parent, opts)
         local plain, c, t = theme.art == nil, theme.trim, theme.text
         for _, b in ipairs(list) do
             local on = b.id == chosen
-            b.bg:SetShown(plain and on)
+            if tabs then
+                b.tab(plain, on)
+                b.text:ClearAllPoints()
+                if plain then b.text:SetPoint("BOTTOM", 0, on and 8 or 6) else b.text:SetPoint("CENTER") end
+                b.text:SetShadowOffset(plain and 1 or 0, plain and -1 or 0)
+            end
+            b.bg:SetShown(plain and on and not tabs)
             b.bg:SetVertexColor(c[1], c[2], c[3], 1)
-            b.wash:SetShown(plain)
+            b.wash:SetShown(plain and not tabs)
             b.face:SetChosen(on)
-            if plain and on then b.text:SetTextColor(0.07, 0.05, 0.03, 1)
+            if plain and tabs then
+                local ink = on and t or theme.accent
+                b.text:SetTextColor(ink[1], ink[2], ink[3], 1)
+            elseif plain and on then b.text:SetTextColor(0.07, 0.05, 0.03, 1)
             elseif plain then b.text:SetTextColor(t[1], t[2], t[3], QUIET) end
         end
     end
@@ -678,6 +745,11 @@ function dCore.Choices(parent, opts)
     function row:Paint(now)
         theme = now
         self:PaintStrip(theme, joined and 0.35 or 0.55)
+        if tabs then
+            self:SetBackdropColor(0, 0, 0, 0)
+            self:SetBackdropBorderColor(0, 0, 0, 0)
+            row.floor:SetShown(theme.art == nil)
+        end
         for _, line in ipairs(lines) do
             line:SetVertexColor(theme.trim[1], theme.trim[2], theme.trim[3], 0.45)
             line:SetShown(theme.art == nil)

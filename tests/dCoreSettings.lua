@@ -1,7 +1,7 @@
 -- The settings window all of Dave's addons share (layout picked by Dave, 28 Dec
 -- 2026: tabs along the top). The first tab is the look they all use, then
--- there's a tab for each addon that's installed. With only one installed there
--- are no tabs: "Theme and font" is the first page of that addon's list.
+-- there's a tab for each addon that's installed, then Feedback (Feedback.lua). With only one installed there
+-- are no tabs: "Theme and font" is the first page of that addon's list, and Feedback the last.
 --
 -- An addon adds itself as it loads:
 --   dCore.AddSettings({
@@ -23,6 +23,7 @@
 --
 --   dCore.OpenSettings(name, pageId)   dCore.ToggleSettings(name)   dCore.CloseSettings()
 --   dCore.SettingsPage()  the tab and page on show, or nil if it's closed
+--   dCore.SettingsAddons()  what each addon handed to AddSettings
 --   dCore.ResetSettingsPlace()  forgets where the window was dragged to
 
 local dCore = dCore
@@ -31,10 +32,13 @@ local W, PAD, NAV_W, GAP = 660, 22, 140, 22
 local PAGE_W = W - 2 * PAD - NAV_W - GAP
 local LOOK = "look" -- the shared page, and its tab
 local LOOK_NAME = "Theme and font"
+local FEED = "feedback" -- the page in Feedback.lua: the last tab, or the last in the list with one addon
+local FEED_NAME, FEED_H = "Feedback / Report an Issue", 408
 dCore.SETTINGS_WIDTH = PAGE_W
 
 local addons, window = {}, nil
 function dCore.AddSettings(o) addons[#addons + 1] = o end
+function dCore.SettingsAddons() return addons end
 
 local text = dCore.TextKit(function() return dCore.LookFont().id end)
 local kit = dCore.Controls({
@@ -195,6 +199,12 @@ local function PagesOf(o)
     return o.pages
 end
 
+local function FeedPage(page, y)
+    local width = #addons > 1 and W - 2 * PAD or PAGE_W
+    page:SetWidth(width)
+    return dCore.FeedbackPage(page, y, kit, width)
+end
+
 local function NewPage(tab, id, name, build, call)
     local page = CreateFrame("Frame", nil, window)
     page:SetSize(PAGE_W, window.area)
@@ -259,6 +269,7 @@ local function NewNav(o)
     local list = {}
     if #addons == 1 then list[1] = { id = LOOK, name = LOOK_NAME, tip = "How everything looks." } end
     for _, def in ipairs(PagesOf(o)) do list[#list + 1] = def end
+    if #addons == 1 and dCore.FeedbackPage then list[#list + 1] = { id = FEED, name = "Feedback", tip = "Report a bug, or tell us your idea." } end
     for i, def in ipairs(list) do nav.buttons[def.id] = NavButton(nav, i, o.name, def) end
     kit:Words(nav, "GameFontHighlightSmall", "muted", "v" .. (o.version or "")):SetPoint("BOTTOMLEFT", 10, 8)
     if o.foot then
@@ -274,7 +285,7 @@ local function Paint(theme)
     if window.tabs then window.tabs:Paint(theme) end
     kit:Refresh()
     local o = window.page and Addon(window.tab)
-    if o and window.page.id ~= LOOK then
+    if o and window.page.id ~= LOOK and window.page.id ~= FEED then
         Run(o, o.paint, theme)
         Run(o, o.refresh)
     end
@@ -291,7 +302,7 @@ local function Size(row, top)
     for _, nav in pairs(f.navs) do nav:ClearAllPoints(); nav:SetPoint("TOPLEFT", PAD, -top) end
     for _, page in pairs(f.pages) do
         page:ClearAllPoints()
-        page:SetPoint("TOPLEFT", page.tab == LOOK and PAD or PAD + NAV_W + GAP, -top)
+        page:SetPoint("TOPLEFT", (page.tab == LOOK or page.tab == FEED) and PAD or PAD + NAV_W + GAP, -top)
     end
 end
 
@@ -308,22 +319,26 @@ end
 
 function Show(tab, id)
     local f, o = window, Addon(tab)
-    if not o then tab, id = LOOK, LOOK end
+    if not o then
+        tab = tab == FEED and dCore.FeedbackPage and FEED or LOOK
+        id = tab
+    end
     if o then
         local saved = dCore.Saved()
         if type(saved.pages) ~= "table" then saved.pages = {} end
         local want, found = id or saved.pages[tab], nil
         for _, def in ipairs(PagesOf(o)) do if def.id == want then found = def end end
-        if want == LOOK and #addons == 1 then id = LOOK
+        if #addons == 1 and (want == LOOK or want == FEED and dCore.FeedbackPage) then id = want
         else found = found or o.pages[1]; id = found.id end
         saved.pages[tab] = id
         if not f.navs[tab] then f.navs[tab] = NewNav(o) end
-        if id ~= LOOK and not f.pages[tab .. id] then
+        if id ~= LOOK and id ~= FEED and not f.pages[tab .. id] then
             f.pages[tab .. id] = NewPage(tab, id, found.name, found.build, o.call)
         end
     end
     if id == LOOK and not f.pages[LOOK] then f.pages[LOOK] = NewPage(tab, LOOK, LOOK_NAME, LookPage) end
-    f.tab, f.page = tab, f.pages[id == LOOK and LOOK or tab .. id]
+    if id == FEED and not f.pages[FEED] then f.pages[FEED] = NewPage(tab, FEED, FEED_NAME, FeedPage) end
+    f.tab, f.page = tab, f.pages[(id == LOOK or id == FEED) and id or tab .. id]
     for name, nav in pairs(f.navs) do nav:SetShown(name == tab) end
     for _, page in pairs(f.pages) do page:SetShown(page == f.page) end
     if f.tabs then f.tabs:SetChosen(tab) end
@@ -335,7 +350,7 @@ local function Build()
     local f = CreateFrame("Frame", "dCoreSettings", UIParent)
     window = f
     f:Hide()
-    f.area, f.navs, f.pages, f.on = 0, {}, {}, {}
+    f.area, f.navs, f.pages, f.on = dCore.FeedbackPage and FEED_H or 0, {}, {}, {}
     for _, o in ipairs(addons) do f.area = math.max(f.area, o.height or 0) end
     f:SetSize(W, TOP + f.area + PAD)
     f:SetFrameStrata("DIALOG")
@@ -355,7 +370,8 @@ local function Build()
     if #addons > 1 then
         local choices = { { id = LOOK, text = LOOK_NAME } }
         for _, o in ipairs(addons) do choices[#choices + 1] = { id = o.name, text = o.name } end
-        f.tabs = dCore.Choices(f, { choices = choices, pick = function(id) Show(id) end, width = 104,
+        if dCore.FeedbackPage then choices[#choices + 1] = { id = FEED, text = FEED_NAME } end
+        f.tabs = dCore.Choices(f, { choices = choices, pick = function(id) Show(id) end, width = 104, tabs = W - 2 * PAD,
             text = function(parent, template) return text:Text(parent, template) end })
         f.line = f.tabs
     else
@@ -387,12 +403,15 @@ function dCore.OpenSettings(name, id)
     if not window then Build() end
     local o = #addons == 1 and addons[1] or Addon(name)
     local open = window:IsShown()
-    Show(o and o.name or LOOK, id)
+    if name == FEED then id = FEED end
+    Show(o and o.name or name == FEED and FEED or LOOK, id)
     if open then return end
     Place(o)
     window:Show()
     Watch(window.tab)
 end
+
+function dCore.OpenFeedback() dCore.OpenSettings(FEED) end
 
 function dCore.ResetSettingsPlace()
     dCore.Saved().point = nil

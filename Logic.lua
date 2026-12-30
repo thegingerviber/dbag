@@ -1281,6 +1281,32 @@ function Logic.VersionLess(a, b)
     return false
 end
 
+-- Takes character names out of text that's going in a report. names: { [name] = what
+-- to put there instead }. A name counts only as a whole word when it's plain letters,
+-- so an alt called Art doesn't spoil "Artisan". The longest goes first: "Alda Smith", then "Alda".
+function Logic.Nameless(text, names)
+    local list = {}
+    for name in pairs(names) do if #name > 1 then list[#list + 1] = name end end
+    table.sort(list, function(a, b) if #a ~= #b then return #a > #b end return a < b end)
+    for _, name in ipairs(list) do
+        local find = name:gsub("%p", "%%%0")
+        if name:find("^%w") then find = "%f[%w]" .. find end
+        if name:find("%w$") then find = find .. "%f[%W]" end
+        local put = names[name]
+        text = text:gsub(find, function() return put end)
+    end
+    return (text:gsub("Player%-%d+%-%x+", "<id>")) -- the game's own number for a character
+end
+
+-- The log lines worth reporting: the newest `most`, and any error before those
+function Logic.LogForReport(lines, most)
+    local out = {}
+    for i, line in ipairs(lines) do
+        if i > #lines - most or line:find("[ERROR]", 1, true) then out[#out + 1] = line end
+    end
+    return out
+end
+
 -- Ammo by kind, for the Ammo heading and the low-ammo warning. Projectile
 -- items: subclass 2 is arrows, 3 is bullets; anything else counts as rounds.
 function Logic.AmmoKind(subclassID)

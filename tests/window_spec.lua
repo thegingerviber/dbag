@@ -1445,3 +1445,75 @@ describe("update notes", function()
         end)
     end)
 end)
+
+-- The report: on dCore's Feedback page, or in dBag's own window if dCore is too old.
+-- Players post it in public.
+describe("the report", function()
+    local with = os.getenv("OLD_DCORE") and pending or it -- these need dCore's page
+    -- Logged in as Me Smith, with alts, one of them picked for Mail to Alt, and names in the log
+    local function Start(extra)
+        local all = { VERSION = "1.7.0", dbagDB = { seenVersion = "1.7.0", mailTo = "Alt One", theme = "druid", mailRecent = { ["Typed Name"] = 1 } },
+            UnitName = function() return "Me", "Smith" end }
+        for k, v in pairs(extra or {}) do all[k] = v end
+        local game, ns, errors = Load(all)
+        game.RunTimers()
+        ns.Log("ERROR", "an early mistake")
+        for i = 1, 60 do ns.Log("INFO", "line %d", i) end
+        ns.Log("ERROR", "x: Alt One, Alt, New, Me Smith and Typed Name in Alternate, Alt-Forever#Player-1-0ABC")
+        return game, ns, errors
+    end
+    local function Check(text)
+        for _, name in ipairs({ "Alt One", "%f[%w]Alt%f[%W]", "Me Smith", "Smith", "Typed Name", "0ABC", "mailTo", "theme = " }) do
+            assert.is_nil(text:find(name), name)
+        end
+        for _, part in ipairs({ "x: <alt>, <alt>, <alt>, <me> and <alt> in Alternate", "Mail to: set", "Showing: bags", "slotSize = 37",
+            "errors this session)", "an early mistake", "line 60" }) do
+            assert.is_truthy(text:find(part, 1, true), part)
+        end
+        assert.is_nil(text:find("line 20", 1, true)) -- only the newest, but every error
+    end
+    local function Own(game)
+        for _, f in ipairs(game.frames) do if f:GetName() == "dbagReportFrame" then return f end end
+    end
+
+    with("adds dBag's part to dCore's, without names or what's already there", function()
+        local game, _, errors = Start()
+        local text = game.env.dCore.Report()
+        Check(text)
+        assert.is_truthy(text:find("dBag 1.7.0", 1, true)); assert.is_truthy(text:find("\n-- dBag\n", 1, true))
+        local _, games = text:gsub("Game 1", "")
+        assert.equal(1, games); assert.is_nil(text:find("Character:", 1, true)); assert.is_nil(text:find("couldn't be made", 1, true))
+        assert.same({}, errors)
+    end)
+
+    with("opens dCore's page from Settings and /dbag report", function()
+        for _, way in ipairs({ "settings", "slash" }) do
+            local game, ns, errors = Start()
+            if way == "slash" then
+                game.env.SlashCmdList.DBAG("report")
+            else
+                ns.OpenSettings()
+                for _, f in ipairs({ unpack(game.frames) }) do if f.GetText and f:GetText() == "Troubleshooting report" then f:Click() end end
+            end
+            assert.equal("feedback", (select(2, game.env.dCore.SettingsPage()))); assert.is_nil(Own(game))
+            assert.same({}, errors)
+        end
+    end)
+
+    it("keeps dBag's own window with dCore 0.5.0, without names there too", function()
+        local game, _, errors = Start({ OLD_DCORE = true })
+        game.env.SlashCmdList.DBAG("report")
+        local f = Own(game)
+        assert.is_true(f:IsShown())
+        Check(f.text)
+        assert.is_truthy(f.text:find("dBag 1.7.0, dCore", 1, true)); assert.is_truthy(f.text:find("Theme: ", 1, true))
+        assert.same({}, errors)
+    end)
+
+    it("says when Mail to Alt asks each time, and when another character's bags are open", function()
+        local game, ns = Start({ OLD_DCORE = true, dbagDB = { seenVersion = "1.7.0" } })
+        ns.SetSnapshot({ key = "Alt-Forever#1", src = "bags", rec = game.env.dbagInventory["Alt-Forever#1"], bags = {}, info = {} })
+        game.env.SlashCmdList.DBAG("report")
+        assert.is_truthy(Own(game).text:find("Showing: another character   Mail to: not set", 1, true))
+    end)
+end)

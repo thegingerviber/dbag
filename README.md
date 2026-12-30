@@ -54,7 +54,7 @@ What can't be tested this way is anything on screen: layout, clicks, the bank, f
 
 ## Troubleshooting
 
-`/dbag report` opens a copyable report (version, other bag addons, settings, recent log). Errors also go to the game's error handler, so BugSack shows them.
+`/dbag report` opens dCore's Feedback page, whose report includes dBag's settings and recent log, without character names. With dCore 0.5.0 it opens dBag's own window instead. Errors also go to the game's error handler, so BugSack shows them.
 
 ## Releasing
 

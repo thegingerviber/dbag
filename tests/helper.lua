@@ -47,12 +47,12 @@ function helper.Ids(bags, slots)
 end
 
 -- Loads the dCore addon into a pretend game, as the game would before dBag.
--- old: 0.5.0 as it was released, which has no What's New window. To run every
+-- old: 0.5.0 as it was released, which has no What's New window or Feedback page. To run every
 -- test with that one: OLD_DCORE=1 busted
 function helper.LoadDCore(env, old)
     old = old or os.getenv("OLD_DCORE")
     local folder = old and "tests/fixtures/dcore-0.5.0/" or "tests/"
-    for _, file in ipairs(old and { "dCore", "dCoreSettings" } or { "dCore", "dCoreSettings", "dCoreWhatsNew" }) do
+    for _, file in ipairs(old and { "dCore", "dCoreSettings" } or { "dCore", "dCoreSettings", "dCoreWhatsNew", "dCoreFeedback" }) do
         setfenv(assert(loadfile(folder .. file .. ".lua")), env)("dCore", {})
     end
 end
