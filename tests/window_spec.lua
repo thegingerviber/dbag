@@ -1517,3 +1517,46 @@ describe("the report", function()
         assert.is_truthy(Own(game).text:find("Showing: another character   Mail to: not set", 1, true))
     end)
 end)
+
+-- Settings, What's New and the report window draw their own close button, so it
+-- can't go missing with the game's (Dave, on Blizzard's theme, 30 December)
+describe("a window's close button", function()
+    local function Try(old)
+        local game, ns, errors = Load({ OLD_DCORE = old, VERSION = "1.7.0", dbagDB = { seenVersion = "1.6.1" } })
+        local templates, create = {}, game.env.CreateFrame
+        game.env.CreateFrame = function(kind, name, parent, template, ...)
+            if template then templates[template] = true end
+            local f = create(kind, name, parent, template, ...)
+            rawset(f, "SetSize", function(self, w, h) rawset(self, "size", { w, h }) end)
+            rawset(f, "SetPoint", function(self, ...) rawset(self, "at", { ... }) end)
+            return f
+        end
+        forever.pictures = {}
+        game.RunTimers() -- What's New opens, with a dCore that has it
+        ns.OpenSettings()
+        local dCore = game.env.dCore
+        local windows = { dCore.SettingsWindow() }
+        if dCore.NewsWindow then windows[2] = dCore.NewsWindow() else game.env.SlashCmdList.DBAG("report") end
+        for _, f in ipairs(game.frames) do if f:GetName() == "dbagReportFrame" then windows[#windows + 1] = f end end
+        assert.equal(2, #windows)
+        for _ = 1, 2 do -- there and back again
+            for _, th in ipairs(ns.THEMES) do
+                ns.SetTheme(th.id); game.RunTimers()
+                for _, f in ipairs(windows) do
+                    local close = f.closeButton
+                    assert.is_true(f:IsShown() and close:IsShown(), th.id)
+                    assert.same({ 24, 24 }, close.size)
+                    assert.same({ "CENTER", f, "TOPRIGHT" }, { close.at[1], close.at[2], close.at[3] })
+                end
+            end
+        end
+        for _, f in ipairs(windows) do f.closeButton:Click(); assert.is_false(f:IsShown()) end
+        assert.is_nil(templates.UIPanelCloseButton)
+        local red -- the button on Blizzard's theme is a picture of dCore's
+        for file in pairs(forever.pictures) do red = red or file:find("dCore\\Media\\.*RedButton") ~= nil end
+        assert.is_true(red)
+        assert.same({}, errors)
+    end
+    it("is dBag's or dCore's own on every theme", function() Try(false) end)
+    it("is the same with dCore 0.5.0", function() Try(true) end)
+end)

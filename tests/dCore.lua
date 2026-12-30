@@ -580,6 +580,21 @@ function dCore.IconButton(b, symbol, width)
     return dCore.ButtonFace(b, { icon = icon, gold = GOLD, symbol = symbol, wide = width ~= nil })
 end
 
+-- A window's close button: dCore.CloseButton(parent, function() ... end), or with
+-- no function it hides parent. Place it yourself; it's 24 square. dCore draws all
+-- of it, on the Blizzard theme too (red, with a gold X, like dBag's bag window),
+-- so it doesn't depend on the game's own close button art, which may be missing
+-- or hidden by another addon. Returns the button and what ButtonFace does: call
+-- its :Paint(theme) at the start and when the theme changes.
+-- A dCore from before this doesn't have it, so check first.
+function dCore.CloseButton(parent, click)
+    local b = CreateFrame("Button", nil, parent)
+    local face = dCore.IconButton(b, "Close")
+    b:SetSize(24, 24)
+    b:SetScript("OnClick", function() if click then click() else parent:Hide() end end)
+    return b, face
+end
+
 ----------------------------------------------------------------------
 -- Rows of buttons and controls, the same as dBag's bag window. On painted themes
 -- each part is a strap 22 tall; on Blizzard's, a dark strip 30 tall. Each takes

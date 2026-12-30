@@ -50,13 +50,19 @@ function ns.DressWindow(f, opts)
     local title = plain:CreateFontString(nil, "OVERLAY")
     ns.Heading(title, 20)
     title:SetPoint("TOPLEFT", 22, -18)
-    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    close:SetSize(24, 24)
-    local cross = close:CreateTexture(nil, "ARTWORK") -- on painted themes, in place of the game's
-    cross:SetPoint("TOPLEFT", 5, -5)
-    cross:SetPoint("BOTTOMRIGHT", -5, 5)
-    ns.ButtonFace(close, { icon = cross, symbol = "Close" })
-    close:SetScript("OnClick", function() f:Hide() end) -- the template's default only closes Blizzard-managed windows
+    -- The close button is drawn here, on Blizzard's theme too: red with a gold X, like
+    -- the bag window's. The game's own (UIPanelCloseButton) went missing for Dave on
+    -- that theme (30 December). A dCore from before CloseButton makes the same from parts.
+    local close, face
+    if dCore.CloseButton then
+        close, face = dCore.CloseButton(f, function() f:Hide() end)
+    else
+        close = CreateFrame("Button", nil, f)
+        face = dCore.IconButton(close, "Close")
+        close:SetSize(24, 24)
+        close:SetScript("OnClick", function() f:Hide() end)
+    end
+    ns.Themed(function(th) face:Paint(th) end)
     close:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(CLOSE or ns.L["Close"], 1, 1, 1)
@@ -126,7 +132,7 @@ function ns.DressWindow(f, opts)
         close:SetFrameLevel(f:GetFrameLevel() + 20) -- above the art
         if opts.paint then opts.paint(th) end
     end
-    f.Dress, f.back = Dress, bg
+    f.Dress, f.back, f.closeButton = Dress, bg, close
     f:HookScript("OnShow", Dress)
     local function Redo() if f:IsShown() then Dress() end end
     ns.Themed(Redo)

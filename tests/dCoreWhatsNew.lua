@@ -23,6 +23,9 @@
 --   dCore.ShowNews(name)  the last few releases of every addon, that one first
 --   dCore.WantsNews()     does it open by itself after an update?
 --   dCore.WantNews(on)    changes that, for every addon
+--   dCore.OnWantNews(fn)  fn(on) runs whenever that choice changes, wherever it was
+--                         changed, so an addon's own tick can stay in step. A dCore
+--                         from before this doesn't have it, so check first
 
 local ADDON = ...
 local dCore = dCore
@@ -51,14 +54,23 @@ local sources, window = {}, nil
 function dCore.AddNews(o) sources[#sources + 1] = o end
 
 function dCore.WantsNews() return dCore.Saved().news ~= false end
-function dCore.WantNews(on) dCore.Saved().news = on and true or false end
 
--- One addon's mistake mustn't lose the others' notes: the game still hears of it
+-- One addon's mistake mustn't stop the others: the game still hears of it
 local function Ask(fn, ...)
     if not fn then return nil end
     local ok, answer = pcall(fn, ...)
     if ok then return answer end
     if geterrorhandler then geterrorhandler()(answer) end
+end
+
+local listeners = {}
+function dCore.OnWantNews(fn) listeners[#listeners + 1] = fn end
+function dCore.WantNews(on)
+    local was = dCore.WantsNews()
+    on = on and true or false
+    dCore.Saved().news = on
+    if on == was then return end
+    for _, fn in ipairs(listeners) do Ask(fn, on) end
 end
 
 -- Alphabetical, with dCore last and `first` (a name) first
@@ -189,6 +201,7 @@ local function Build()
     f.keep = kit:Tick(f, { get = dCore.WantsNews, set = dCore.WantNews, width = 170 })
     f.keep:SetPoint("BOTTOMLEFT", PAD, 24)
     kit:Words(f.keep, "GameFontHighlightSmall", "text", "Show after updates"):SetPoint("LEFT", 25, 0)
+    dCore.OnWantNews(function() kit:Refresh() end)
     kit:Tip(f.keep, "Show after updates", "Untick to stop this window opening by itself after an update, for every addon.")
 
     f.Draw, f.dressed = dCore.DressWindow(f, { title = "What's New", paint = function(t)
@@ -235,7 +248,7 @@ end)
 local function Check()
     local db, sections = dCore.Saved(), {}
     if db.news == nil then
-        for _, o in ipairs(sources) do if Ask(o.wanted) == false then db.news = false end end
+        for _, o in ipairs(sources) do if Ask(o.wanted) == false then dCore.WantNews(false) end end
     end
     for _, o in ipairs(InOrder()) do
         local seen, entries, title = Ask(o.seen), {}, o.name
