@@ -13,6 +13,15 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.8.0", date = "December 2026",
+        notes = {
+            "Update dCore as well, then restart WoW fully.",
+            "What's New is now one window for all the addons that use dCore, with a section for each.",
+            "Found a bug or got an idea? Settings > General > Troubleshooting report opens the new Feedback page, with a report to copy.",
+            "Fix. The close button is back on Blizzard's theme, at the end of the button row.",
+        },
+    },
+    {
         version = "1.7.0", date = "December 2026",
         notes = {
             "dBag now needs dCore, a free addon with its themes and fonts. Installing by hand? Keep both up to date. Restart WoW fully after updating.",

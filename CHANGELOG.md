@@ -1,5 +1,14 @@
 Versions follow [semantic versioning](https://semver.org): the middle number moves for new features, the last for fixes alone. The newest version is at the top.
 
+### 1.8.0
+
+For WoW: Forever (interface 16001). **Needs dCore 0.6.0.** Update both, then restart WoW fully.
+
+- **What's New:** One window for every addon that uses dCore, with a section for each. Its "Show after updates" tick is the same one as in Settings.
+- **Feedback:** Troubleshooting report now opens the new Feedback page, with the web address and a report to copy.
+- **Report:** It includes dBag's settings and recent errors, and leaves out character names.
+- **Fix.** The close button shows on Blizzard's theme, at the end of the button row.
+
 ### 1.7.0
 
 For WoW: Forever (interface 16001). **dBag now needs dCore**, a free addon with its themes and fonts. Restart WoW fully after updating.
