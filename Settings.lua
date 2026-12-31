@@ -363,16 +363,14 @@ end
 
 -- The items this character has locked (Lock.lua), with a way to unlock each one
 local LOCK_ROWS, LOCK_ROW = 4, 24
-local function LockedItems(p, x, y)
-    y = Heading(p, L["Locked items"], x, y)
-    Hint(p, L["dBag never sells or mails these. This character only."], x, y, COL_W - 12)
-    y = y - 20
+-- The list itself, w wide. count(n) hears how many are locked each time it fills
+local function LockList(p, x, y, w, count)
     local box = CreateFrame("Frame", nil, p, "BackdropTemplate")
     box:SetPoint("TOPLEFT", x, y)
-    box:SetSize(COL_W - 12, LOCK_ROWS * LOCK_ROW + 8)
+    box:SetSize(w, LOCK_ROWS * LOCK_ROW + 8)
     box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     box:SetBackdropColor(0, 0, 0, 0.35)
-    local rowW = COL_W - 12 - 8 - 16 -- less the scroll bar
+    local rowW = w - 8 - 16 -- less the scroll bar
     local scroll = ns.SlimScroll(box)
     scroll:SetPoint("TOPLEFT", 4, -4)
     scroll:SetSize(rowW, LOCK_ROWS * LOCK_ROW)
@@ -381,12 +379,12 @@ local function LockedItems(p, x, y)
     local list = CreateFrame("Frame", nil, scroll)
     list:SetSize(rowW, 1)
     scroll:SetScrollChild(list)
-    local empty = Hint(box, "", 10, -10, COL_W - 40)
+    local empty = Hint(box, "", 10, -10, w - 28)
     painters[#painters + 1] = function(t)
         box:SetBackdropBorderColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
         scroll.bar:Paint(t)
     end
-    local rows, all, Fill, again = {}, nil, nil, 0
+    local rows, Fill, again = {}, nil, 0
     local function Row(i)
         local r = rows[i]
         if r then return r end
@@ -424,7 +422,7 @@ local function LockedItems(p, x, y)
         empty:SetShown(#locked == 0)
         list:SetHeight(math.max(#locked * LOCK_ROW, 1))
         scroll:GetScript("OnScrollRangeChanged")(scroll, nil, math.max((#locked - LOCK_ROWS) * LOCK_ROW, 0)) -- the game only says so a moment later
-        Enable(all, #locked > 0)
+        count(#locked)
         if waiting and again < 10 then -- names the game hasn't sent yet
             again = again + 1
             C_Timer.After(0.5, function() if box:IsVisible() then Fill() end end)
@@ -432,7 +430,16 @@ local function LockedItems(p, x, y)
             again = 0
         end
     end
-    y = y - LOCK_ROWS * LOCK_ROW - 16
+    refreshers[#refreshers + 1] = Fill
+    ns.LocksChanged = function() if box:IsVisible() then Fill() end end
+    return y - LOCK_ROWS * LOCK_ROW - 16, box
+end
+
+local function LockedItems(p, x, y)
+    y = Heading(p, L["Locked items"], x, y)
+    Hint(p, L["dBag never sells or mails these. This character only."], x, y, COL_W - 12)
+    local all
+    y = LockList(p, x, y - 20, COL_W - 12, function(n) Enable(all, n > 0) end)
     local choose = Button(p, L["Choose items to lock"], x, y, function()
         ns.StartLocking()
         if ns.Locking() then dCore.CloseSettings() end -- out of the way; Done brings it back
@@ -441,8 +448,6 @@ local function LockedItems(p, x, y)
         L["Unlocks everything in this list."])
     all:ClearAllPoints()
     all:SetPoint("LEFT", choose, "RIGHT", 8, 0)
-    refreshers[#refreshers + 1] = Fill
-    ns.LocksChanged = function() if box:IsVisible() then Fill() end end
     y = y - 30
     local how = Hint(p, "", x, y, COL_W - 12)
     refreshers[#refreshers + 1] = function()
@@ -576,12 +581,16 @@ function Sections.General(p, x, y)
         L["For tracking down a problem. Leave off for normal play."])
 end
 
--- Categories: show or hide, colour, name and order
-function Sections.Categories(p, x, y)
-    local ROW_H = 26
+-- Categories: show or hide, colour, name and order. The list of them, a row
+-- each. at: where the parts of a row sit (the boxed page has the tick on the right)
+local CAT_ROW = 26
+local CAT_AT = { w = COL_W, grip = 0, tick = { "LEFT", 22 }, swatch = 52, icon = 80, name = 112, nameW = 230 }
+local function CategoryList(p, x, y, at)
+    at = at or CAT_AT
+    local ROW_H = CAT_ROW
     local list = CreateFrame("Frame", nil, p)
     list:SetPoint("TOPLEFT", x, y)
-    list:SetSize(COL_W, ROW_H * #ns.SECTIONS)
+    list:SetSize(at.w, ROW_H * #ns.SECTIONS)
     local rows = {}
     local Layout, StartDrag, EndDrag
 
@@ -686,7 +695,7 @@ function Sections.Categories(p, x, y)
     for _, def in ipairs(ns.SECTIONS) do
         local id = def.id
         local row = CreateFrame("Frame", nil, list)
-        row:SetSize(COL_W, ROW_H - 2)
+        row:SetSize(at.w, ROW_H - 2)
         local hl = row:CreateTexture(nil, "BACKGROUND")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.05)
@@ -703,7 +712,7 @@ function Sections.Categories(p, x, y)
             end,
             off = function() return id == "misc" end,
         })
-        cb:SetPoint("LEFT", 22, 0)
+        cb:SetPoint(at.tick[1], at.tick[2], 0)
         if id == "misc" then
             AddTip(cb, L["Show"], L["Miscellaneous holds everything that doesn't fit elsewhere, and the items of hidden categories, so it's always shown."])
         else
@@ -713,7 +722,7 @@ function Sections.Categories(p, x, y)
         -- colour swatch
         local sw = CreateFrame("Button", nil, row, "BackdropTemplate")
         sw:SetSize(18, 18)
-        sw:SetPoint("LEFT", 52, 0)
+        sw:SetPoint("LEFT", at.swatch, 0)
         sw:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         local swHl = sw:CreateTexture(nil, "HIGHLIGHT")
         swHl:SetAllPoints()
@@ -724,12 +733,12 @@ function Sections.Categories(p, x, y)
         -- icon and name
         local icon = row:CreateTexture(nil, "ARTWORK")
         icon:SetSize(18, 18)
-        icon:SetPoint("LEFT", 80, 0)
+        icon:SetPoint("LEFT", at.icon, 0)
         icon:SetTexture(def.icon)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-        box:SetSize(230, 20)
-        box:SetPoint("LEFT", 112, 0)
+        box:SetSize(at.nameW, 20)
+        box:SetPoint("LEFT", at.name, 0)
         box:SetAutoFocus(false)
         box:SetMaxLetters(24)
         local function SaveName(self)
@@ -749,7 +758,7 @@ function Sections.Categories(p, x, y)
         -- drag handle: three short lines; hold and drag to reorder
         local grip = CreateFrame("Button", nil, row)
         grip:SetSize(18, ROW_H - 2)
-        grip:SetPoint("LEFT", 0, 0)
+        grip:SetPoint("LEFT", at.grip, 0)
         grip.lines = {}
         for k = 1, 3 do
             local ln = grip:CreateTexture(nil, "ARTWORK")
@@ -794,7 +803,11 @@ function Sections.Categories(p, x, y)
     end
     refreshers[#refreshers + 1] = Layout
     Layout()
-    y = y - ROW_H * #ns.SECTIONS - 2
+    return y - ROW_H * #ns.SECTIONS - 2, list
+end
+
+function Sections.Categories(p, x, y)
+    y = CategoryList(p, x, y)
     -- no hint line: the page has no room to spare below the category list
     y = Check(p, L["Hide empty sections"], x, y, DB("hideEmpty"), Set("hideEmpty"),
         L["To move an item into a hidden section, drop it on the section's name in the sidebar. With the sidebar off, empty sections appear while you hold an item."])
@@ -805,6 +818,22 @@ function Sections.Categories(p, x, y)
     clear:SetPoint("LEFT", reset, "RIGHT", 8, 0)
     return y - 38
 end
+
+-- The three questions, which both sets of pages ask
+local function ResetCategories()
+    wipe(dbagDB.catOrder); wipe(dbagDB.catColor); wipe(dbagDB.catName); wipe(dbagDB.catHidden)
+    ns.ApplyCategoryPrefs()
+    RefreshAll()
+end
+local function ResetSorting() wipe(dbagDB.assign); wipe(ns.Marks()); ns.Refresh() end
+
+-- For the boxed pages (SettingsBoxes.lua), which a newer dCore can show
+ns.SettingsParts = {
+    kit = kit, TIPS = TIPS, DB = DB, Set = Set, statuses = statuses, RefreshAll = RefreshAll, AddTip = AddTip,
+    CategoryList = CategoryList, CAT_ROW = CAT_ROW, LockList = LockList, LOCK_H = LOCK_ROWS * LOCK_ROW + 8,
+    IsHunter = IsHunter, UsesAmmo = UsesAmmo, ResetCategories = ResetCategories, ResetSorting = ResetSorting,
+    BankAtLogin = function() return bankAtLogin end, ReloadGame = ReloadGame,
+}
 
 -- The pages, in the order listed down the left
 local PAGES = {
@@ -821,6 +850,9 @@ local PAGES = {
 dCore.AddSettings({
     name = NAME, version = ns.VERSION, height = PAGE_H,
     pages = function()
+        -- a dCore with boxes and rows gets the pages laid out that way; an older
+        -- one keeps the pages below, just as they were in 1.8.0
+        if kit.Box and ns.BoxPages then return ns.BoxPages() end
         local out = {}
         for _, def in ipairs(PAGES) do -- the Ammo page: only classes that use bows and guns
             if not def.ammoOnly or UsesAmmo() then
@@ -842,11 +874,7 @@ dCore.AddSettings({
 StaticPopupDialogs["DBAG_RESET_CATEGORIES"] = {
     text = L["Put every category's colour, name, order and visibility back to normal?"],
     button1 = YES, button2 = NO,
-    OnAccept = function()
-        wipe(dbagDB.catOrder); wipe(dbagDB.catColor); wipe(dbagDB.catName); wipe(dbagDB.catHidden)
-        ns.ApplyCategoryPrefs()
-        RefreshAll()
-    end,
+    OnAccept = ResetCategories,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
@@ -860,7 +888,7 @@ StaticPopupDialogs["DBAG_UNLOCK_ALL"] = {
 StaticPopupDialogs["DBAG_CLEAR_ASSIGN"] = {
     text = L["Put every item you've dragged into a section back to automatic sorting?"],
     button1 = YES, button2 = NO,
-    OnAccept = function() wipe(dbagDB.assign); wipe(ns.Marks()); ns.Refresh() end,
+    OnAccept = ResetSorting,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 

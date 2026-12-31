@@ -1304,7 +1304,8 @@ describe("settings from 1.6.1", function()
         for _, key in ipairs(KEYS) do LogIn(saved, key) end
         local after = Copy(saved.dbagDB)
         assert.equal("ctrlright", after.keys.keep) -- the new shortcut
-        after.keys.keep, after.seenVersion = nil, before.dbagDB.seenVersion
+        assert.is_true(after.junkCoin) -- new since: the coin on junk starts on
+        after.keys.keep, after.seenVersion, after.junkCoin = nil, before.dbagDB.seenVersion, nil
         assert.same(before.dbagDB, after)
         for _, key in ipairs(KEYS) do
             local was, now = before.dbagInventory[key], saved.dbagInventory[key]
@@ -1336,7 +1337,7 @@ end)
 
 -- Update notes: shown in dCore's window, or a line in chat if dCore is too old
 describe("update notes", function()
-    local with = os.getenv("OLD_DCORE") and pending or it -- these need dCore's window
+    local with = helper.Old() == "0.5.0" and pending or it -- these need dCore's window
     local LINE = "dBag 1.7.0 is installed. Update dCore to see what's new."
     -- Logs in, and waits for the few seconds before notes are shown
     local function LogIn(db, extra)
@@ -1353,6 +1354,9 @@ describe("update notes", function()
         return n
     end
     local function Section(w, name) for _, s in ipairs(w.sections) do if s.title == name then return s end end end
+    -- dCore 0.6.0 has the window, but dBag's own tick and buttons for it on its General
+    -- page. A newer one has them on its Help tab, and dBag's page has none
+    local onPage = helper.Old() == "0.6.0" and it or pending
     -- dBag's General page, and the tick on it
     local function Setting(game, ns)
         ns.OpenSettings(); game.RunTimers()
@@ -1387,7 +1391,8 @@ describe("update notes", function()
     with("keeps notes off for someone who had turned them off", function()
         local game, ns, db, dCore = LogIn({ seenVersion = "1.6.1", showNotes = false })
         assert.is_nil(dCore.NewsWindow()); assert.is_false(dCore.WantsNews()); assert.equal("1.7.0", db.seenVersion)
-        assert.is_false(Setting(game, ns).tick:IsShown())
+        local tick = Setting(game, ns)
+        if helper.Old() then assert.is_false(tick.tick:IsShown()) else assert.is_nil(tick) end
     end)
 
     with("opens from /dbag changes and Settings, with dBag first", function()
@@ -1396,10 +1401,10 @@ describe("update notes", function()
         game.env.SlashCmdList.DBAG("changes")
         assert.equal("dBag", dCore.NewsWindow().sections[1].title); assert.equal(3, #dCore.NewsWindow().sections[1].entries)
         Setting(game, ns)
-        assert.is_true(HasButton(game, "What's new"))
+        assert.equal(helper.Old() == "0.6.0", HasButton(game, "What's new")) -- on dCore's Help tab since
     end)
 
-    with("keeps the tick in Settings and the one in the window the same, whichever is clicked", function()
+    onPage("keeps the tick in Settings and the one in the window the same, whichever is clicked", function()
         for _, first in ipairs({ "settings", "news" }) do
             local game, ns, _, dCore = LogIn({ seenVersion = "1.7.0" })
             if first == "news" then dCore.ShowNews("dRotation") end -- opened by another addon
@@ -1449,7 +1454,7 @@ end)
 -- The report: on dCore's Feedback page, or in dBag's own window if dCore is too old.
 -- Players post it in public.
 describe("the report", function()
-    local with = os.getenv("OLD_DCORE") and pending or it -- these need dCore's page
+    local with = helper.Old() == "0.5.0" and pending or it -- these need dCore's page
     -- Logged in as Me Smith, with alts, one of them picked for Mail to Alt, and names in the log
     local function Start(extra)
         local all = { VERSION = "1.7.0", dbagDB = { seenVersion = "1.7.0", mailTo = "Alt One", theme = "druid", mailRecent = { ["Typed Name"] = 1 } },
@@ -1489,7 +1494,7 @@ describe("the report", function()
     with("opens dCore's page from Settings and /dbag report", function()
         for _, way in ipairs({ "settings", "slash" }) do
             local game, ns, errors = Start()
-            if way == "slash" then
+            if way == "slash" or not helper.Old() then -- a newer dCore has the report on its Help tab, and dBag no button
                 game.env.SlashCmdList.DBAG("report")
             else
                 ns.OpenSettings()
@@ -1606,4 +1611,172 @@ describe("a window's close button", function()
     it("is dBag's own on the bag window with dCore 0.5.0", function() Bags(true) end)
     it("is dBag's or dCore's own on every theme", function() Try(false) end)
     it("is the same with dCore 0.5.0", function() Try(true) end)
+end)
+
+-- The settings pages as boxes of rows, which need a dCore that has them. An
+-- older one keeps the pages 1.8.0 had.
+describe("the settings pages", function()
+    local boxed = helper.Old() and pending or it
+    local older = helper.Old() and it or pending
+    local IDS = { "General", "Window", "Icons", "Categories", "Vendor", "Characters", "Shortcuts", "Ammo" }
+    local function Open(game, _, id)
+        game.env.dCore.OpenSettings("dBag", id); game.RunTimers()
+        return game.env.dCore.SettingsWindow()
+    end
+    -- a row's tick, by the row's words
+    local function Tick(game, words)
+        local found
+        for _, f in ipairs(game.frames) do
+            if f.tick and f.label and f.label.GetText and f.label:GetText() == words then found = f end
+        end
+        return found
+    end
+    local function Button(game, words, nth)
+        local n = 0
+        for _, f in ipairs(game.frames) do
+            if f.GetText and f:GetText() == words and f.GetScript and f:GetScript("OnClick") then
+                n = n + 1
+                if n == (nth or 1) then return f end
+            end
+        end
+    end
+    local function Words(game)
+        local all = {}
+        for _, f in ipairs(game.frames) do
+            for _, part in ipairs({ f, f.label, f.hint }) do
+                local text = type(part) == "table" and part.GetText and part:GetText()
+                if type(text) == "string" then all[text] = true end
+            end
+        end
+        return all
+    end
+
+    boxed("all open without an error, each with Reset this page but Categories", function()
+        local game, ns, errors = Load()
+        local names = {}
+        for _, id in ipairs(IDS) do
+            local w = Open(game, ns, id)
+            assert.same({ "dBag", id }, { game.env.dCore.SettingsPage() })
+            assert.is_number(w.page.bottom, id)
+            assert.equal(id ~= "Categories", w.reset:IsShown(), id)
+            names[#names + 1] = w.page.name
+        end
+        assert.same({ "General", "Bag window", "Item labels", "Categories", "Selling and locking", "Mail and alts", "Click shortcuts", "Ammo" }, names)
+        assert.same({}, errors)
+    end)
+
+    boxed("say categories, never sections, and give no sizes in px or pt", function()
+        local game, ns, errors = Load()
+        for _, id in ipairs(IDS) do Open(game, ns, id) end
+        for text in pairs(Words(game)) do
+            assert.is_nil(text:lower():find("section", 1, true), text)
+            assert.is_nil(text:find("%dpx"), text); assert.is_nil(text:find("%dpt"), text)
+        end
+        assert.same({}, errors)
+    end)
+
+    boxed("leave What's New and the report to dCore's Help tab", function()
+        local game, ns = Load()
+        Open(game, ns, "General")
+        assert.is_nil(Tick(game, "Show what's new after updates"))
+        assert.is_nil(Button(game, "What's new")); assert.is_nil(Button(game, "Troubleshooting report"))
+        assert.is_table(Tick(game, "Debug messages in chat"))
+    end)
+
+    boxed("have a tick for each place the bags open, which change nothing until one is clicked", function()
+        local game, ns, errors = Load()
+        local db = game.env.dbagDB
+        Open(game, ns, "General")
+        for _, words in ipairs({ "Vendors", "The Auction House", "Mailboxes", "The bank" }) do
+            assert.is_true(Tick(game, words).tick:IsShown(), words)
+        end
+        assert.is_nil(db.openAtAH); assert.is_nil(db.openAtMail); assert.is_nil(db.openAtBank)
+        Tick(game, "The Auction House"):Click()
+        assert.same({ true, false, true }, { db.openAtVendor, db.openAtAH, db.openAtMail })
+        assert.is_false(Tick(game, "The Auction House").tick:IsShown()); assert.is_true(Tick(game, "Mailboxes").tick:IsShown())
+        game.env.dCore.CloseSettings()
+        game.Event("AUCTION_HOUSE_SHOW"); game.RunTimers(); assert.is_false(ns.BagsOpen())
+        game.Event("AUCTION_HOUSE_CLOSED")
+        game.Event("MAIL_SHOW"); game.RunTimers(); assert.is_true(ns.BagsOpen())
+        ns.bagWindow:Hide()
+        game.Event("MERCHANT_SHOW"); game.RunTimers(); assert.is_true(ns.BagsOpen())
+        game.Event("MERCHANT_CLOSED"); game.RunTimers(); assert.is_false(ns.BagsOpen())
+        assert.same({}, errors)
+    end)
+
+    it("open the bags nowhere for someone who had the one old tick off", function()
+        local game, ns, errors = Load({ dbagDB = { openAtVendor = false } })
+        for _, event in ipairs({ "AUCTION_HOUSE_SHOW", "MAIL_SHOW", "MERCHANT_SHOW" }) do
+            game.Event(event); game.RunTimers(); assert.is_false(ns.BagsOpen(), event)
+        end
+        assert.is_nil(game.env.dbagDB.openAtAH); assert.is_nil(game.env.dbagDB.openAtMail)
+        assert.same({}, errors)
+    end)
+
+    boxed("keep the bank's tick on, and greyed out, while the bank shows in dBag", function()
+        local reloads = 0
+        local game, ns = Load({ ReloadUI = function() reloads = reloads + 1 end })
+        Open(game, ns, "General")
+        local bank, enabled = Tick(game, "The bank"), nil
+        rawset(bank, "SetEnabled", function(_, on) enabled = on end)
+        Tick(game, "Debug messages in chat"):Click() -- anything that has the page read its settings again
+        assert.is_true(bank.tick:IsShown()); assert.is_false(enabled)
+        Tick(game, "Show the bank in dBag"):Click()
+        assert.is_false(bank.tick:IsShown()); assert.is_true(enabled)
+        Button(game, "Reload now"):Click(); assert.equal(1, reloads)
+        bank:Click(); assert.is_true(game.env.dbagDB.openAtBank)
+    end)
+
+    boxed("put a page back from Reset this page, after asking, and leave the other pages alone", function()
+        local game, ns, errors = Load()
+        local db = game.env.dbagDB
+        ns.SetLocked(SWORD, true)
+        db.autoSell, db.vendorGearIlvl, db.showIlvl = true, 20, false
+        local w = Open(game, ns, "Vendor")
+        w.reset:Click()
+        assert.is_true(db.autoSell) -- it asked first
+        w.ask.yes:Click()
+        assert.same({ false, 0, -1 }, { db.autoSell, db.vendorGearIlvl, db.vendorGearQuality })
+        assert.is_false(db.showIlvl); assert.is_true(ns.IsLocked(SWORD))
+        assert.is_false(Tick(game, "Auto-sell to Vendor").tick:IsShown())
+        assert.same({}, errors)
+    end)
+
+    boxed("ask in dCore's box before the three big resets", function()
+        local game, ns, errors = Load()
+        local db = game.env.dbagDB
+        db.catName.misc, db.assign[CLOTH] = "Bits", "vendor"
+        ns.SetLocked(SWORD, true)
+        Open(game, ns, "Categories")
+        local ask = game.env.dCore.Ask
+        local asked
+        game.env.dCore.Ask = function(o) asked = o; return ask(o) end
+        Button(game, "Reset", 1):Click()
+        assert.equal("Bits", db.catName.misc); assert.is_truthy(asked.text:find("category's colour", 1, true))
+        asked.go(); assert.is_nil(db.catName.misc); assert.equal("vendor", db.assign[CLOTH])
+        Button(game, "Reset", 2):Click()
+        assert.is_truthy(asked.text:find("automatic sorting", 1, true))
+        asked.go(); assert.is_nil(db.assign[CLOTH])
+        Open(game, ns, "Vendor")
+        Button(game, "Unlock all"):Click()
+        assert.is_true(ns.IsLocked(SWORD)); assert.is_truthy(asked.text:find("Unlock every item", 1, true))
+        asked.go(); assert.is_false(ns.IsLocked(SWORD))
+        assert.same({}, errors)
+    end)
+
+    older("stay as they were in 1.8.0 with a dCore that has no boxes", function()
+        local game, ns, errors = Load()
+        local names = {}
+        for _, id in ipairs({ "General", "Window", "Icons", "Categories", "Shortcuts", "Ammo", "Characters", "Vendor" }) do
+            names[#names + 1] = Open(game, ns, id).page and id
+            assert.same({ "dBag", id }, { game.env.dCore.SettingsPage() })
+        end
+        local words = Words(game)
+        for _, text in ipairs({ "Open bags at vendors, the Auction House and mailboxes", "Section heading size", "Show empty slots after each section",
+            "Hide empty sections", "Reset to defaults", "Troubleshooting report" }) do
+            assert.is_true(words[text], text)
+        end
+        for _, text in ipairs({ "Vendors", "Show a coin on junk", "Reset this page" }) do assert.is_nil(words[text], text) end
+        assert.same({}, errors)
+    end)
 end)

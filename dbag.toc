@@ -30,5 +30,6 @@ Elsewhere.lua
 Requests.lua
 Ammo.lua
 Settings.lua
+SettingsBoxes.lua
 Diagnostics.lua
 WhatsNew.lua

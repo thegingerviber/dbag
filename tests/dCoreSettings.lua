@@ -3,23 +3,34 @@
 -- there's a tab for each addon that's installed, then Feedback (Feedback.lua). With only one installed there
 -- are no tabs: "Theme and font" is the first page of that addon's list, and Feedback the last.
 --
+-- Since Dave's pick of 30 Dec 2026 the tabs are joined to the page below, which
+-- is one size for every page and scrolls when a page is longer, and there's a
+-- footer with the addon's version and "Reset this page".
+--
 -- An addon adds itself as it loads:
 --   dCore.AddSettings({
 --       name = "dBag", version = "1.6.0",
 --       pages = { { id =, name =, tip =, build = function(page, y) end }, ... }  -- or a function giving them
---       height =     how much room its tallest page needs
+--                    build returns the y its page ends at, so the window knows whether to scroll.
+--                    reset = function() end (optional) puts that page's settings back: the
+--                    footer then has "Reset this page", which asks first and then calls it.
+--                    An older dCore ignores it
+--       height =     how much room its tallest page needs (used for a page whose build returns nothing)
 --       paint =      function(theme): colour its controls (dCore.Controls' kit:Paint)
 --       refresh =    function(): re-read its settings (kit:Refresh)
 --   and, if it wants them:
 --       shown, hidden = functions, when its tab (or the look's) comes and goes
 --       place =      function(window): where the window opens, and its scale. Once it's been
---                    dragged it opens where it was left
+--                    dragged it opens where it was left, at full size, and this isn't called
 --       foot =       { label =, tip =, click = }: a button under its list of pages
 --       call =       function(fn, ...): runs its functions, to catch errors
 --       dress =      function(window, opts): draws the window's frame. For an addon
 --                    with frames of its own (dBag's Full design); see Dress below
 --   })
 -- Pages are dCore.SETTINGS_WIDTH wide, and start at the y they're given.
+--
+--   dCore.Ask({ text =, detail =, yes =, no =, go = function() end })  asks a yes or no
+--       question in a small box in the theme, and calls go on yes. For any addon
 --
 --   dCore.OpenSettings(name, pageId)   dCore.ToggleSettings(name)   dCore.CloseSettings()
 --   dCore.SettingsPage()  the tab and page on show, or nil if it's closed
@@ -28,12 +39,17 @@
 
 local dCore = dCore
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local W, PAD, NAV_W, GAP = 660, 22, 140, 22
-local PAGE_W = W - 2 * PAD - NAV_W - GAP
+local W, PAD, NAV_W = 660, 22, 126
+local PAGE_W = 454 -- what released addons build their pages for
+-- The sheet the pages are on: what shows of a page, the space round it, and the
+-- footer under it. A wide page has no list beside it
+local VIEW, SHEET_PAD, FOOT_H, END = 356, 8, 36, 12
+local SHEET_W, SHEET_H = W - 2 * PAD, VIEW + 2 * SHEET_PAD
+local WIDE_X, WIDE_W, BAR_IN = 14, 572, 10
 local LOOK = "look" -- the shared page, and its tab
 local LOOK_NAME = "Theme and font"
 local FEED = "feedback" -- the page in Feedback.lua: the last tab, or the last in the list with one addon
-local FEED_NAME, FEED_H = "Feedback / Report an Issue", 408
+local FEED_NAME = "Help" -- "Feedback / Report an Issue" until the Help page (31 Dec 2026); its id stays "feedback"
 dCore.SETTINGS_WIDTH = PAGE_W
 
 local addons, window = {}, nil
@@ -116,7 +132,8 @@ local function ShowInFont(line, option)
 end
 
 local function LookPage(page, y)
-    y = kit:Dropdown(page, 0, y, {
+    local box = kit:Box(page, 0, y, { title = "Look", width = page:GetWidth() })
+    box:Dropdown({ wide = 230,
         label = "Theme", hint = #addons > 1 and "This character, in every addon in the suite" or "This character only",
         tip = "Colours and artwork: Blizzard's own look, or a painted one for a class, race or faction. Each character keeps its own.",
         options = Themes, get = function() return dCore.LookTheme().id end, set = function(id) dCore.PickLook({ theme = id }) end,
@@ -125,18 +142,19 @@ local function LookPage(page, y)
     for _, o in ipairs(addons) do full = full or o.dress ~= nil end
     if full then
         local function Plain() return dCore.LookTheme().art == nil end
-        y = kit:Dropdown(page, 0, y, {
+        box:Dropdown({ wide = 230,
             label = "Frame design", hint = function() return Plain() and "Not used by the Blizzard theme" or "All your characters" end,
             tip = "Full is the big painted frame. Minimalist is a slim border with the crest and title in a header strip.",
             options = { { value = "full", text = "Full" }, { value = "mini", text = "Minimalist" } },
             get = dCore.LookDesign, set = function(id) dCore.PickLook({ design = id }) end, off = Plain,
         })
     end
-    return kit:Dropdown(page, 0, y, {
+    box:Dropdown({ wide = 230,
         label = "Font", hint = "All your characters",
         tip = "The lettering, each shown in its own style. Game font follows the game, or an addon that changes its fonts. The first name is for headings, the second for everything else.",
         options = Fonts, get = function() return dCore.LookFont().id end, set = function(id) dCore.PickLook({ font = id }) end, line = ShowInFont,
     })
+    return (box:Done())
 end
 
 ----------------------------------------------------------------------
@@ -189,6 +207,97 @@ function dCore.DressWindow(f, opts)
 end
 
 ----------------------------------------------------------------------
+-- A yes or no question, in a small box in the theme. One at a time: a new
+-- question takes the place of the last. Escape or No closes it.
+--   dCore.Ask({ text = the question, detail = a quieter line under it (optional),
+--               yes = "Reset", no = "Cancel" (those are the usual words),
+--               go = function() end, call = function(fn, ...) to catch errors (optional) })
+-- Returns the box.
+----------------------------------------------------------------------
+local ASK_W = 380
+local askKit = dCore.Controls({
+    width = ASK_W, labels = 0,
+    text = function(parent, template) return text:Text(parent, template) end,
+    heading = function(parent, size) return text:Heading(parent, size) end,
+})
+local ask
+local function BuildAsk()
+    local f = CreateFrame("Frame", "dCoreAsk", UIParent)
+    ask = f
+    f:Hide()
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true) -- so a click doesn't land on what's behind
+    -- Escape closes it. The game closes every window in that list at once, so
+    -- while the question's up, dCore's other windows are taken off the list:
+    -- Escape then only cancels the question. They go back a moment after it
+    -- closes, once the game has finished going through the list.
+    if UISpecialFrames then
+        table.insert(UISpecialFrames, "dCoreAsk")
+        local OURS = { dCoreSettings = true, dCoreWhatsNew = true }
+        f:SetScript("OnShow", function()
+            f.held = f.held or {}
+            for i = #UISpecialFrames, 1, -1 do
+                if OURS[UISpecialFrames[i]] then table.insert(f.held, 1, table.remove(UISpecialFrames, i)) end
+            end
+        end)
+        f:SetScript("OnHide", function()
+            local function Back()
+                if f:IsShown() then return end -- asked again already
+                local held = f.held or {}
+                f.held = nil
+                for _, name in ipairs(held) do
+                    local there = false
+                    for _, other in ipairs(UISpecialFrames) do there = there or other == name end
+                    if not there then table.insert(UISpecialFrames, name) end
+                end
+            end
+            if C_Timer and C_Timer.After then C_Timer.After(0, Back) else Back() end
+        end)
+    end
+    f.panel = dCore.Panel(f, 1, true) -- solid: what's behind mustn't show through
+    f.text = askKit:Words(f, "GameFontHighlight", "text")
+    f.text:SetPoint("TOP", 0, -20)
+    f.text:SetWidth(ASK_W - 48)
+    f.text:SetJustifyH("CENTER")
+    f.detail = askKit:Words(f, "GameFontHighlightSmall", "muted")
+    f.detail:SetPoint("TOP", f.text, "BOTTOM", 0, -6)
+    f.detail:SetWidth(ASK_W - 48)
+    f.detail:SetJustifyH("CENTER")
+    f.yes = askKit:Button(f, { label = "Reset", width = 100, click = function()
+        local o = f.asked
+        f:Hide()
+        if o.call then o.call(o.go) else o.go() end
+    end })
+    f.no = askKit:Button(f, { label = "Cancel", width = 100, click = function() f:Hide() end })
+    f.yes:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 16)
+    f.no:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 16)
+end
+local function PaintAsk()
+    local theme = dCore.LookTheme()
+    ask.panel:Paint(theme)
+    askKit:Paint(theme)
+end
+function dCore.Ask(o)
+    if not ask then BuildAsk() end
+    local f = ask
+    f.asked = o
+    f.text:SetText(o.text)
+    f.detail:SetText(o.detail or "")
+    f.yes:SetText(o.yes or "Yes")
+    f.no:SetText(o.no or "Cancel")
+    local tall = math.ceil(f.text:GetStringHeight() or 14) + (o.detail and math.ceil(f.detail:GetStringHeight() or 12) + 6 or 0)
+    f:SetSize(ASK_W, 20 + tall + 18 + 24 + 16)
+    f:ClearAllPoints()
+    if window and window:IsShown() then f:SetPoint("CENTER", window, "CENTER") else f:SetPoint("CENTER", UIParent, "CENTER", 0, 80) end
+    PaintAsk()
+    f:Show()
+    f:Raise()
+    return f
+end
+
+----------------------------------------------------------------------
 -- The window
 ----------------------------------------------------------------------
 local function PagesOf(o)
@@ -197,38 +306,73 @@ local function PagesOf(o)
 end
 
 local function FeedPage(page, y)
-    local width = #addons > 1 and W - 2 * PAD or PAGE_W
-    page:SetWidth(width)
-    return dCore.FeedbackPage(page, y, kit, width)
+    if dCore.HelpPage then return dCore.HelpPage(page, y, kit, page:GetWidth()) end
+    return dCore.FeedbackPage(page, y, kit, page:GetWidth(), 44)
 end
 
-local function NewPage(tab, id, name, build, call)
-    local page = CreateFrame("Frame", nil, window)
-    page:SetSize(PAGE_W, window.area)
-    page.tab, page.id = tab, id
+-- How far down a page really goes, where the game can say: an addon's page may
+-- put things below the y its build returned
+local function Measure(page)
+    local top = page.GetTop and page:GetTop()
+    if type(top) ~= "number" then return end
+    local low = top - page.tall
+    local function Reach(...)
+        for i = 1, select("#", ...) do
+            local part = select(i, ...)
+            local bottom = part.IsShown and part:IsShown() and part.GetBottom and part:GetBottom()
+            if type(bottom) == "number" and bottom < low then low = bottom end
+        end
+    end
+    Reach(page:GetChildren())
+    Reach(page:GetRegions())
+    local need = math.ceil(top - low) + 8
+    if need > page.tall + 1 and need < 3000 then
+        page.tall = need
+        page:SetHeight(math.max(VIEW, need))
+    end
+end
+
+-- A page, on the sheet, in a scroll area of its own. wide: there's no list beside it
+local function NewPage(tab, id, def, o, wide)
+    local w = wide and WIDE_W or PAGE_W
+    local holder = CreateFrame("Frame", nil, window.sheet)
+    holder:SetAllPoints()
+    local scroll = dCore.ScrollArea(holder)
+    scroll:SetPoint("TOPLEFT", wide and WIDE_X or NAV_W + 11, -SHEET_PAD)
+    scroll:SetSize(w, VIEW)
+    scroll.bar:SetPoint("TOPRIGHT", holder, "TOPRIGHT", -BAR_IN, -SHEET_PAD - 2)
+    scroll.bar:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -BAR_IN, SHEET_PAD + 2)
+    kit:OnPaint(function(t) scroll.bar:Paint(t) end)
+    local page = CreateFrame("Frame", nil, scroll)
+    page:SetSize(w, VIEW)
+    scroll:SetScrollChild(page)
+    page.tab, page.id, page.holder, page.scroll, page.reset, page.name = tab, id, holder, scroll, def.reset, def.name
     local head = text:Heading(page, 18)
     head:SetPoint("TOPLEFT")
-    head:SetText(name)
+    head:SetText(def.name)
     local line = page:CreateTexture(nil, "ARTWORK")
     line:SetTexture(WHITE)
-    line:SetSize(PAGE_W, 1)
+    line:SetSize(w, 1)
     line:SetPoint("TOPLEFT", 0, -26)
     kit:OnPaint(function(t)
         head:SetTextColor(t.trim[1], t.trim[2], t.trim[3])
         line:SetVertexColor(t.trim[1], t.trim[2], t.trim[3], 0.35)
     end)
-    page.bottom = call and call(build, page, -40) or not call and build(page, -40) or nil -- for the tests: how far down it goes
+    local call = o and o.call
+    page.bottom = call and call(def.build, page, -40) or not call and def.build(page, -40) or nil -- how far down it goes
+    page.tall = type(page.bottom) == "number" and 8 - page.bottom or o and o.height or VIEW
+    page:SetHeight(math.max(VIEW, page.tall))
     return page
 end
 
 local Show
 local function NavButton(nav, i, tab, def)
     local b = CreateFrame("Button", nil, nav)
-    b:SetSize(NAV_W - 2, 26)
-    b:SetPoint("TOPLEFT", 1, -6 - (i - 1) * 28)
+    b:SetSize(NAV_W - 1, 26)
+    b:SetPoint("TOPLEFT", 0, -6 - (i - 1) * 28)
     b.id = def.id
     local label = text:Text(b, "GameFontHighlight")
-    label:SetPoint("LEFT", 14, 0)
+    label:SetPoint("LEFT", 12, 0)
     label:SetText(def.name)
     local fill = b:CreateTexture(nil, "BACKGROUND")
     fill:SetTexture(WHITE)
@@ -259,27 +403,50 @@ end
 
 -- An addon's list of pages, down the left
 local function NewNav(o)
-    local nav = CreateFrame("Frame", nil, window)
-    nav:SetSize(NAV_W, window.area)
-    kit:Edged(nav, 0.25, 0.35)
+    local nav = CreateFrame("Frame", nil, window.sheet)
+    nav:SetSize(NAV_W, SHEET_H - 2)
+    nav:SetPoint("TOPLEFT", 1, -1)
+    local edge = nav:CreateTexture(nil, "BORDER") -- between the list and the page
+    edge:SetTexture(WHITE)
+    edge:SetWidth(1)
+    edge:SetPoint("TOPRIGHT")
+    edge:SetPoint("BOTTOMRIGHT")
+    kit:OnPaint(function(t) edge:SetVertexColor(t.trim[1], t.trim[2], t.trim[3], 0.35) end)
     nav.buttons = {}
     local list = {}
     if #addons == 1 then list[1] = { id = LOOK, name = LOOK_NAME, tip = "How everything looks." } end
     for _, def in ipairs(PagesOf(o)) do list[#list + 1] = def end
-    if #addons == 1 and dCore.FeedbackPage then list[#list + 1] = { id = FEED, name = "Feedback", tip = "Report a bug, or tell us your idea." } end
+    if #addons == 1 and dCore.FeedbackPage then list[#list + 1] = { id = FEED, name = "Help", tip = "Update notes, reporting a bug or an idea, and your versions." } end
     for i, def in ipairs(list) do nav.buttons[def.id] = NavButton(nav, i, o.name, def) end
-    kit:Words(nav, "GameFontHighlightSmall", "muted", "v" .. (o.version or "")):SetPoint("BOTTOMLEFT", 10, 8)
     if o.foot then
-        nav.foot = kit:Button(nav, { label = o.foot.label, tip = o.foot.tip, width = NAV_W - 20,
+        nav.foot = kit:Button(nav, { label = o.foot.label, tip = o.foot.tip, width = NAV_W - 16,
             click = function() Run(o, o.foot.click) end })
-        nav.foot:SetPoint("BOTTOM", 0, 32)
+        nav.foot:SetPoint("BOTTOM", 0, 10)
     end
     return nav
+end
+
+-- The footer: the version of whatever's on show, and Reset if the page has one
+local function Foot()
+    local f = window
+    local o = f.page and Addon(f.tab)
+    f.version:SetText(o and (o.name .. " " .. tostring(o.version or "")) or "dCore " .. dCore.VERSION)
+    local reset = f.page and f.page.reset ~= nil
+    f.reset:SetShown(reset)
+    f.version:ClearAllPoints()
+    if reset then f.version:SetPoint("RIGHT", f.reset, "LEFT", -12, 0) else f.version:SetPoint("RIGHT") end
 end
 
 local function Paint(theme)
     kit:Paint(theme)
     if window.tabs then window.tabs:Paint(theme) end
+    local f, c = window, theme.trim
+    f.sheet.back:SetVertexColor(0, 0, 0, theme.art and 0.3 or 0)
+    for i, e in ipairs(f.sheet.edges) do
+        e:SetVertexColor(c[1], c[2], c[3], theme.art and 0.9 or 0.45)
+        if i == 1 then e:SetShown(f.tabs == nil) end -- the tabs stand on a line of their own
+    end
+    Foot()
     kit:Refresh()
     local o = window.page and Addon(window.tab)
     if o and window.page.id ~= LOOK and window.page.id ~= FEED then
@@ -289,18 +456,19 @@ local function Paint(theme)
 end
 
 -- Puts everything under the frame's top, which each design and theme leaves in
--- a different place
+-- a different place. row: the middle of the tabs' line; top: where the first
+-- clear line across the window is
 local function Size(row, top)
     local f = window
-    f:SetSize(W, top + f.area + PAD)
-    f.line:ClearAllPoints()
-    f.line:SetPoint("LEFT", f, "TOPLEFT", PAD + (f.tabs and 0 or 2), -row)
-    f.top = top
-    for _, nav in pairs(f.navs) do nav:ClearAllPoints(); nav:SetPoint("TOPLEFT", PAD, -top) end
-    for _, page in pairs(f.pages) do
-        page:ClearAllPoints()
-        page:SetPoint("TOPLEFT", (page.tab == LOOK or page.tab == FEED) and PAD or PAD + NAV_W + GAP, -top)
+    local sheetTop = f.tabs and row + 15 or top - 14
+    f:SetSize(W, sheetTop + SHEET_H + FOOT_H + END)
+    if f.tabs then
+        f.tabs:ClearAllPoints()
+        f.tabs:SetPoint("LEFT", f, "TOPLEFT", PAD, -row)
     end
+    f.top = top
+    f.sheet:ClearAllPoints()
+    f.sheet:SetPoint("TOPLEFT", PAD, -sheetTop)
 end
 
 -- Tells each addon when its settings, or the look they share, come and go
@@ -330,15 +498,22 @@ function Show(tab, id)
         saved.pages[tab] = id
         if not f.navs[tab] then f.navs[tab] = NewNav(o) end
         if id ~= LOOK and id ~= FEED and not f.pages[tab .. id] then
-            f.pages[tab .. id] = NewPage(tab, id, found.name, found.build, o.call)
+            f.pages[tab .. id] = NewPage(tab, id, found, o)
         end
     end
-    if id == LOOK and not f.pages[LOOK] then f.pages[LOOK] = NewPage(tab, LOOK, LOOK_NAME, LookPage) end
-    if id == FEED and not f.pages[FEED] then f.pages[FEED] = NewPage(tab, FEED, FEED_NAME, FeedPage) end
+    local wide = #addons > 1 -- no list beside the look or Feedback
+    if id == LOOK and not f.pages[LOOK] then f.pages[LOOK] = NewPage(tab, LOOK, { name = LOOK_NAME, build = LookPage }, nil, wide) end
+    if id == FEED and not f.pages[FEED] then f.pages[FEED] = NewPage(tab, FEED, { name = FEED_NAME, build = FeedPage }, nil, wide) end
     f.tab, f.page = tab, f.pages[(id == LOOK or id == FEED) and id or tab .. id]
+    if f.ask then f.ask:Hide() end
     for name, nav in pairs(f.navs) do nav:SetShown(name == tab) end
-    for _, page in pairs(f.pages) do page:SetShown(page == f.page) end
+    for _, page in pairs(f.pages) do
+        page.holder:SetShown(page == f.page)
+        page:SetShown(page == f.page)
+    end
     if f.tabs then f.tabs:SetChosen(tab) end
+    local shown = f.page
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() Measure(shown) end) end -- once it's laid out
     f.Draw()
     if f:IsShown() then Watch(tab) end
 end
@@ -347,9 +522,8 @@ local function Build()
     local f = CreateFrame("Frame", "dCoreSettings", UIParent)
     window = f
     f:Hide()
-    f.area, f.navs, f.pages, f.on = dCore.FeedbackPage and FEED_H or 0, {}, {}, {}
-    for _, o in ipairs(addons) do f.area = math.max(f.area, o.height or 0) end
-    f:SetSize(W, TOP + f.area + PAD)
+    f.area, f.navs, f.pages, f.on = VIEW, {}, {}, {}
+    f:SetSize(W, TOP + SHEET_H + FOOT_H + END)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:SetMovable(true)
@@ -360,7 +534,8 @@ local function Build()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         local point, _, rel, x, y = self:GetPoint(1)
-        dCore.Saved().point = { point = point, rel = rel, x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
+        local scale = self:GetScale() or 1 -- saved as it is at full size, which is how it opens from now on
+        dCore.Saved().point = { point = point, rel = rel, x = math.floor(x * scale + 0.5), y = math.floor(y * scale + 0.5) }
     end)
     if UISpecialFrames then table.insert(UISpecialFrames, "dCoreSettings") end -- Escape closes it
 
@@ -368,15 +543,54 @@ local function Build()
         local choices = { { id = LOOK, text = LOOK_NAME } }
         for _, o in ipairs(addons) do choices[#choices + 1] = { id = o.name, text = o.name } end
         if dCore.FeedbackPage then choices[#choices + 1] = { id = FEED, text = FEED_NAME } end
-        f.tabs = dCore.Choices(f, { choices = choices, pick = function(id) Show(id) end, width = 104, tabs = W - 2 * PAD,
+        f.tabs = dCore.Choices(f, { choices = choices, pick = function(id) Show(id) end, width = 104, tabs = SHEET_W, sheet = true,
             text = function(parent, template) return text:Text(parent, template) end })
-        f.line = f.tabs
-    else
-        f.line = kit:Words(f, "GameFontHighlightSmall", "accent", "Changes apply straight away")
     end
 
+    -- the sheet the pages are on: the chosen tab is joined to its top
+    local sheet = CreateFrame("Frame", nil, f)
+    sheet:SetSize(SHEET_W, SHEET_H)
+    sheet.back = sheet:CreateTexture(nil, "BACKGROUND")
+    sheet.back:SetTexture(WHITE)
+    sheet.back:SetAllPoints()
+    sheet.edges = {}
+    for i, p in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local e = sheet:CreateTexture(nil, "BORDER")
+        e:SetTexture(WHITE)
+        e:SetPoint(p[1])
+        e:SetPoint(p[2])
+        if i <= 2 then e:SetHeight(1) else e:SetWidth(1) end
+        sheet.edges[i] = e
+    end
+    f.sheet = sheet
+
+    local foot = CreateFrame("Frame", nil, f)
+    foot:SetSize(SHEET_W, FOOT_H)
+    foot:SetPoint("TOPLEFT", sheet, "BOTTOMLEFT")
+    foot:SetFrameLevel(f:GetFrameLevel() + 10)
+    kit:Words(foot, "GameFontHighlightSmall", "muted", "Changes apply straight away"):SetPoint("LEFT")
+    f.version = kit:Words(foot, "GameFontHighlightSmall", "muted")
+    f.reset = kit:Button(foot, { label = "Reset this page", tip = "Puts the settings on this page back to how they came. It asks first.",
+        click = function()
+            local page, o = f.page, Addon(f.tab)
+            if not (page and page.reset) then return end
+            f.ask = dCore.Ask({
+                text = ("Put everything on %s's %s page back to how it came?"):format(o and o.name or "dCore", page.name),
+                detail = "Nothing on any other page changes.", yes = "Reset",
+                go = function()
+                    Run(o or {}, page.reset)
+                    if window:IsShown() then window.Draw() end
+                end,
+            })
+        end })
+    f.reset:SetPoint("RIGHT")
+    f.foot = foot
+
     f.Draw, f.dressed = dCore.DressWindow(f, { title = #addons > 1 and "Settings" or addons[1].name .. " Settings", size = Size, paint = Paint })
-    f:SetScript("OnHide", function() Watch(nil) end)
+    f:SetScript("OnHide", function()
+        if f.ask then f.ask:Hide() end
+        Watch(nil)
+    end)
 end
 
 local function GoodPoint(p)
@@ -388,10 +602,14 @@ local function Place(o)
     window:SetScale(1)
     window:ClearAllPoints()
     window:SetPoint("CENTER")
-    if o and o.place then Run(o, o.place, window) end
+    -- Once it's been dragged it's the player's: the same place and the same size
+    -- whichever addon opens it. An addon's `place` may make it smaller to fit
+    -- beside something of its own, so it isn't asked then.
     if GoodPoint(p) then
         window:ClearAllPoints()
         window:SetPoint(p.point, UIParent, p.rel, p.x, p.y)
+    elseif o and o.place then
+        Run(o, o.place, window)
     end
 end
 
@@ -419,10 +637,12 @@ function dCore.CloseSettings()
     if window then window:Hide() end
 end
 
--- Closes it if this addon's settings are up; else goes to them
+-- Closes it if this addon's settings are up; else goes to them. From the look's
+-- tab or Help it goes to them too: those aren't this addon's. (With one addon
+-- installed they're pages in its own list, so its button closes the window.)
 function dCore.ToggleSettings(name)
     local tab = dCore.SettingsPage()
-    if tab and (tab == name or tab == LOOK) then return dCore.CloseSettings() end
+    if tab and (tab == name or #addons == 1) then return dCore.CloseSettings() end
     dCore.OpenSettings(name)
 end
 
@@ -433,6 +653,7 @@ function dCore.SettingsWindow() return window end -- nil until it's first opened
 
 dCore.OnShared(function()
     text:Apply()
+    if ask and ask:IsShown() then PaintAsk() end
     -- an addon's own frame draws itself again, once that addon has the new look
     if window and window:IsShown() and not window.dressed then window.Draw() end
 end)

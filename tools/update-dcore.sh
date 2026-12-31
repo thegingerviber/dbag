@@ -1,6 +1,7 @@
 #!/bin/sh
 # Refreshes what the tests know about dCore, from a copy of its repo:
 #   tools/update-dcore.sh ../dcore
+# Before a dCore release changes what dBag builds for, keep the old one in tests/fixtures (see tests/helper.lua).
 # tests/dCore.lua, dCoreSettings.lua, dCoreWhatsNew.lua and dCoreFeedback.lua are its code, and tests/dCore-media.txt lists its pictures and
 # fonts with their sizes in bytes. Neither ships with dBag.
 set -e

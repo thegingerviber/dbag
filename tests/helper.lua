@@ -47,12 +47,20 @@ function helper.Ids(bags, slots)
 end
 
 -- Loads the dCore addon into a pretend game, as the game would before dBag.
--- old: 0.5.0 as it was released, which has no What's New window or Feedback page. To run every
--- test with that one: OLD_DCORE=1 busted
+-- tests/dCore*.lua are the newest dCore dBag is built for (boxes of rows in the
+-- settings window). To run every test with one as it was released:
+--   OLD_DCORE=0.6.0 busted   What's New and Feedback, but no boxes: dBag keeps 1.8.0's pages
+--   OLD_DCORE=1 busted       0.5.0, which has neither window
+-- old: true (or "0.5.0") and "0.6.0" do the same for one test.
+function helper.Old(old)
+    if old == nil then old = os.getenv("OLD_DCORE") end
+    if not old or old == "" then return nil end
+    return old == "0.6.0" and "0.6.0" or "0.5.0"
+end
 function helper.LoadDCore(env, old)
-    old = old or os.getenv("OLD_DCORE")
-    local folder = old and "tests/fixtures/dcore-0.5.0/" or "tests/"
-    for _, file in ipairs(old and { "dCore", "dCoreSettings" } or { "dCore", "dCoreSettings", "dCoreWhatsNew", "dCoreFeedback" }) do
+    old = helper.Old(old)
+    local folder = old and "tests/fixtures/dcore-" .. old .. "/" or "tests/"
+    for _, file in ipairs(old == "0.5.0" and { "dCore", "dCoreSettings" } or { "dCore", "dCoreSettings", "dCoreWhatsNew", "dCoreFeedback" }) do
         setfenv(assert(loadfile(folder .. file .. ".lua")), env)("dCore", {})
     end
 end

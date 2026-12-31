@@ -633,6 +633,9 @@ end
 --   opts.joined: on the Blizzard theme they share one strip, with lines between
 --   opts.tabs: on the Blizzard theme they're tabs like the game's Options window's,
 --     standing on a line this long (Dave's pick, 30 Dec 2026)
+--   opts.sheet: with opts.tabs, they're tabs on every theme, joined to the page
+--     below: the line stops under the chosen one (Dave's pick, 30 Dec 2026). Put
+--     the page's top edge on the row's bottom
 -- row.buttons[id] is each button. :SetChosen(id) lights one up. :Fit() after the
 -- font changes, or after changing a button's words.
 local TAB, TAB_ON, TAB_TALL = "Options_Tab_", "Options_Tab_Active_", 28 -- the game's own art, and the most room it gets
@@ -677,7 +680,16 @@ function dCore.Choices(parent, opts)
         row.floor:SetPoint("BOTTOMLEFT", 0, -1)
         row.floor:SetVertexColor(0.36, 0.34, 0.31)
     end
+    local sheet = opts.sheet and opts.tabs and {} -- the line either side of the chosen tab
+    if sheet then
+        for i = 1, 2 do
+            sheet[i] = row:CreateTexture(nil, "BORDER")
+            sheet[i]:SetTexture(WHITE)
+            sheet[i]:SetHeight(1)
+        end
+    end
     local list, lines, theme, chosen = {}, {}, nil, nil
+    local function Drawn() return sheet and theme and not (tabs and theme.art == nil) end -- not the game's art
     row.buttons = {}
     for i, choice in ipairs(opts.choices) do
         local b = CreateFrame("Button", nil, row)
@@ -689,7 +701,19 @@ function dCore.Choices(parent, opts)
         b.text:SetPoint("CENTER")
         b.text:SetShadowOffset(0, 0) -- crisper on a plain dark strip
         b.text:SetText(choice.text)
-        b.face = dCore.ButtonFace(b, { text = b.text, choice = true })
+        if sheet then
+            b.edges = {}
+            for n, p in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+                local e = b:CreateTexture(nil, "BORDER")
+                e:SetTexture(WHITE)
+                e:SetPoint(p[1])
+                e:SetPoint(p[2])
+                if n == 1 then e:SetHeight(1) else e:SetWidth(1) end
+                b.edges[n] = e
+            end
+        else
+            b.face = dCore.ButtonFace(b, { text = b.text, choice = true })
+        end
         b.wash = Wash(b)
         if tabs then
             b.tab = TabArt(b)
@@ -720,6 +744,17 @@ function dCore.Choices(parent, opts)
             end
             return self:SetSize(x - 5, STRIP)
         end
+        if Drawn() then
+            local x = 0
+            for _, b in ipairs(list) do
+                local w = math.ceil(b.text:GetStringWidth()) + 28
+                b:SetSize(w, b.id == chosen and 29 or 26)
+                b:ClearAllPoints()
+                b:SetPoint("BOTTOMLEFT", x, 0)
+                x = x + w + 3
+            end
+            return self:SetSize(x - 3, STRIP)
+        end
         local pad, gap = plain and (joined and 4 or 2) or 0, plain and (joined and 0 or 2) or APART
         local x = pad
         for _, b in ipairs(list) do
@@ -745,12 +780,46 @@ function dCore.Choices(parent, opts)
             b.bg:SetShown(plain and on and not tabs)
             b.bg:SetVertexColor(c[1], c[2], c[3], 1)
             b.wash:SetShown(plain and not tabs)
-            b.face:SetChosen(on)
-            if plain and tabs then
+            if b.face then b.face:SetChosen(on) end
+            if Drawn() then
+                b:SetHeight(on and 29 or 26)
+                b.text:ClearAllPoints()
+                b.text:SetPoint("CENTER")
+                b.bg:Show()
+                b.bg:SetVertexColor(0, 0, 0, on and (plain and 0 or 0.3) or 0.5)
+                b.wash:Show()
+                for _, e in ipairs(b.edges) do
+                    e:Show()
+                    e:SetVertexColor(c[1], c[2], c[3], on and 0.9 or 0.4)
+                end
+                local ink = on and t or plain and theme.accent or theme.muted
+                b.text:SetTextColor(ink[1], ink[2], ink[3], 1)
+            elseif sheet then
+                for _, e in ipairs(b.edges) do e:Hide() end
+            end
+            local drawn = Drawn() -- coloured above
+            if plain and tabs and not drawn then
                 local ink = on and t or theme.accent
                 b.text:SetTextColor(ink[1], ink[2], ink[3], 1)
-            elseif plain and on then b.text:SetTextColor(0.07, 0.05, 0.03, 1)
-            elseif plain then b.text:SetTextColor(t[1], t[2], t[3], QUIET) end
+            elseif plain and on and not drawn then b.text:SetTextColor(0.07, 0.05, 0.03, 1)
+            elseif plain and not drawn then b.text:SetTextColor(t[1], t[2], t[3], QUIET) end
+        end
+        if sheet then
+            local on = Drawn() and row.buttons[chosen]
+            for i = 1, 2 do
+                sheet[i]:SetShown(Drawn() and true or false)
+                sheet[i]:ClearAllPoints()
+                sheet[i]:SetVertexColor(c[1], c[2], c[3], 0.9)
+            end
+            sheet[1]:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, -1)
+            if on then
+                sheet[1]:SetPoint("BOTTOMRIGHT", on, "BOTTOMLEFT", 0, -1)
+                sheet[2]:SetPoint("BOTTOMLEFT", on, "BOTTOMRIGHT", 0, -1)
+                sheet[2]:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", opts.tabs, -1)
+            else
+                sheet[1]:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", opts.tabs, -1)
+                sheet[2]:Hide()
+            end
         end
     end
     function row:SetChosen(id)
@@ -765,11 +834,15 @@ function dCore.Choices(parent, opts)
             self:SetBackdropBorderColor(0, 0, 0, 0)
             row.floor:SetShown(theme.art == nil)
         end
+        if sheet then
+            self:SetBackdropColor(0, 0, 0, 0)
+            self:SetBackdropBorderColor(0, 0, 0, 0)
+        end
         for _, line in ipairs(lines) do
             line:SetVertexColor(theme.trim[1], theme.trim[2], theme.trim[3], 0.45)
             line:SetShown(theme.art == nil)
         end
-        for _, b in ipairs(list) do b.face:Paint(theme) end
+        for _, b in ipairs(list) do if b.face then b.face:Paint(theme) end end
         self:Fit()
         Show()
     end
@@ -1611,16 +1684,12 @@ function dCore.Controls(opts)
 
     -- o: label, tip, min, max, step, format(value), get, set, off, room (for
     -- the value at the end, if it's long)
-    function kit:Slider(page, x, y, o)
-        local label = self:Words(page, "GameFontHighlight", "text", o.label)
-        label:SetPoint("TOPLEFT", x, y - 1)
-        local value = self:Words(page, "GameFontHighlight", "accent")
-        value:SetPoint("TOPRIGHT", page, "TOPLEFT", x + width - 12, y - 1)
-        value:SetJustifyH("RIGHT")
-        local s = CreateFrame("Slider", nil, page)
+    -- The slider itself, w wide, which writes its number in `value`. You place it.
+    local function NewSlider(parent, o, w, value)
+        local self = kit
+        local s = CreateFrame("Slider", nil, parent)
         s:SetOrientation("HORIZONTAL")
-        s:SetSize(width - side - (o.room or 66), 16)
-        s:SetPoint("TOPLEFT", x + side, y)
+        s:SetSize(w, 16)
         self:Edged(s, 0.6, 0.35)
         s:SetMinMaxValues(o.min, o.max)
         s:SetValueStep(o.step)
@@ -1647,10 +1716,21 @@ function dCore.Controls(opts)
             value:SetText(o.format(o.get()))
             local on = not (o.off and o.off())
             self:Enable(s, on)
-            label:SetAlpha(on and 1 or OFF_ALPHA)
             value:SetAlpha(on and 1 or OFF_ALPHA)
         end)
-        s.label, s.value = label, value
+        s.value = value
+        return s
+    end
+    function kit:Slider(page, x, y, o)
+        local label = self:Words(page, "GameFontHighlight", "text", o.label)
+        label:SetPoint("TOPLEFT", x, y - 1)
+        local value = self:Words(page, "GameFontHighlight", "accent")
+        value:SetPoint("TOPRIGHT", page, "TOPLEFT", x + width - 12, y - 1)
+        value:SetJustifyH("RIGHT")
+        local s = NewSlider(page, o, width - side - (o.room or 66), value)
+        s:SetPoint("TOPLEFT", x + side, y)
+        self:OnRefresh(function() label:SetAlpha(o.off and o.off() and OFF_ALPHA or 1) end)
+        s.label = label
         return y - 32, s
     end
 
@@ -1659,16 +1739,16 @@ function dCore.Controls(opts)
     -- o: label, hint, tip, get, set, off, and options: a list, or a function
     -- giving one, of { value =, text = } and { header = }. line(button, option)
     -- (optional) draws one line of the open list, for the game's AddInitializer
-    function kit:Dropdown(page, x, y, o)
-        local label = self:Words(page, "GameFontHighlight", "text", o.label)
-        label:SetPoint("TOPLEFT", x, y - 6)
+    -- The list itself, w wide. You place it.
+    local function NewDropdown(page, o, w)
+        local self = kit
         local function Pick(value)
             Call(o.set, value)
             kit:Refresh()
         end
         local ok, dd = pcall(CreateFrame, "DropdownButton", nil, page, "WowStyle1DropdownTemplate")
         if ok and dd and dd.SetupMenu then
-            dd:SetWidth(width - side - 12)
+            dd:SetWidth(w)
             dd:SetupMenu(function(_, root)
                 for _, c in ipairs(Word(o.options)) do
                     if c.header then
@@ -1684,7 +1764,7 @@ function dCore.Controls(opts)
             end)
         else
             dd = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-            dd:SetSize(width - side - 12, 24)
+            dd:SetSize(w, 24)
             local face = dCore.ButtonFace(dd)
             self:OnPaint(function(t) face:Paint(t) end)
             dd:SetScript("OnClick", function()
@@ -1699,14 +1779,8 @@ function dCore.Controls(opts)
             end)
             dd.steps = true
         end
-        dd:SetPoint("TOPLEFT", x + side, y)
         KeepTip(dd)
         if o.tip then self:Tip(dd, o.label, o.tip) end
-        if o.hint then
-            dd.hint = self:Words(page, "GameFontHighlightSmall", "muted")
-            dd.hint:SetPoint("TOPLEFT", x + side, y - 29)
-            dd.hint:SetWidth(width - side - 12)
-        end
         self:OnRefresh(function()
             local on = not (o.off and o.off())
             if not on and dd.CloseMenu then dd:CloseMenu() end -- it may have been open
@@ -1718,6 +1792,21 @@ function dCore.Controls(opts)
                 dd:GenerateMenu()
             end
             self:Enable(dd, on)
+        end)
+        return dd
+    end
+    function kit:Dropdown(page, x, y, o)
+        local label = self:Words(page, "GameFontHighlight", "text", o.label)
+        label:SetPoint("TOPLEFT", x, y - 6)
+        local dd = NewDropdown(page, o, width - side - 12)
+        dd:SetPoint("TOPLEFT", x + side, y)
+        if o.hint then
+            dd.hint = self:Words(page, "GameFontHighlightSmall", "muted")
+            dd.hint:SetPoint("TOPLEFT", x + side, y - 29)
+            dd.hint:SetWidth(width - side - 12)
+        end
+        self:OnRefresh(function()
+            local on = not (o.off and o.off())
             label:SetAlpha(on and 1 or OFF_ALPHA)
             if dd.hint then
                 dd.hint:SetText(Word(o.hint))
@@ -1725,6 +1814,115 @@ function dCore.Controls(opts)
             end
         end)
         return y - (o.hint and 54 or 36), dd
+    end
+
+    ------------------------------------------------------------------
+    -- Boxes of rows (layout picked by Dave, 30 Dec 2026): a box with a small
+    -- heading, and in it one row for each setting, with its name and hint on the
+    -- left and its control on the right. A dCore from before these doesn't have
+    -- them, so check `kit.Box` first and keep the page as it was without it.
+    --   local box = kit:Box(page, x, y, { title = "Size" })   -- width = too, if not the page's
+    --   box:Check({ label =, hint =, tip =, get =, set =, off = })
+    --   box:Slider({ ..., min =, max =, step =, format = })
+    --   box:Dropdown({ ..., options =, line =, wide = the list's width })
+    --   box:Button({ label =, hint =, off =, button = its words, tip =, click =, width = })
+    --   local row = box:Row({ label =, hint =, off = }, room)  -- for a control of your
+    --       own: `room` is how wide it is. Put it at row's RIGHT, 11 in
+    --   y = box:Done()   -- once every row is in: the y for whatever comes next
+    -- Each returns its control, then its row. Rows are at least 34 high.
+    ------------------------------------------------------------------
+    local IN, ROW_H = 11, 34
+    function kit.Box(_, page, x, y, o)
+        o = o or {}
+        local w, down, rows = o.width or width, 0, 0
+        local box = CreateFrame("Frame", nil, page)
+        box:SetPoint("TOPLEFT", x, y)
+        box:SetSize(w, ROW_H)
+        kit:Edged(box, 0.28, 0.4)
+        local function Line(parent, at, colour, strength)
+            local line = parent:CreateTexture(nil, "ARTWORK")
+            line:SetTexture(WHITE)
+            line:SetHeight(1)
+            line:SetPoint("TOPLEFT", 1, at)
+            line:SetPoint("TOPRIGHT", -1, at)
+            if colour then kit:OnPaint(function(t) line:SetVertexColor(t[colour][1], t[colour][2], t[colour][3], strength) end)
+            else line:SetVertexColor(1, 1, 1, strength) end
+        end
+        if o.title then
+            box.title = kit:Words(box, "GameFontHighlightSmall", "accent", tostring(Word(o.title)):upper())
+            box.title:SetPoint("TOPLEFT", IN, -7)
+            Line(box, -24, "trim", 0.22)
+            down = 25
+        end
+
+        function box:Row(r, room)
+            local row = CreateFrame("Frame", nil, box)
+            row:SetPoint("TOPLEFT", 0, -down)
+            if rows > 0 then Line(row, 0, nil, 0.05) end
+            rows = rows + 1
+            local wide = w - 2 * IN - (room and room + 12 or 0)
+            row.label = kit:Words(row, "GameFontHighlight", "text", Word(r.label))
+            row.label:SetWidth(wide)
+            local tall = ROW_H
+            if r.hint then
+                row.hint = kit:Words(row, "GameFontHighlightSmall", "muted", Word(r.hint))
+                row.hint:SetWidth(wide)
+                row.hint:SetSpacing(2)
+                row.label:SetPoint("TOPLEFT", IN, -6)
+                row.hint:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
+                tall = math.max(ROW_H, 28 + math.ceil(opts.tallest and opts.tallest(row.hint) or row.hint:GetStringHeight()))
+            else
+                row.label:SetPoint("LEFT", IN, 0)
+            end
+            row:SetSize(w, tall)
+            down = down + tall
+            kit:OnRefresh(function()
+                if type(r.label) == "function" then row.label:SetText(r.label()) end
+                if type(r.hint) == "function" then row.hint:SetText(r.hint()) end
+                local alpha = r.off and r.off() and OFF_ALPHA or 1
+                row.label:SetAlpha(alpha)
+                if row.hint then row.hint:SetAlpha(alpha) end
+            end)
+            return row
+        end
+        function box:Check(r)
+            local row = self:Row(r, 18)
+            local b = kit:Tick(row, { get = r.get, set = r.set, off = r.off })
+            b:SetPoint("RIGHT", -IN, 0)
+            b:SetHitRectInsets(-(w - 2 * IN - 18), -IN, -8, -8) -- the whole row ticks it
+            if r.tip then kit:Tip(b, r.label, r.tip) end
+            b.label, b.hint = row.label, row.hint
+            return b, row
+        end
+        function box:Slider(r)
+            local row = self:Row(r, 204)
+            local value = kit:Words(row, "GameFontHighlight", "accent")
+            value:SetPoint("RIGHT", -IN, 0)
+            value:SetJustifyH("RIGHT")
+            local s = NewSlider(row, r, 150, value)
+            s:SetPoint("RIGHT", -IN - 54, 0)
+            s.label = row.label
+            return s, row
+        end
+        function box:Dropdown(r)
+            local row = self:Row(r, r.wide or 190)
+            local dd = NewDropdown(row, r, r.wide or 190)
+            dd:SetPoint("RIGHT", -IN, 0)
+            return dd, row
+        end
+        function box:Button(r)
+            local b = kit:Button(box, { label = r.button, tip = r.tip, click = r.click, width = r.width })
+            local row = self:Row(r, b:GetWidth())
+            b:SetParent(row)
+            b:SetPoint("RIGHT", -IN, 0)
+            if r.off then kit:OnRefresh(function() kit:Enable(b, not r.off()) end) end
+            return b, row
+        end
+        function box:Done()
+            self:SetHeight(down + 1)
+            return y - down - 10, self
+        end
+        return box
     end
 
     return kit

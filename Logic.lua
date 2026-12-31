@@ -1366,6 +1366,51 @@ end
 -- The Window settings page, back to how dBag ships it (the Reset window to
 -- defaults button). Everything else (theme, categories, pins, sorting...) is
 -- left as it is. The window's position is put back separately.
+-- Opening the bags at a vendor, the Auction House and a mailbox was one tick
+-- (openAtVendor) until the settings pages had a tick for each. The two new ones
+-- stay unsaved, and follow the old tick, until the player changes any of the
+-- three: so nothing changes for a player who never touches them, or whose
+-- dCore still shows the one tick.
+Logic.OPEN_KEYS = { vendor = "openAtVendor", ah = "openAtAH", mail = "openAtMail" }
+function Logic.OpensAt(db, place)
+    -- the bank: always while dBag shows it, as there's no other window for it
+    if place == "bank" then return (db.useBank or db.openAtBank == true) and true or false end
+    local v = db[Logic.OPEN_KEYS[place]]
+    if v == nil then v = db.openAtVendor end
+    return v and true or false
+end
+function Logic.SetOpensAt(db, place, on)
+    on = on and true or false
+    if place == "bank" then db.openAtBank = on; return end
+    local was = db.openAtVendor and true or false
+    for _, key in pairs(Logic.OPEN_KEYS) do
+        if db[key] == nil then db[key] = was end
+    end
+    db[Logic.OPEN_KEYS[place]] = on
+end
+
+-- A coin on what Auto-sell will sell at the next vendor: anything in Vendor,
+-- while Auto-sell is on and Vendor isn't hidden (a hidden one sells nothing)
+function Logic.ShowsCoin(db, cat, locked)
+    return (db.junkCoin and db.autoSell and cat == "vendor" and not locked and not db.catHidden.vendor) and true or false
+end
+
+-- Each settings page's own settings, for its "Reset this page". The Bag window
+-- page has ResetWindow, with its Undo; Categories has its own two buttons.
+Logic.PAGE_KEYS = {
+    General = { "openAtVendor", "openAtAH", "openAtMail", "openAtBank", "closeOnPlace", "useBank", "debug" },
+    Icons = { "showIlvl", "showUpgrade", "showBoe", "newGlow", "junkCoin" },
+    Vendor = { "autoSell", "vendorGearQuality", "vendorGearIlvl" },
+    Characters = { "mailTo", "showCounts" },
+    Ammo = { "ammoWarn", "ammoBuy", "ammoBuyID", "ammoKeep" },
+}
+function Logic.ResetPage(db, defaults, page)
+    for _, k in ipairs(Logic.PAGE_KEYS[page] or {}) do db[k] = defaults[k] end
+    if page == "Shortcuts" then
+        for _, action in ipairs(Logic.SHORTCUTS) do db.keys[action] = Logic.SHORTCUT_DEFAULTS[action] end
+    end
+end
+
 Logic.WINDOW_KEYS = { "slotSize", "headerSize", "scale", "bgAlpha", "locked", "point" }
 function Logic.ResetWindow(db, defaults)
     for _, k in ipairs(Logic.WINDOW_KEYS) do db[k] = defaults[k] end

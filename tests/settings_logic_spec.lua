@@ -51,3 +51,86 @@ describe("the Window page", function()
         assert.equal(37, s.slotSize)
     end)
 end)
+
+describe("opening the bags at each place", function()
+    local function DB(t) t.catHidden = t.catHidden or {}; return t end
+    it("follows the one old tick until any of the three is changed", function()
+        for _, was in ipairs({ true, false }) do
+            local db = DB({ openAtVendor = was })
+            for _, place in ipairs({ "vendor", "ah", "mail" }) do assert.equal(was, Logic.OpensAt(db, place)) end
+            db.openAtVendor = not was -- the one tick, on an older dCore's page
+            for _, place in ipairs({ "vendor", "ah", "mail" }) do assert.equal(not was, Logic.OpensAt(db, place)) end
+            assert.is_nil(db.openAtAH); assert.is_nil(db.openAtMail)
+        end
+    end)
+
+    it("changes only the place that was ticked", function()
+        local db = DB({ openAtVendor = true })
+        Logic.SetOpensAt(db, "ah", false)
+        assert.same({ true, false, true }, { Logic.OpensAt(db, "vendor"), Logic.OpensAt(db, "ah"), Logic.OpensAt(db, "mail") })
+        Logic.SetOpensAt(db, "vendor", false)
+        assert.same({ false, false, true }, { Logic.OpensAt(db, "vendor"), Logic.OpensAt(db, "ah"), Logic.OpensAt(db, "mail") })
+        Logic.SetOpensAt(db, "mail", false); Logic.SetOpensAt(db, "ah", true)
+        assert.same({ false, true, false }, { Logic.OpensAt(db, "vendor"), Logic.OpensAt(db, "ah"), Logic.OpensAt(db, "mail") })
+    end)
+
+    it("always opens at the bank while dBag shows it, and beside Blizzard's only when asked", function()
+        assert.is_true(Logic.OpensAt(DB({ useBank = true }), "bank"))
+        assert.is_true(Logic.OpensAt(DB({ useBank = true, openAtBank = false }), "bank"))
+        assert.is_false(Logic.OpensAt(DB({ useBank = false }), "bank")) -- as before the tick existed
+        local db = DB({ useBank = false })
+        Logic.SetOpensAt(db, "bank", true)
+        assert.is_true(Logic.OpensAt(db, "bank")); assert.is_nil(db.openAtAH)
+    end)
+end)
+
+describe("the coin on junk", function()
+    local function DB(t) t.catHidden = t.catHidden or {}; return t end
+    it("is on what Auto-sell will sell, and nothing else", function()
+        local on = DB({ junkCoin = true, autoSell = true })
+        assert.is_true(Logic.ShowsCoin(on, "vendor", false))
+        assert.is_false(Logic.ShowsCoin(on, "misc", false))
+        assert.is_false(Logic.ShowsCoin(on, "vendor", true)) -- locked: never sold
+        assert.is_false(Logic.ShowsCoin(DB({ junkCoin = true, autoSell = false }), "vendor", false))
+        assert.is_false(Logic.ShowsCoin(DB({ junkCoin = false, autoSell = true }), "vendor", false))
+        assert.is_false(Logic.ShowsCoin(DB({ junkCoin = true, autoSell = true, catHidden = { vendor = true } }), "vendor", false))
+    end)
+end)
+
+describe("Reset this page", function()
+    local defaults = { openAtVendor = true, closeOnPlace = true, useBank = true, debug = false, showIlvl = true, showUpgrade = true,
+        showBoe = true, newGlow = false, junkCoin = true, autoSell = false, vendorGearQuality = -1, vendorGearIlvl = 0,
+        mailTo = "", showCounts = true, ammoWarn = 200, ammoBuy = false, ammoBuyID = "current", ammoKeep = "fill", slotSize = 37 }
+    local function Changed()
+        return { openAtVendor = false, openAtAH = true, openAtMail = false, openAtBank = true, closeOnPlace = false, useBank = false, debug = true,
+            showIlvl = false, junkCoin = false, autoSell = true, vendorGearQuality = 2, vendorGearIlvl = 30, mailTo = "Alt", showCounts = false,
+            ammoWarn = 0, ammoBuy = true, ammoBuyID = 5, ammoKeep = 1000, slotSize = 44, locks = { [5] = true }, assign = { [7] = "vendor" },
+            keys = { ah = "off", vendor = "off", mail = "off", keep = "off" } }
+    end
+    it("puts back that page's settings and no other page's", function()
+        for page, keys in pairs(Logic.PAGE_KEYS) do
+            local db, was = Changed(), Changed()
+            Logic.ResetPage(db, defaults, page)
+            local mine = {}
+            for _, k in ipairs(keys) do mine[k] = true; assert.equal(defaults[k], db[k], page .. " " .. k) end
+            for k, v in pairs(was) do if not mine[k] then assert.same(v, db[k], page .. " left " .. k) end end
+        end
+    end)
+
+    it("goes back to following one tick for opening the bags", function()
+        local db = Changed()
+        Logic.ResetPage(db, defaults, "General")
+        db.catHidden = {}
+        assert.same({ true, true, true, true }, { Logic.OpensAt(db, "vendor"), Logic.OpensAt(db, "ah"), Logic.OpensAt(db, "mail"), Logic.OpensAt(db, "bank") })
+    end)
+
+    it("puts the click shortcuts back, and leaves locked items and hand-sorted ones alone on every page", function()
+        local db = Changed()
+        Logic.ResetPage(db, defaults, "Shortcuts")
+        assert.same(Logic.SHORTCUT_DEFAULTS, db.keys)
+        for _, page in ipairs({ "General", "Icons", "Vendor", "Characters", "Ammo", "Shortcuts" }) do
+            Logic.ResetPage(db, defaults, page)
+            assert.same({ [5] = true }, db.locks); assert.same({ [7] = "vendor" }, db.assign)
+        end
+    end)
+end)

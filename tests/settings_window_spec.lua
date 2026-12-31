@@ -51,6 +51,7 @@ local function Open(class, page, db, opts)
     helper.LoadDCore(env)
     for k, v in pairs(opts and opts.ns or {}) do ns[k] = v end
     forever.Load(game, "Settings.lua", ns)
+    forever.Load(game, "SettingsBoxes.lua", ns)
     ns.ToggleSettings()
     return made, db, env.dCore, env
 end
@@ -105,7 +106,10 @@ describe("the settings window", function()
         for _, page in ipairs({ "General", "Window", "Icons", "Categories", "Shortcuts", "Ammo", "Characters", "Vendor" }) do
             local _, _, d = Open("HUNTER", page, nil, { ns = { SECTIONS = TWELVE, CAT_COLOR = COLOURS, DEFAULT_CAT_TITLE = {} } })
             assert.same({ "dBag", page }, { d.SettingsPage() })
-            assert.is_true(d.SettingsWindow().page.bottom >= -528, page .. " ends at " .. d.SettingsWindow().page.bottom)
+            -- a newer dCore's window scrolls a long page. An older one had to have room for it
+            local bottom = d.SettingsWindow().page.bottom
+            assert.is_number(bottom, page)
+            if helper.Old() then assert.is_true(bottom >= -528, page .. " ends at " .. bottom) end
         end
     end)
 

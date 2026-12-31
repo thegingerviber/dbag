@@ -48,6 +48,8 @@ local defaults = {
     showEmptySlots = true, -- item shortcuts live in `keys` (Logic.SHORTCUT_DEFAULTS)
     closeOnPlace = true,   -- close the bags after using a camp item, so placing it isn't blocked
     newGlow = false,                          -- Blizzard's "new item" glow
+    junkCoin = true,                          -- a coin on what Auto-sell will sell
+    -- openAtAH, openAtMail and openAtBank have no value here: see Logic.OpensAt
     sidebar = true,                           -- category list down the left
     showCounts = true,                        -- item counts from your characters in tooltips
     ammoWarn = 200,                           -- hunter low-ammo warning (0 = off)
@@ -60,6 +62,8 @@ local defaults = {
     vendorGearQuality = -1, vendorGearIlvl = 0,                  -- Selling rule for gear (off)
     minimap = { angle = 200, hide = false },
 }
+
+ns.DEFAULTS = defaults -- for a settings page's "Reset this page"
 
 local SECTIONS = {
     { id = "pinned", title = L["Pinned"],        short = L["Pinned"], icon = "Interface\\Icons\\Ability_Hunter_EagleEye" },
@@ -414,6 +418,11 @@ local function GetButton(bag, slot)
     o.boe:SetPoint("BOTTOMLEFT", 2, 2)
     o.boe:SetText("BoE")
     o.boe:SetTextColor(0.4, 0.8, 1)
+    o.coin = b:CreateTexture(nil, "OVERLAY", nil, 2) -- in the BoE label's corner, and instead of it
+    o.coin:SetSize(13, 13)
+    o.coin:SetPoint("BOTTOMLEFT", 2, 2)
+    o.coin:SetTexture("Interface\\MoneyFrame\\UI-GoldIcon")
+    o.coin:Hide()
     o.up = b:CreateTexture(nil, "OVERLAY", nil, 2)
     o.up:SetSize(14, 14)
     o.up:SetPoint("TOPRIGHT", -1, -1)
@@ -555,7 +564,7 @@ local function UpdateButton(b, e, showDot)
         SetCount_(b, 0)
         SetItemButtonDesaturated(b, false)
         SetQuality_(b, nil)
-        o.ilvl:Hide(); o.up:Hide(); o.boe:Hide()
+        o.ilvl:Hide(); o.up:Hide(); o.boe:Hide(); o.coin:Hide()
         o.dot:Hide(); o.dotRing:Hide()
         b:SetAlpha(filter and 0.5 or 1)
         return
@@ -589,7 +598,10 @@ local function UpdateButton(b, e, showDot)
         local ok, bound = pcall(C_Item.IsBound, ItemLocation:CreateFromBagAndSlot(e.bag, e.slot))
         if ok and bound then boe = false end
     end
-    o.boe:SetShown(boe and true or false)
+    -- only what's in your bags sells: not the bank, nor another character's things
+    local coin = not snap and e.bag >= 0 and e.bag <= (NUM_BAG_SLOTS or 4) and Logic.ShowsCoin(dbagDB, e.cat, e.locked)
+    o.coin:SetShown(coin)
+    o.boe:SetShown(boe and not coin and true or false)
 
     local col = showDot and ns.CAT_COLOR[e.cat]
     if col then o.dot:SetVertexColor(col[1], col[2], col[3], 1) end
@@ -2179,7 +2191,7 @@ end
 
 function handlers.MERCHANT_SHOW()
     ns.atVendor = true -- locked items are covered (Lock.lua)
-    if dbagDB.openAtVendor or dbagDB.autoSell then Show() end
+    if Logic.OpensAt(dbagDB, "vendor") or dbagDB.autoSell then Show() end
     RequestRefresh()
     -- after any selling, and once the vendor's list has loaded
     local function BuyAmmo()
@@ -2272,9 +2284,12 @@ function handlers.QUEST_LOG_UPDATE()
     questTimer = C_Timer.NewTimer(2, function() questTimer = nil; RequestRefresh() end)
 end
 
-local openedByBank = false
+local openedByBank, besideBank = false, false
 function handlers.BANKFRAME_OPENED()
-    if not dbagDB.useBank then return end
+    if not dbagDB.useBank then -- Blizzard's bank window: the bags beside it, if asked for
+        if Logic.OpensAt(dbagDB, "bank") then besideBank = true; Show() end
+        return
+    end
     bankOpen = true
     openedByBank = not main:IsShown()
     snap = nil
@@ -2284,6 +2299,7 @@ function handlers.BANKFRAME_OPENED()
 end
 
 function handlers.BANKFRAME_CLOSED()
+    if besideBank then besideBank = false; Hide() end
     if not bankOpen then return end
     bankOpen = false
     if not snap then ns.SetSource("bags") end
@@ -2293,18 +2309,18 @@ end
 function handlers.MERCHANT_CLOSED()
     ns.atVendor = false
     RequestRefresh()
-    if dbagDB.openAtVendor then Hide() end
+    if Logic.OpensAt(dbagDB, "vendor") then Hide() end
 end
 
 function handlers.AUCTION_HOUSE_SHOW()
     ahOpen = true
-    if dbagDB.openAtVendor then Show() end
+    if Logic.OpensAt(dbagDB, "ah") then Show() end
     RequestRefresh()
 end
 
 function handlers.AUCTION_HOUSE_CLOSED()
     ahOpen = false
-    if dbagDB.openAtVendor then Hide() end
+    if Logic.OpensAt(dbagDB, "ah") then Hide() end
 end
 
 

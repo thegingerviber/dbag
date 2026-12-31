@@ -302,7 +302,7 @@ for _, e in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "MAIL_SEND_SUCCESS", "MAIL_FAIL
 f:SetScript("OnEvent", function(_, event, a, b)
     if event == "MAIL_SHOW" then
         mailOpen = true
-        if dbagDB and dbagDB.openAtVendor and ns.ShowBags then ns.ShowBags() end
+        if dbagDB and ns.Logic.OpensAt(dbagDB, "mail") and ns.ShowBags then ns.ShowBags() end
         if ns.Refresh then ns.Refresh() end
         if ns.Picking() then ns.RefreshPost() -- it's open already, beside your bags: add the Send now buttons
         elseif #ns.MailQueue() > 0 then ns.ShowPost() end
