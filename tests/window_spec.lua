@@ -1374,8 +1374,10 @@ describe("update notes", function()
         local w = dCore.NewsWindow()
         assert.is_true(w:IsShown())
         local s = Section(w, "dBag")
-        -- these tests log in as 1.7.0, so the newer 1.8.0 notes are left out
-        assert.equal("1.7.0", s.entries[1].version); assert.equal(ns.CHANGELOG[2].notes, s.entries[1].notes)
+        -- these tests log in as 1.7.0, so newer notes are left out
+        local notes
+        for _, release in ipairs(ns.CHANGELOG) do if release.version == "1.7.0" then notes = release.notes end end
+        assert.equal("1.7.0", s.entries[1].version); assert.equal(notes, s.entries[1].notes)
         assert.equal("1.6.1", s.entries[2].version); assert.equal(2, #s.entries)
         assert.equal("1.7.0", db.seenVersion)
         local again, _, _, same = LogIn(db)

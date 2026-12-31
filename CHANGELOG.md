@@ -1,5 +1,13 @@
 Versions follow [semantic versioning](https://semver.org): the middle number moves for new features, the last for fixes alone. The newest version is at the top.
 
+### 1.9.0
+
+For WoW: Forever (interface 16001). Needs dCore 0.7.0 for the new settings pages.
+
+- **Settings:** Clearer pages, most with a Reset this page button.
+- **Open your bags at:** Separate ticks for vendors, the Auction House, mailboxes and the bank.
+- **Coin on junk:** A gold coin marks what Auto-sell will sell next.
+
 ### 1.8.0
 
 For WoW: Forever (interface 16001). **Needs dCore 0.6.0.** Update both, then restart WoW fully.

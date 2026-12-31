@@ -13,6 +13,14 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.9.0", date = "January 2027",
+        notes = {
+            "Settings: Clearer pages, most with a Reset this page button.",
+            "Open your bags at: Separate ticks for vendors, the Auction House, mailboxes and the bank.",
+            "Coin on junk: A gold coin marks what Auto-sell will sell next.",
+        },
+    },
+    {
         version = "1.8.0", date = "December 2026",
         notes = {
             "Update dCore as well, then restart WoW fully.",
