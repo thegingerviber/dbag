@@ -35,13 +35,6 @@ function ns.FitBack(tex)
     if tex.picture then tex:SetTexCoord(dCore.Cover(tex:GetWidth(), tex:GetHeight())) end
 end
 
-local dressed = {}
--- Window scale changed: each window's X is sized again, shown or not, and nothing
--- else is redrawn, so it's safe while the slider's being dragged
-function ns.SizeCloseButtons()
-    for _, f in ipairs(dressed) do f.SizeClose() end
-end
-
 -- Makes `f` follow the theme. Call it after setting f's own OnShow.
 --   opts.title: its title   opts.edge: border width when there's no painted frame
 --   opts.back: its painted background, for themes that have them (ns.PaintBack)
@@ -68,18 +61,10 @@ function ns.DressWindow(f, opts)
         face = dCore.IconButton(close, "Close")
         close:SetScript("OnClick", function() f:Hide() end)
     end
-    close:SetSize(ns.Logic.CLOSE_SIZE, ns.Logic.CLOSE_SIZE) -- the bag window's, whatever dCore makes it
+    -- 22 like the bag window's, whatever dCore makes it. It doesn't follow Window scale:
+    -- these windows don't resize with it, so nothing on them does (Dave, 31 December)
+    close:SetSize(ns.Logic.CLOSE_SIZE, ns.Logic.CLOSE_SIZE)
     ns.Themed(function(th) face:Paint(th) end)
-    -- The same size on screen as the bag window's X, which follows Window scale. Its
-    -- place is counted in the button's own scale, so it's divided to stay where it was.
-    local closeX, closeY = -18, -18
-    local function SizeClose()
-        local k = dbagDB.scale or 1
-        close:SetScale(k)
-        close:ClearAllPoints()
-        close:SetPoint("CENTER", f, "TOPRIGHT", closeX / k, closeY / k)
-    end
-    f.SizeClose = SizeClose
     close:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(CLOSE or ns.L["Close"], 1, 1, 1)
@@ -144,13 +129,12 @@ function ns.DressWindow(f, opts)
         bg:SetPoint("BOTTOMRIGHT", -fill[2], fill[4])
         ns.PaintBack(bg, opts.back, th, 1) -- solid, so nothing behind shows through
         f.backFill = fill
-        closeX, closeY = x, y
-        SizeClose()
+        close:ClearAllPoints()
+        close:SetPoint("CENTER", f, "TOPRIGHT", x, y)
         close:SetFrameLevel(f:GetFrameLevel() + 20) -- above the art
         if opts.paint then opts.paint(th) end
     end
     f.Dress, f.back, f.closeButton = Dress, bg, close
-    dressed[#dressed + 1] = f
     f:HookScript("OnShow", Dress)
     local function Redo() if f:IsShown() then Dress() end end
     ns.Themed(Redo)

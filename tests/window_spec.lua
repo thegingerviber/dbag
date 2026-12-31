@@ -1545,20 +1545,20 @@ describe("a window's close button", function()
                 for _, f in ipairs(windows) do
                     local close = f.closeButton
                     assert.is_true(f:IsShown() and close:IsShown(), th.id)
-                    assert.same({ 22, 22 }, close.size); assert.equal(1, close.scaled)
+                    assert.same({ 22, 22 }, close.size); assert.is_nil(close.scaled)
                     assert.same({ "CENTER", f, "TOPRIGHT" }, { close.at[1], close.at[2], close.at[3] })
                 end
             end
         end
-        -- it follows Window scale, as the bag window's X does, and stays where it was on screen
+        -- Window scale changes nothing on these windows: they don't resize with it
         local db = game.env.dbagDB
         for _, f in ipairs(windows) do
             local close = f.closeButton
             local x, y = close.at[4], close.at[5]
-            for _, try in ipairs({ { 1.25, 1.25 }, { 0.9, 0.9 }, { 0.6, 0.6 }, { 0.65, 0.65 }, { 1, 1 } }) do
-                db.scale = try[1]; ns.ApplyLook()
-                assert.equal(try[2], close.scaled)
-                assert.is_true(math.abs(close.at[4] * try[2] - x) < 1e-9 and math.abs(close.at[5] * try[2] - y) < 1e-9)
+            for _, scale in ipairs({ 1.25, 0.6, 0.9, 1 }) do
+                db.scale = scale; ns.ApplyLook()
+                assert.same({ 22, 22 }, close.size); assert.is_nil(close.scaled)
+                assert.same({ x, y }, { close.at[4], close.at[5] })
             end
         end
         for _, f in ipairs(windows) do f.closeButton:Click(); assert.is_false(f:IsShown()) end

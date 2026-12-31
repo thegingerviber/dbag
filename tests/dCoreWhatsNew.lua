@@ -40,6 +40,14 @@ local RECENT = 3                   -- releases of each addon, when it's opened b
 -- dCore's own notes, newest first
 dCore.NOTES = {
     {
+        version = "0.6.0", date = "December 2026",
+        notes = {
+            "What's New: Update notes from the suite now come in one window, with a section for each addon.",
+            "Feedback / Report an Issue: A new page in the settings window for any issues or feedback, no account or name needed.",
+            "Settings tabs: New look on the Blizzard theme.",
+        },
+    },
+    {
         version = "0.5.0", date = "December 2026",
         notes = {
             "First release: the shared look for dBag and other future addons.",
@@ -202,7 +210,7 @@ local function Build()
     f.keep:SetPoint("BOTTOMLEFT", PAD, 24)
     kit:Words(f.keep, "GameFontHighlightSmall", "text", "Show after updates"):SetPoint("LEFT", 25, 0)
     dCore.OnWantNews(function() kit:Refresh() end)
-    kit:Tip(f.keep, "Show after updates", "Untick to stop this window opening by itself after an update, for every addon.")
+    kit:Tip(f.keep, "Show after updates", "Untick to stop this window opening by itself after an update, for every addon in the suite.")
 
     f.Draw, f.dressed = dCore.DressWindow(f, { title = "What's New", paint = function(t)
         Layout()

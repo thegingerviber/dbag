@@ -9,7 +9,7 @@
 
 local ADDON = ...
 
-dCore = { VERSION = "0.5.0" } -- must match ## Version in dCore.toc
+dCore = { VERSION = "0.6.0" } -- must match ## Version in dCore.toc
 local dCore = dCore
 
 ----------------------------------------------------------------------

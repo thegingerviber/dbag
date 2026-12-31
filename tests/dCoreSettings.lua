@@ -117,7 +117,7 @@ end
 
 local function LookPage(page, y)
     y = kit:Dropdown(page, 0, y, {
-        label = "Theme", hint = #addons > 1 and "This character, in every addon" or "This character only",
+        label = "Theme", hint = #addons > 1 and "This character, in every addon in the suite" or "This character only",
         tip = "Colours and artwork: Blizzard's own look, or a painted one for a class, race or faction. Each character keeps its own.",
         options = Themes, get = function() return dCore.LookTheme().id end, set = function(id) dCore.PickLook({ theme = id }) end,
     })

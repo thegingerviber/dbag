@@ -1556,7 +1556,6 @@ end
 
 local function ApplyLook()
     main:SetScale(dbagDB.scale or 1)
-    ns.SizeCloseButtons() -- other windows' X follows the bag window's
     ns.ApplyTheme()
 end
 
