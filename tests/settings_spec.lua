@@ -169,7 +169,7 @@ describe("auto-size window (KAN-52)", function()
         for rowW = 400, 800, 10 do for w = 240, 1400, 5 do
             k.rowW = rowW
             local x, y, header, room = L2.PlainTop(w, k)
-            local buttons = w - 22 - (22 + 36 + 3 * 22 + 4 * 3) -- search, envelope, sort, lock, cog
+            local buttons = w - 22 - (22 + 36 + 4 * 22 + 5 * 3) -- search, envelope, sort, lock, cog, X
             if room then assert.is_true(room >= 8); assert.equal(buttons - x - rowW, room)
             else assert.is_true(buttons - 22 - rowW < 8) end
             assert.is_true(x >= 58 or y >= 52, "under the bag picture") -- it reaches 56 across and 50 down
@@ -177,7 +177,7 @@ describe("auto-size window (KAN-52)", function()
             assert.equal(buttons - 64 - rowW >= 8, y == 32)
         end end
         k.rowW = 490 -- Dave's; the window as dBag ships it is 760 wide
-        assert.same({ 64, 32, 74, 48 }, { L2.PlainTop(760, k) })
+        assert.same({ 64, 32, 74, 23 }, { L2.PlainTop(760, k) })
     end)
 
     it("lets the window shrink with the columns (no gap down the right)", function()

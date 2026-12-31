@@ -14,3 +14,14 @@ describe("a report", function()
         assert.same({}, Logic.LogForReport({}, 40))
     end)
 end)
+
+describe("the X on other windows", function()
+    it("is as big on screen as the bag window's, but never too small to hit", function()
+        for scale = 0.6, 1.2501, 0.05 do
+            local across = 22 * Logic.CloseScale(scale)
+            assert.is_true(across >= 18 - 1e-9)
+            if scale * 22 >= 18 then assert.is_true(math.abs(across - 22 * scale) < 1e-9) end
+        end
+        assert.equal(1, Logic.CloseScale(nil))
+    end)
+end)

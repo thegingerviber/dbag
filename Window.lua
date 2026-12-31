@@ -35,6 +35,12 @@ function ns.FitBack(tex)
     if tex.picture then tex:SetTexCoord(dCore.Cover(tex:GetWidth(), tex:GetHeight())) end
 end
 
+local dressed = {}
+-- Window scale changed: each open window's X is sized again
+function ns.SizeCloseButtons()
+    for _, f in ipairs(dressed) do if f:IsShown() then f.Dress() end end
+end
+
 -- Makes `f` follow the theme. Call it after setting f's own OnShow.
 --   opts.title: its title   opts.edge: border width when there's no painted frame
 --   opts.back: its painted background, for themes that have them (ns.PaintBack)
@@ -59,9 +65,9 @@ function ns.DressWindow(f, opts)
     else
         close = CreateFrame("Button", nil, f)
         face = dCore.IconButton(close, "Close")
-        close:SetSize(24, 24)
         close:SetScript("OnClick", function() f:Hide() end)
     end
+    close:SetSize(ns.Logic.CLOSE_SIZE, ns.Logic.CLOSE_SIZE) -- the bag window's, whatever dCore makes it
     ns.Themed(function(th) face:Paint(th) end)
     close:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -127,12 +133,16 @@ function ns.DressWindow(f, opts)
         bg:SetPoint("BOTTOMRIGHT", -fill[2], fill[4])
         ns.PaintBack(bg, opts.back, th, 1) -- solid, so nothing behind shows through
         f.backFill = fill
+        -- the same size on screen as the bag window's X, which follows Window scale
+        local k = ns.Logic.CloseScale(dbagDB.scale)
+        close:SetScale(k)
         close:ClearAllPoints()
-        close:SetPoint("CENTER", f, "TOPRIGHT", x, y)
+        close:SetPoint("CENTER", f, "TOPRIGHT", x / k, y / k)
         close:SetFrameLevel(f:GetFrameLevel() + 20) -- above the art
         if opts.paint then opts.paint(th) end
     end
     f.Dress, f.back, f.closeButton = Dress, bg, close
+    dressed[#dressed + 1] = f
     f:HookScript("OnShow", Dress)
     local function Redo() if f:IsShown() then Dress() end end
     ns.Themed(Redo)

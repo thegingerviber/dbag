@@ -665,17 +665,25 @@ end
 
 -- The top of a window in Blizzard's own frame, w wide. The tabs start beside
 -- the round bag picture, close under the title bar, with the buttons at the far
--- end of their row (the X, dBag's own, stays in the frame's corner). Too narrow for that and
+-- end of their row, the X last (Dave, 31 December). Too narrow for that and
 -- the tabs go under the picture instead; narrower still, and the buttons go to
 -- the title bar as well, so the window never has to grow.
 -- Returns rowX, rowY (the tabs' top left corner, down from the window's top),
 -- headerH (where the items start) and room (the space between the tabs and the
 -- buttons, or nil when the buttons are in the title bar).
 Logic.CLOSE_W = 25 -- the X and the gap beside it, counted in k.buttonsW
+
+-- The X on Settings, What's New and the report window is the same size on screen
+-- as the bag window's, which is 22 at the Window scale setting (60% to 125%).
+-- Returns the scale for a 22 button there. Never under 18 across: too small to hit.
+Logic.CLOSE_SIZE, Logic.CLOSE_LEAST = 22, 18
+function Logic.CloseScale(scale)
+    return math.max(Logic.CLOSE_LEAST / Logic.CLOSE_SIZE, scale or 1)
+end
 Logic.PLAIN_TOP = { rowX = 64, rowY = 32, headerH = 74 }
 function Logic.PlainTop(w, k)
     local P = Logic.PLAIN_TOP
-    local free = w - k.PADDING - k.rowW - (k.buttonsW - Logic.CLOSE_W)
+    local free = w - k.PADDING - k.rowW - k.buttonsW
     if free - P.rowX >= 8 then return P.rowX, P.rowY, P.headerH, free - P.rowX end
     local room = free - k.PADDING
     return k.PADDING, k.BORDER + k.TITLE_H + 12, k.HEADER_H, room >= 8 and room or nil

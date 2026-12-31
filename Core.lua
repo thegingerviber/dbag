@@ -1149,8 +1149,8 @@ local ART_K = { BORDER = BORDER, TITLE_H = TITLE_H, PADDING = PADDING, HEADER_H 
     SIDE_BOTTOM = FOOTER_H + 8, buttonsW = 161, footerLeftW = 230, footerRightW = 130, textH = 12, gap = 3,
     rowW = 540 } -- the view tabs, Bags/Bank and character picker together
 -- The tabs row in its usual place, below the title bar. In Blizzard's frame
--- the buttons sit at the end of that row, as on painted themes, and only the X
--- stays in the corner (Logic.PlainTop, for a window w wide).
+-- the buttons sit at the end of that row, as on painted themes, the X last
+-- (Logic.PlainTop, for a window w wide). Too narrow, and they're all in the title bar.
 local TOOLBAR_Y = -(BORDER + TITLE_H + 12)
 local function PlaceToolbar(w)
     if not main.tabBox then return end
@@ -1163,12 +1163,15 @@ local function PlaceToolbar(w)
     main.tabBox:ClearAllPoints()
     main.tabBox:SetPoint("TOPLEFT", rowX, -rowY)
     scan.barRoom = room -- nil: the buttons are in the title bar, away from the tabs
-    main.gear:ClearAllPoints() -- the other buttons follow the cog
-    if room then
-        main.gear:SetPoint("RIGHT", main, "TOPRIGHT", -PADDING, -rowY - 15) -- half the tabs' height
-    else
-        main.gear:SetPoint("RIGHT", main.closeButton, "LEFT", -3, 0)
+    if native then
+        local close = main.closeButton
+        close:ClearAllPoints()
+        if room then close:SetPoint("RIGHT", main, "TOPRIGHT", -PADDING, -rowY - 15) -- half the tabs' height
+        elseif native.CloseButton then close:SetPoint("CENTER", native.CloseButton, "CENTER") -- where the game's X would be
+        else close:SetPoint("TOPRIGHT", -3, -1) end
     end
+    main.gear:ClearAllPoints() -- the other buttons follow the cog, which follows the X
+    main.gear:SetPoint("RIGHT", main.closeButton, "LEFT", -3, 0)
 end
 local artCache = setmetatable({}, { __mode = "k" }) -- per theme: minimum width, and layouts by size
 local function ArtMinW(set)
@@ -1553,6 +1556,7 @@ end
 
 local function ApplyLook()
     main:SetScale(dbagDB.scale or 1)
+    ns.SizeCloseButtons() -- other windows' X follows the bag window's
     ns.ApplyTheme()
 end
 
@@ -1974,14 +1978,11 @@ local function CreateMainFrame()
                 if part and part.GetFrameLevel then top = math.max(top, part:GetFrameLevel() + 5) end
             end
         end
-        chrome:SetFrameLevel(top)
-        if useNative then -- dBag's own X, in the corner where the game's would be, above the frame
+        if useNative then -- dBag's own X, above the frame; PlaceToolbar puts it at the end of the buttons
             close:Show()
             close:SetFrameLevel(top)
-            close:ClearAllPoints()
-            if native.CloseButton then close:SetPoint("CENTER", native.CloseButton, "CENTER")
-            else close:SetPoint("TOPRIGHT", -3, -1) end
         end
+        chrome:SetFrameLevel(top)
         ns.PaintBack(bg, "BackBags", th, dbagDB.bgAlpha or 0.97)
         Gradient(shade, "VERTICAL", 0, 0, 0, 0.30, 0)
         band.TOP:SetVertexColor(unpack(th.trim)); band.LEFT:SetVertexColor(unpack(th.trim))

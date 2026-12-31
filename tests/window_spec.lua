@@ -575,11 +575,11 @@ end)
 
 describe("the buttons on Blizzard's theme", function()
     after_each(function() SCREEN.w = 1365 end)
-    -- where the cog is; search, the envelope, sort and the lock follow it
+    -- where the X is; the cog, search, the envelope, sort and the lock follow it
     local function Watch(main)
         local at = {}
-        rawset(main.gear, "ClearAllPoints", function() at.point = nil end)
-        rawset(main.gear, "SetPoint", function(_, ...)
+        rawset(main.closeButton, "ClearAllPoints", function() at.point = nil end)
+        rawset(main.closeButton, "SetPoint", function(_, ...)
             assert.is_nil(at.point, "placed twice without clearing")
             at.point = { ... }
         end)
@@ -599,7 +599,7 @@ describe("the buttons on Blizzard's theme", function()
             for _, th in ipairs(ns.THEMES) do
                 ns.SetTheme(th.id); game.RunTimers()
                 assert.equal(th.native or false, InRow(at, main), th.id)
-                if not th.native then assert.equal(main.closeButton, at.point[2], th.id) end
+                if not th.native then assert.equal("RIGHT", at.point[1], th.id) end
             end
         end
         assert.same({}, errors)
@@ -610,12 +610,12 @@ describe("the buttons on Blizzard's theme", function()
         ns.ShowBags(); game.RunTimers()
         local main, db = ns.bagWindow, game.env.dbagDB
         ns.SetTheme("blizzard"); game.RunTimers()
-        local at, X = Watch(main), main.closeButton
+        local at = Watch(main)
         local width
         rawset(main, "SetSize", function(_, w) width = w end)
         db.sidebar, SCREEN.w = false, 300
         ns.Refresh(); game.RunTimers()
-        assert.equal(X, at.point[2]); assert.equal(104, ns.TopFor(width))
+        assert.same({ "TOPRIGHT", -3, -1 }, at.point); assert.equal(104, ns.TopFor(width)) -- the title bar's corner
         local cols, size = ns.ShownSize()
         assert.equal(22 + cols * (size + 4) - 4 + 22, width) -- and it isn't made any wider
         SCREEN.w = 1365
@@ -1528,6 +1528,7 @@ describe("a window's close button", function()
             local f = create(kind, name, parent, template, ...)
             rawset(f, "SetSize", function(self, w, h) rawset(self, "size", { w, h }) end)
             rawset(f, "SetPoint", function(self, ...) rawset(self, "at", { ... }) end)
+            rawset(f, "SetScale", function(self, k) rawset(self, "scaled", k) end)
             return f
         end
         forever.pictures = {}
@@ -1544,9 +1545,20 @@ describe("a window's close button", function()
                 for _, f in ipairs(windows) do
                     local close = f.closeButton
                     assert.is_true(f:IsShown() and close:IsShown(), th.id)
-                    assert.same({ 24, 24 }, close.size)
+                    assert.same({ 22, 22 }, close.size); assert.equal(1, close.scaled)
                     assert.same({ "CENTER", f, "TOPRIGHT" }, { close.at[1], close.at[2], close.at[3] })
                 end
+            end
+        end
+        -- it follows Window scale, as the bag window's X does, and stays where it was on screen
+        local db = game.env.dbagDB
+        for _, f in ipairs(windows) do
+            local close = f.closeButton
+            local x, y = close.at[4], close.at[5]
+            for _, try in ipairs({ { 1.25, 1.25 }, { 0.9, 0.9 }, { 0.6, 18 / 22 }, { 1, 1 } }) do
+                db.scale = try[1]; ns.ApplyLook()
+                assert.equal(try[2], close.scaled)
+                assert.is_true(math.abs(close.at[4] * try[2] - x) < 1e-9 and math.abs(close.at[5] * try[2] - y) < 1e-9)
             end
         end
         for _, f in ipairs(windows) do f.closeButton:Click(); assert.is_false(f:IsShown()) end
@@ -1563,19 +1575,28 @@ describe("a window's close button", function()
         ns.ShowBags(); game.RunTimers()
         local main = ns.bagWindow
         local close, at = main.closeButton, nil
+        local cog
         rawset(close, "SetPoint", function(_, ...) at = { ... } end)
+        rawset(main.gear, "SetPoint", function(_, ...) cog = { ... } end)
+        ns.SetTheme("blizzard"); game.RunTimers() -- so that every theme below is a change
         for _, withFrame in ipairs({ false, true }) do -- the game's frame may or may not come with an X
             if withFrame then rawset(main.native, "CloseButton", gameX) end
             for _ = 1, 2 do
                 for _, th in ipairs(ns.THEMES) do
                     ns.SetTheme(th.id); game.RunTimers()
                     assert.is_true(close:IsShown(), th.id)
-                    if th.native then
-                        assert.same(withFrame and { "CENTER", gameX, "CENTER" } or { "TOPRIGHT", -3, -1 }, at)
+                    if th.native then -- at the end of the buttons' row, the cog beside it
+                        assert.same({ "RIGHT", main, "TOPRIGHT", -22, -47 }, at)
                     end
+                    assert.same({ "RIGHT", close, "LEFT", -3, 0 }, cog)
                 end
             end
         end
+        -- too narrow for the row: all the buttons go up to the title bar, the X in the corner
+        ns.SetTheme("blizzard"); game.env.dbagDB.sidebar, SCREEN.w = false, 300
+        ns.Refresh(); game.RunTimers()
+        SCREEN.w = 1365
+        assert.same({ "CENTER", gameX, "CENTER" }, at); assert.same({ "RIGHT", close, "LEFT", -3, 0 }, cog)
         close:Click()
         assert.is_false(main:IsShown())
         assert.same({}, errors)
