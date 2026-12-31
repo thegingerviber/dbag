@@ -581,7 +581,8 @@ function dCore.IconButton(b, symbol, width)
 end
 
 -- A window's close button: dCore.CloseButton(parent, function() ... end), or with
--- no function it hides parent. Place it yourself; it's 24 square. dCore draws all
+-- no function it hides parent. Place it yourself; it's 22 square, the size of every
+-- icon button (dCore.ICON_BUTTON), so each X in the suite is the same. dCore draws all
 -- of it, on the Blizzard theme too (red, with a gold X, like dBag's bag window),
 -- so it doesn't depend on the game's own close button art, which may be missing
 -- or hidden by another addon. Returns the button and what ButtonFace does: call
@@ -589,8 +590,7 @@ end
 -- A dCore from before this doesn't have it, so check first.
 function dCore.CloseButton(parent, click)
     local b = CreateFrame("Button", nil, parent)
-    local face = dCore.IconButton(b, "Close")
-    b:SetSize(24, 24)
+    local face = dCore.IconButton(b, "Close") -- which sizes it
     b:SetScript("OnClick", function() if click then click() else parent:Hide() end end)
     return b, face
 end

@@ -675,11 +675,8 @@ Logic.CLOSE_W = 25 -- the X and the gap beside it, counted in k.buttonsW
 
 -- The X on Settings, What's New and the report window is the same size on screen
 -- as the bag window's, which is 22 at the Window scale setting (60% to 125%).
--- Returns the scale for a 22 button there. Never under 18 across: too small to hit.
-Logic.CLOSE_SIZE, Logic.CLOSE_LEAST = 22, 18
-function Logic.CloseScale(scale)
-    return math.max(Logic.CLOSE_LEAST / Logic.CLOSE_SIZE, scale or 1)
-end
+-- Every X is the same size, all the way down: Dave found it easy to hit at 60%.
+Logic.CLOSE_SIZE = 22
 Logic.PLAIN_TOP = { rowX = 64, rowY = 32, headerH = 74 }
 function Logic.PlainTop(w, k)
     local P = Logic.PLAIN_TOP

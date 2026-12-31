@@ -1555,7 +1555,7 @@ describe("a window's close button", function()
         for _, f in ipairs(windows) do
             local close = f.closeButton
             local x, y = close.at[4], close.at[5]
-            for _, try in ipairs({ { 1.25, 1.25 }, { 0.9, 0.9 }, { 0.6, 18 / 22 }, { 1, 1 } }) do
+            for _, try in ipairs({ { 1.25, 1.25 }, { 0.9, 0.9 }, { 0.6, 0.6 }, { 0.65, 0.65 }, { 1, 1 } }) do
                 db.scale = try[1]; ns.ApplyLook()
                 assert.equal(try[2], close.scaled)
                 assert.is_true(math.abs(close.at[4] * try[2] - x) < 1e-9 and math.abs(close.at[5] * try[2] - y) < 1e-9)
