@@ -244,10 +244,10 @@ function Pages.Vendor(page, y)
     local box = kit:Box(page, 0, y, { title = L["At a vendor"] })
     box:Check({ label = L["Auto-repair"], hint = L["Repairs all your gear at any vendor who can, and says in chat what it cost."],
         get = DB("autoRepair"), set = Set("autoRepair"),
-        tip = L["When ticked, repairs all your gear with your own gold as you open a vendor who can repair, after any Auto-sell. If you can't afford it, nothing is repaired and chat says so. (Other addons may have their own auto-repair.)"] })
+        tip = L["Repairs your gear with your own gold when you open a vendor."] })
     box:Check({ label = L["Auto-sell to Vendor"], hint = L["Sells everything in Vendor as you open a vendor: grey junk and anything you put there."],
         get = DB("autoSell"), set = function(v) dbagDB.autoSell = v; ns.Refresh() end,
-        tip = L["When ticked, sells your whole Vendor category as you open a vendor. Grey junk goes first and gear last, because the vendor's Buyback tab only keeps your latest 12 sales. When unticked, dBag sells nothing until you press Sell. (Other addons may have their own junk selling.)"] })
+        tip = L["Sells your Vendor items when you open a vendor."] })
     y = box:Done()
 
     box = kit:Box(page, 0, y, { title = L["Gear that goes to Vendor by itself"] })
