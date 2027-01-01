@@ -61,22 +61,22 @@ function Pages.General(page, y)
     local function SetAt(place) return function(v) Logic.SetOpensAt(dbagDB, place, v) end end
     local box = kit:Box(page, 0, y, { title = L["Open your bags at"] })
     box:Check({ label = L["Vendors"], get = At("vendor"), set = SetAt("vendor"),
-        tip = L["Opens the bag window when you talk to a vendor, and closes it when you leave. With Auto-sell to Vendor on, your bags open at vendors anyway."] })
+        tip = L["Opens your bags at a vendor. Auto-sell opens them anyway."] })
     box:Check({ label = L["The Auction House"], get = At("ah"), set = SetAt("ah"),
-        tip = L["Opens the bag window with the Auction House, and closes it when you leave."] })
+        tip = L["Opens your bags at the Auction House."] })
     box:Check({ label = L["Mailboxes"], get = At("mail"), set = SetAt("mail"),
-        tip = L["Opens the bag window when you open a mailbox."] })
+        tip = L["Opens your bags at a mailbox."] })
     box:Check({ label = L["The bank"], get = At("bank"), set = SetAt("bank"), off = function() return dbagDB.useBank end,
         hint = function()
             return dbagDB.useBank and L["Always, while the bank shows in dBag."] or L["Opens your bags beside Blizzard's bank window."]
         end,
-        tip = L["While the bank shows in dBag, a banker always opens it. With Blizzard's bank window, tick this to open your bags beside it."] })
+        tip = L["Opens your bags at a banker."] })
     y = box:Done()
 
     box = kit:Box(page, 0, y, { title = L["Bags"] })
     box:Check({ label = L["Close bags when placing a camp item"], hint = L["So the window isn't in the way while you place it."],
         get = DB("closeOnPlace"), set = Set("closeOnPlace"),
-        tip = L["Using a sleeping bag, campfire, tent or crafting station from dBag closes the window, so it isn't in the way while you place it. (While placing, the game sends clicks to the world, even over windows.)"] })
+        tip = L["Closes your bags when you use something you place, like a campfire."] })
     -- the bank only changes over on a reload: the row says so, with a button, once it's been changed
     local function NeedsReload() return P.BankAtLogin() ~= nil and dbagDB.useBank ~= P.BankAtLogin() end
     local _, row = box:Check({ label = L["Show the bank in dBag"],
@@ -85,10 +85,10 @@ function Pages.General(page, y)
             return P.ReloadGame and L["Reload for this to take effect."] or L["Type /reload for this to take effect."]
         end,
         get = DB("useBank"), set = function(v) dbagDB.useBank = v end,
-        tip = L["At a banker, the bank opens in this window. Turn off to use Blizzard's bank window. Needs a reload."] })
+        tip = L["Shows the bank in dBag's window. Needs a reload."] })
     if P.ReloadGame then
         local reload = kit:Button(row, { label = L["Reload now"], click = function() P.ReloadGame() end,
-            tip = L["Reloads the game's windows. It takes a few seconds and you stay logged in."] })
+            tip = L["Reloads the game's windows. You stay logged in."] })
         reload:SetPoint("RIGHT", -IN - 18 - 12, 0)
         reload:SetFrameLevel(row:GetFrameLevel() + 5) -- above the tick, which takes clicks anywhere on its row
         kit:OnRefresh(function() reload:SetShown(NeedsReload()) end)
@@ -102,7 +102,7 @@ function Pages.General(page, y)
         tip = TIPS[L["Show minimap button"]] })
     box:Check({ label = L["Debug messages in chat"], hint = L["For tracking down a problem. Leave off for normal play."],
         get = DB("debug"), set = function(v) dbagDB.debug = v end,
-        tip = L["Prints errors and what dBag is doing. Leave off for normal play."] })
+        tip = L["Prints what dBag is doing in chat."] })
     return (box:Done())
 end
 
@@ -165,7 +165,7 @@ function Pages.Window(page, y)
         get = DB("bgAlpha"), set = Set("bgAlpha", ns.ApplyTheme) })
     box:Check({ label = L["Show the category sidebar"], hint = L["Lists your categories down the left of the bag."],
         get = DB("sidebar"), set = Set("sidebar"),
-        tip = L["Lists every category with its colour dot and item count, down the left of the bag. Click one to show only that category."] })
+        tip = L["Lists your categories down the left. Click one to show only that."] })
     y = box:Done()
 
     box = kit:Box(page, 0, y, { title = L["Position"] })
@@ -183,16 +183,16 @@ function Pages.Icons(page, y)
         get = DB("showIlvl"), set = Set("showIlvl"), tip = TIPS[L["Show item level on gear"]] })
     box:Check({ label = L["Show upgrade arrows"], hint = L["Marks gear with a higher item level than you're wearing."],
         get = DB("showUpgrade"), set = Set("showUpgrade"),
-        tip = L["A green arrow on gear with a higher item level than what you're wearing in that slot."] })
+        tip = L["A green arrow on gear with a higher item level than yours."] })
     box:Check({ label = L["Show BoE label on unbound gear"], hint = L["Marks gear you could still sell or trade."],
         get = DB("showBoe"), set = Set("showBoe"), tip = TIPS[L["Show BoE label on unbound gear"]] })
     y = box:Done()
     box = kit:Box(page, 0, y, { title = L["On any item"] })
     box:Check({ label = L["Highlight new items"], hint = L["Hovering an item clears its glow."],
-        get = DB("newGlow"), set = Set("newGlow"), tip = L["Blizzard's glow on items you just picked up. Hovering an item clears it."] })
+        get = DB("newGlow"), set = Set("newGlow"), tip = L["A glow on items you just picked up."] })
     box:Check({ label = L["Show a coin on junk"], hint = L["Marks what Auto-sell will sell at your next vendor."],
         get = DB("junkCoin"), set = Set("junkCoin"),
-        tip = L["A gold coin in the corner of everything in your Vendor category, while Auto-sell to Vendor is on. Locked items never get one."] })
+        tip = L["A gold coin on everything Auto-sell will sell."] })
     return (box:Done())
 end
 
@@ -215,15 +215,15 @@ function Pages.Categories(page, y)
     box = kit:Box(page, 0, y, { title = L["Layout"] })
     box:Check({ label = L["Hide empty categories"], hint = L["They come back while you hold an item, so you can drop it in."],
         get = DB("hideEmpty"), set = Set("hideEmpty"),
-        tip = L["To move an item into a hidden category, drop it on the category's name in the sidebar. With the sidebar off, empty categories appear while you hold an item."] })
+        tip = L["To fill a hidden category, drop an item on its name in the sidebar."] })
     box:Check({ label = L["Show empty slots after each category"], hint = L["Fills each category's row, so the categories line up."],
-        get = DB("showEmptySlots"), set = Set("showEmptySlots"), tip = L["Fills each category's row with empty slots, so the categories line up."] })
+        get = DB("showEmptySlots"), set = Set("showEmptySlots"), tip = L["Fills each row with empty slots, so categories line up."] })
     y = box:Done()
 
     box = kit:Box(page, 0, y, { title = L["Start again"] })
     box:Button({ label = L["Reset categories"], button = L["Reset"], width = 90,
         hint = L["Colours, names, order and hidden ones, back to how dBag came."],
-        tip = L["Puts every category's colour, name, order and visibility back to how dBag came."],
+        tip = L["Puts every category back as dBag comes."],
         click = function()
             Ask(L["Put every category's colour, name, order and visibility back to normal?"], L["Your items stay where they are."],
                 L["Reset"], P.ResetCategories)
@@ -364,14 +364,14 @@ function Pages.Characters(page, y)
     -- be a real player, and the letter would go to them.
     name:SetScript("OnEditFocusLost", function(self) self:SetText("") end)
     name:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-    P.AddTip(name, L["Or type a name"], L["Type the whole name, then press Enter to save it. For an alt dBag hasn't seen yet: log in on them once with dBag and they'll be in the list."])
+    P.AddTip(name, L["Or type a name"], L["Type the whole name, then press Enter."])
     page.typed = name
     y = box:Done()
 
     box = kit:Box(page, 0, y, { title = L["Your characters"] })
     box:Check({ label = L["Item counts from your characters in tooltips"], hint = L["Shows how many each character has in bags, bank and equipped."],
         get = DB("showCounts"), set = Set("showCounts"),
-        tip = L["Shows how many of an item each of your characters on this realm has, in bags, bank and equipped. A character is added the first time you log in on them with dBag. Hover your gold in dBag's footer for gold on every character."] })
+        tip = L["Shows in an item's tooltip how many each of your characters has."] })
     return (box:Done())
 end
 
@@ -413,14 +413,14 @@ function Pages.Ammo(page, y)
             tip = TIPS[L["Low ammo warning"]], min = 0, max = 1000, step = 50,
             format = function(v) return v == 0 and L["Off"] or tostring(v) end, get = DB("ammoWarn"), set = Set("ammoWarn") })
         box:Button({ label = L["Test warning"], button = L["Test"], width = 90, hint = L["Shows the warning now, with its sound."],
-            tip = L["Shows the low ammo warning now, with its sound, so you know what to look out for."],
+            tip = L["Shows the low ammo warning now."],
             click = function() ns.TestAmmoWarning() end })
         y = box:Done()
     end
     box = kit:Box(page, 0, y, { title = L["Restock"] })
     box:Check({ label = L["Buy ammo at vendors"], hint = L["Tops you up at any vendor who sells your ammo."],
         get = DB("ammoBuy"), set = function(v) dbagDB.ammoBuy = v end,
-        tip = L["Tops you up whenever you talk to a vendor who sells your ammo. Says in chat what it bought."] })
+        tip = L["Buys ammo with your gold at any vendor who sells it."] })
     -- only ammo this game has: Classic's vendor ammo that exists here, plus any
     -- you've seen on sale. Rebuilt each time settings open.
     local ammo = {}
