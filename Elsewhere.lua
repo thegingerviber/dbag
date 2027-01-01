@@ -98,7 +98,7 @@ local function CancelTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(L["Cancel"], 1, 1, 1)
     if r.mine then
-        GameTooltip:AddLine(L["It'll be ready to send when you next log on to %s. Click if you don't want it any more."]:format(r.first), nil, nil, nil, true)
+        GameTooltip:AddLine(L["Ready to send when you log on to %s. Click to cancel."]:format(r.first), nil, nil, nil, true)
     end
     GameTooltip:Show()
 end

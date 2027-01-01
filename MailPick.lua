@@ -440,9 +440,9 @@ local function WhoRow(i)
             GameTooltip:AddLine(L["It stays in your bags."], nil, nil, nil, true)
         else
             GameTooltip:SetText(self.alt.name, 1, 1, 1)
-            GameTooltip:AddLine(L["Click to send them this stack. It waits until you reach a mailbox."], nil, nil, nil, true)
+            GameTooltip:AddLine(L["Click to send them this stack at your next mailbox."], nil, nil, nil, true)
             if not self.alt.known then
-                GameTooltip:AddLine(L["Log in on them once before you post: dBag needs to learn their surname."], 1, 0.7, 0.28, true)
+                GameTooltip:AddLine(L["Log in on them once first, so dBag learns their surname."], 1, 0.7, 0.28, true)
             end
         end
         GameTooltip:Show()
