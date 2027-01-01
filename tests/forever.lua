@@ -29,7 +29,8 @@ forever.CONFIRMED = {
 -- Used by dBag but NOT yet confirmed on Forever. The stand-in leaves these
 -- out, so dBag's code must work without them:
 --   SendMail, GetSendMailPrice, SetSendMailMoney, SetSendMailCOD, HasSendMailItem, GetMerchantItemID, C_Item.GetItemFamily,
---   C_Item.DoesItemExistByID, MenuUtil, UnitGUID, C_Container.SplitContainerItem
+--   C_Item.DoesItemExistByID, MenuUtil, UnitGUID, C_Container.SplitContainerItem,
+--   GetRepairAllCost, RepairAllItems (another addon on Dave's PC repairs with them, 1 January 2027)
 
 -- A frame that accepts any method call and remembers its scripts, enough
 -- for files that make an event frame when they load
@@ -77,7 +78,7 @@ forever.FakeFrame = FakeFrame
 --   merchant = { { id = 3033, price = 100, per = 200 }, ... } (price for `per` items)
 --   money, level, ranged (item id), items = { [id] = { classID, subclassID, stack, family, name } }
 function forever.Game(opts)
-    local g = { bought = {}, printed = {}, money = opts.money or 1000000 }
+    local g = { bought = {}, printed = {}, money = opts.money or 1000000, repairs = {}, repairCost = opts.repair and opts.repair.cost or 0 }
     local items = opts.items or {}
     local bags = opts.bags or {}
 
@@ -170,6 +171,13 @@ function forever.Game(opts)
             g.money = g.money - math.floor(m.price / (m.per or 1) * n)
         end,
         MerchantFrame = { IsShown = function() return opts.merchantOpen ~= false end },
+        -- repairs: not confirmed on Forever by dBag yet, so only there when a
+        -- test says so. opts.repair = { cost = copper, can = false for a vendor who can't }
+        GetRepairAllCost = opts.repair and function() return g.repairCost, opts.repair.can ~= false end or nil,
+        RepairAllItems = opts.repair and function(guild)
+            g.repairs[#g.repairs + 1] = { cost = g.repairCost, guild = guild }
+            if g.money >= g.repairCost then g.money, g.repairCost = g.money - g.repairCost, 0 end
+        end or nil,
         -- mail
         CursorHasItem = function() return g.cursor ~= nil end,
         ClearCursor = function() g.cursor = nil end,

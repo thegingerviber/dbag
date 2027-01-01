@@ -43,7 +43,7 @@ local defaults = {
     slotSize = 37, headerSize = 13, scale = 1, bgAlpha = 0.97,
     point = nil, locked = false,
     showIlvl = true, showUpgrade = true, showBoe = true,
-    hideEmpty = true, openAtVendor = true, autoSell = false,
+    hideEmpty = true, openAtVendor = true, autoSell = false, autoRepair = false,
     showNotes = true, -- update notes, with a dCore too old to have the setting (dCore.WantsNews)
     showEmptySlots = true, -- item shortcuts live in `keys` (Logic.SHORTCUT_DEFAULTS)
     closeOnPlace = true,   -- close the bags after using a camp item, so placing it isn't blocked
@@ -2197,10 +2197,16 @@ function handlers.MERCHANT_SHOW()
     local function BuyAmmo()
         if ns.AutoBuyAmmo then C_Timer.After(0.5, function() SafeCall("ammo restock", ns.AutoBuyAmmo) end) end
     end
+    -- selling comes first, so the junk helps to pay for the repair
+    local function Repair()
+        if dbagDB.autoRepair then SafeCall("auto-repair", ns.AutoRepair) end
+        BuyAmmo()
+    end
     C_Timer.After(0.3, function()
-        if not dbagDB.autoSell then return BuyAmmo() end
+        if not dbagDB.autoSell then return Repair() end
         if not (MerchantFrame and MerchantFrame:IsShown()) then return end -- walked away already
-        SafeCall("auto-sell", ns.SellVendor, BuyAmmo)
+        -- the gold from the sales takes a moment to arrive
+        SafeCall("auto-sell", ns.SellVendor, function() C_Timer.After(0.5, Repair) end)
     end)
 end
 

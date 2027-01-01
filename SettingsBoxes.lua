@@ -238,10 +238,13 @@ function Pages.Categories(page, y)
 end
 
 ----------------------------------------------------------------------
--- Selling and locking
+-- Vendors (was "Selling and locking" until auto-repair joined it)
 ----------------------------------------------------------------------
 function Pages.Vendor(page, y)
-    local box = kit:Box(page, 0, y, { title = L["Selling"] })
+    local box = kit:Box(page, 0, y, { title = L["At a vendor"] })
+    box:Check({ label = L["Auto-repair"], hint = L["Repairs all your gear at any vendor who can, and says in chat what it cost."],
+        get = DB("autoRepair"), set = Set("autoRepair"),
+        tip = L["When ticked, repairs all your gear with your own gold as you open a vendor who can repair, after any Auto-sell. If you can't afford it, nothing is repaired and chat says so. (Other addons may have their own auto-repair.)"] })
     box:Check({ label = L["Auto-sell to Vendor"], hint = L["Sells everything in Vendor as you open a vendor: grey junk and anything you put there."],
         get = DB("autoSell"), set = function(v) dbagDB.autoSell = v; ns.Refresh() end,
         tip = L["When ticked, sells your whole Vendor category as you open a vendor. Grey junk goes first and gear last, because the vendor's Buyback tab only keeps your latest 12 sales. When unticked, dBag sells nothing until you press Sell. (Other addons may have their own junk selling.)"] })
@@ -465,7 +468,7 @@ local LIST = {
     end },
     { id = "Icons", name = L["Item labels"], reset = Reset("Icons") },
     { id = "Categories", name = L["Categories"] }, -- it has its own two resets, which say what each puts back
-    { id = "Vendor", name = L["Selling and locking"], reset = Reset("Vendor") }, -- the rules only: locked items stay locked
+    { id = "Vendor", name = L["Vendors"], reset = Reset("Vendor") }, -- the rules only: locked items stay locked
     { id = "Characters", name = L["Mail and alts"], reset = Reset("Characters") },
     { id = "Shortcuts", name = L["Click shortcuts"], reset = Reset("Shortcuts") },
     { id = "Ammo", name = L["Ammo"], ammoOnly = true, reset = Reset("Ammo") },

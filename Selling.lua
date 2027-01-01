@@ -81,3 +81,22 @@ function ns.SellVendor(onDone)
     end
     Round()
 end
+
+-- Auto-repair: repairs everything with the player's own gold, and says what
+-- it cost. Read at the last moment, as another addon may have repaired
+-- already; nothing damaged means nothing is said. Returns what it did.
+function ns.AutoRepair()
+    if not (MerchantFrame and MerchantFrame:IsShown()) then return end
+    if not (GetRepairAllCost and RepairAllItems) then return end
+    local cost, canRepair = GetRepairAllCost()
+    local money = GetMoney()
+    local plan = ns.Logic.RepairPlan(cost, canRepair, money)
+    if plan == "repair" then
+        RepairAllItems()
+        print(ns.TAG .. L["repaired your gear for %s."]:format(GetMoneyString(cost, true)))
+    elseif plan == "short" then
+        print(ns.TAG .. L["your gear needs repairing (%s), but you only have %s. Nothing was repaired."]
+            :format(GetMoneyString(cost, true), GetMoneyString(money, true)))
+    end
+    return plan
+end

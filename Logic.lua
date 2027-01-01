@@ -1395,12 +1395,20 @@ function Logic.ShowsCoin(db, cat, locked)
     return (db.junkCoin and db.autoSell and cat == "vendor" and not locked and not db.catHidden.vendor) and true or false
 end
 
+-- What Auto-repair does at a vendor: "repair", "short" (not enough gold, so
+-- nothing is repaired) or nil (nothing is damaged, or this vendor can't).
+-- cost, canRepair: the game's GetRepairAllCost(). money: the player's copper.
+function Logic.RepairPlan(cost, canRepair, money)
+    if not canRepair or type(cost) ~= "number" or cost <= 0 then return nil end
+    return (money or 0) >= cost and "repair" or "short"
+end
+
 -- Each settings page's own settings, for its "Reset this page". The Bag window
 -- page has ResetWindow, with its Undo; Categories has its own two buttons.
 Logic.PAGE_KEYS = {
     General = { "openAtVendor", "openAtAH", "openAtMail", "openAtBank", "closeOnPlace", "useBank", "debug" },
     Icons = { "showIlvl", "showUpgrade", "showBoe", "newGlow", "junkCoin" },
-    Vendor = { "autoSell", "vendorGearQuality", "vendorGearIlvl" },
+    Vendor = { "autoRepair", "autoSell", "vendorGearQuality", "vendorGearIlvl" },
     Characters = { "mailTo", "showCounts" },
     Ammo = { "ammoWarn", "ammoBuy", "ammoBuyID", "ammoKeep" },
 }

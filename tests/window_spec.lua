@@ -1305,7 +1305,8 @@ describe("settings from 1.6.1", function()
         local after = Copy(saved.dbagDB)
         assert.equal("ctrlright", after.keys.keep) -- the new shortcut
         assert.is_true(after.junkCoin) -- new since: the coin on junk starts on
-        after.keys.keep, after.seenVersion, after.junkCoin = nil, before.dbagDB.seenVersion, nil
+        assert.is_false(after.autoRepair) -- new since: Auto-repair starts off, as it spends gold
+        after.keys.keep, after.seenVersion, after.junkCoin, after.autoRepair = nil, before.dbagDB.seenVersion, nil, nil
         assert.same(before.dbagDB, after)
         for _, key in ipairs(KEYS) do
             local was, now = before.dbagInventory[key], saved.dbagInventory[key]
@@ -1663,7 +1664,7 @@ describe("the settings pages", function()
             assert.equal(id ~= "Categories", w.reset:IsShown(), id)
             names[#names + 1] = w.page.name
         end
-        assert.same({ "General", "Bag window", "Item labels", "Categories", "Selling and locking", "Mail and alts", "Click shortcuts", "Ammo" }, names)
+        assert.same({ "General", "Bag window", "Item labels", "Categories", "Vendors", "Mail and alts", "Click shortcuts", "Ammo" }, names)
         assert.same({}, errors)
     end)
 
@@ -1703,6 +1704,64 @@ describe("the settings pages", function()
         ns.bagWindow:Hide()
         game.Event("MERCHANT_SHOW"); game.RunTimers(); assert.is_true(ns.BagsOpen())
         game.Event("MERCHANT_CLOSED"); game.RunTimers(); assert.is_false(ns.BagsOpen())
+        assert.same({}, errors)
+    end)
+
+    -- a vendor who repairs, as extra game functions for Load
+    local function Repairer(cost, db)
+        local calls = { n = 0 }
+        return { dbagDB = db, GetRepairAllCost = function() return cost, true end,
+            RepairAllItems = function() calls.n = calls.n + 1; cost = 0 end }, calls
+    end
+    local function Said(game, words)
+        for _, line in ipairs(game.printed) do if line:find(words, 1, true) then return true end end
+        return false
+    end
+
+    it("repair nothing at a vendor until Auto-repair is ticked, as after an update", function()
+        local extra, calls = Repairer(500, { openAtVendor = true, autoSell = true })
+        local game, _, errors = Load(extra)
+        assert.is_false(game.env.dbagDB.autoRepair)
+        game.Event("MERCHANT_SHOW"); for _ = 1, 10 do game.RunTimers() end
+        assert.equal(0, calls.n); assert.is_false(Said(game, "repair"))
+        assert.same({}, errors)
+    end)
+
+    it("repair once at a vendor with Auto-repair ticked, with or without Auto-sell", function()
+        for _, sell in ipairs({ false, true }) do
+            local extra, calls = Repairer(500, { autoRepair = true, autoSell = sell })
+            local game, _, errors = Load(extra)
+            game.Event("MERCHANT_SHOW"); for _ = 1, 10 do game.RunTimers() end
+            assert.equal(1, calls.n, tostring(sell)); assert.is_true(Said(game, "repaired your gear for"))
+            game.Event("MERCHANT_CLOSED"); game.Event("MERCHANT_SHOW"); for _ = 1, 10 do game.RunTimers() end
+            assert.equal(1, calls.n) -- nothing left to repair
+            assert.same({}, errors)
+        end
+    end)
+
+    it("repair without trouble on a game with no repair functions", function()
+        local game, _, errors = Load({ dbagDB = { autoRepair = true } })
+        game.Event("MERCHANT_SHOW"); for _ = 1, 10 do game.RunTimers() end
+        assert.is_false(Said(game, "repair")); assert.same({}, errors)
+    end)
+
+    boxed("have an Auto-repair tick on the Vendors page that Reset this page unticks", function()
+        local game, ns, errors = Load()
+        local db = game.env.dbagDB
+        Open(game, ns, "Vendor")
+        local row = Tick(game, "Auto-repair")
+        assert.is_table(row); assert.is_false(row.tick:IsShown())
+        row:Click(); assert.is_true(db.autoRepair)
+        local w = Open(game, ns, "Vendor")
+        w.reset:Click(); w.ask.yes:Click()
+        assert.is_false(db.autoRepair)
+        assert.same({}, errors)
+    end)
+
+    older("keep the old Selling page without the new tick on an older dCore", function()
+        local game, ns, errors = Load()
+        Open(game, ns, "Vendor")
+        assert.is_nil(Tick(game, "Auto-repair"))
         assert.same({}, errors)
     end)
 

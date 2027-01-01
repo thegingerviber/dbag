@@ -99,11 +99,11 @@ end)
 
 describe("Reset this page", function()
     local defaults = { openAtVendor = true, closeOnPlace = true, useBank = true, debug = false, showIlvl = true, showUpgrade = true,
-        showBoe = true, newGlow = false, junkCoin = true, autoSell = false, vendorGearQuality = -1, vendorGearIlvl = 0,
+        showBoe = true, newGlow = false, junkCoin = true, autoSell = false, autoRepair = false, vendorGearQuality = -1, vendorGearIlvl = 0,
         mailTo = "", showCounts = true, ammoWarn = 200, ammoBuy = false, ammoBuyID = "current", ammoKeep = "fill", slotSize = 37 }
     local function Changed()
         return { openAtVendor = false, openAtAH = true, openAtMail = false, openAtBank = true, closeOnPlace = false, useBank = false, debug = true,
-            showIlvl = false, junkCoin = false, autoSell = true, vendorGearQuality = 2, vendorGearIlvl = 30, mailTo = "Alt", showCounts = false,
+            showIlvl = false, junkCoin = false, autoSell = true, autoRepair = true, vendorGearQuality = 2, vendorGearIlvl = 30, mailTo = "Alt", showCounts = false,
             ammoWarn = 0, ammoBuy = true, ammoBuyID = 5, ammoKeep = 1000, slotSize = 44, locks = { [5] = true }, assign = { [7] = "vendor" },
             keys = { ah = "off", vendor = "off", mail = "off", keep = "off" } }
     end
