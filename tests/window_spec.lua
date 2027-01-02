@@ -1152,6 +1152,7 @@ describe("Who's got it? and Post to me", function()
             local alt, new = Row(game, ALT), Row(game, NEW)
             assert.same({ "Alt One", (212 * G + 4000) .. "c", true }, { alt.name:GetText(), alt.count:GetText(), alt.post:IsShown() })
             assert.same({ "8512c", false }, { new.count:GetText(), new.post:IsShown() }) -- under 1 gold: nothing to ask for
+            assert.equal("poor", new.why) -- and its tooltip says so
             assert.equal("Gold on 2 characters", w.total:GetText())
             assert.is_false(w.none:IsShown())
             w.items[1]:GetScript("OnEnter")(w.items[1]) -- no item to show a tooltip for

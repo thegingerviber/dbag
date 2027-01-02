@@ -77,6 +77,7 @@ local WHY = {
     faction = L["Mail can't go between Horde and Alliance."],
     bound = L["Soulbound, so it can't be posted."],
     locked = L["Locked on that character, so it can't be posted."],
+    poor = L["Under 1 gold, so there's none to ask for."],
 }
 
 local function WhoTip(self)
@@ -198,7 +199,7 @@ local function FillHolder(r, g, h, th, canPost)
     local request = not h.me and ns.RequestFor(h.rec, g.key) or nil
     if g.gold then
         request = ns.GoldRequestFor(h.rec)
-        if why == "bound" then why = nil end -- under 1 gold: nothing to say
+        if why == "bound" then why = "poor" end -- under 1 gold: it's asked for in whole gold
     end
     local mine = request ~= nil and request.who == ns.MyKey()
     local choosing = can and not mine and asking ~= nil and asking.key == h.key and asking.item == g.key
