@@ -95,6 +95,7 @@ end
 ----------------------------------------------------------------------
 -- The sets may have changed: look again, now and in a moment, since the game
 -- doesn't always say when it's done
+local function Restamp() for _, s in ipairs(stands) do s.stamp = s.stamp + 1 end end -- dress them all again
 local function Changed()
     known = false
     if ns.BumpLook then ns.BumpLook() end
@@ -102,8 +103,9 @@ local function Changed()
     ns.RefreshWardrobe()
 end
 local function Did()
+    Restamp()
     Changed()
-    C_Timer.After(0.3, Changed)
+    C_Timer.After(0.3, function() Restamp(); Changed() end)
 end
 
 local function Fighting()
@@ -470,7 +472,7 @@ local function Build()
     -- which layout: only while Dave chooses between the two
     f.swap = TextButton(detail, "", L["Changes how the sets are laid out."], function()
         dbagDB.armouryLayout = Layout() == "parade" and "armoury" or "parade"
-        for _, s in ipairs(stands) do s.stamp = s.stamp + 1 end -- they've moved: dress them again
+        Restamp() -- they've moved
         ns.RefreshWardrobe()
     end)
     f.swap:SetWidth(130)
@@ -502,6 +504,7 @@ function ns.ToggleWardrobe()
     end
     frame = frame or Build()
     frame:SetShown(not frame:IsShown())
+    Restamp() -- a model may forget its gear while hidden
     picked = nil
     ns.RefreshWardrobe()
 end
@@ -513,6 +516,6 @@ for _, event in ipairs({ "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "P
     pcall(watch.RegisterEvent, watch, event) -- not every one may exist on Forever
 end
 watch:SetScript("OnEvent", function()
-    for _, s in ipairs(stands) do s.stamp = s.stamp + 1 end -- what a set looks like may have changed
+    Restamp() -- what a set looks like may have changed
     ns.SafeCall("wardrobe", Changed)
 end)
