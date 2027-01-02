@@ -1,12 +1,8 @@
--- dBag armoury: your character stands once for each of the game's own equipment
--- sets, wearing it. Bring a set forward to see its pieces and what's in the bank
--- or missing, Wear it, save what you're wearing as a new one, or delete one.
--- The sets are the game's (C_EquipmentSet), the same ones as in its Equipment
--- Manager.
---
--- Two layouts while Dave chooses between them (dbagDB.armouryLayout): "armoury",
--- three sets side by side and the same size, and "parade", the picked set in
--- the middle, bigger and lit, with its neighbours either side.
+-- dBag armory: your character, full length, in one of the game's own equipment
+-- sets, and that set's gear on the shelves of a wardrobe beside them. The arrows
+-- go through the sets; the wardrobe's doors shut on one and open on the next.
+-- Wear a set, save what you're wearing as a new one, or delete one. The sets are
+-- the game's (C_EquipmentSet), the same ones as in its Equipment Manager.
 --
 -- Pieces of any set are kept safe like locked items: never sold or mailed
 -- (ns.IsLocked in Inventory.lua asks ns.InGearSet).
@@ -19,19 +15,30 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 local QUESTION = 134400
 
 local W, H, SIDE, TOP, FOOT = 620, 524, 24, 64, 30
-local STAGE_H = 270              -- where your character stands
-local PLATE_H = 24               -- a set's name, under them
-local ICON, GAP = 30, 6          -- a set's pieces
-local BTN_H = 24
-local PER_ROW = 10               -- pieces in a row
+local PORTRAIT_W = 200           -- where your character stands
+local GAP, BTN_H = 6, 24
 local SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9, 10, 6, 7, 8, 11, 12, 13, 14, 16, 17, 18 } -- the order pieces are listed in
 -- The same on every theme: they say where a piece is
 local GREEN, AMBER, RED = { 0.45, 0.85, 0.45 }, { 1, 0.78, 0.3 }, { 1, 0.4, 0.4 }
 
+-- The wardrobe (Media/Wardrobe.tga, with its doors in Media/WardrobeDoors.tga),
+-- measured on the picture at the size it's drawn
+local CAB_W, CAB_H = 326, 336
+local SHELF_X, SHELF_W = 85, 156            -- the inside, left to right
+local SHELVES = { 103, 149.5, 197.5, 246.5 } -- the top of each shelf, down from the top
+local ICON, PER_ROW = 28, 5                 -- a piece on a shelf: four shelves of five hold every slot
+local DOORS = {                             -- left, top, right, bottom
+    shutL = { 84.5, 54, 162, 278.5 }, shutR = { 162, 54, 239.5, 278.5 },
+    openL = { 19.5, 44.5, 78.5, 279.5 }, openR = { 247.5, 44.5, 306.5, 279.5 },
+}
+local SWING = 0.3   -- seconds for the doors to open or shut
+local TURN = 0.6    -- how far through the shut doors give way to the open ones
+local EDGE = 0.12   -- a door seen edge on, as a share of its width
+
 local frame
-local stands, icons = {}, {} -- the three places to stand, and the picked set's pieces
-local picked          -- the set brought forward: its id
-local first = 1       -- the armoury layout: the set on the left, by its place in the list
+local icons = {}      -- the showing set's pieces
+local picked          -- the set showing: its id
+local stamp = 0       -- goes up whenever what a set looks like may have changed
 local inSet = {}      -- { [itemID] = true } for every piece of every set
 local known = false   -- inSet has been filled since the sets last changed
 local filledAt = 0    -- when, by GetTime()
@@ -95,7 +102,7 @@ end
 ----------------------------------------------------------------------
 -- The sets may have changed: look again, now and in a moment, since the game
 -- doesn't always say when it's done
-local function Restamp() for _, s in ipairs(stands) do s.stamp = s.stamp + 1 end end -- dress them all again
+local function Restamp() stamp = stamp + 1 end -- dress them again
 local function Changed()
     known = false
     if ns.BumpLook then ns.BumpLook() end
@@ -171,93 +178,69 @@ local function Ask(which)
 end
 
 ----------------------------------------------------------------------
--- Your character, once for each set on show
+-- Your character, in the set that's showing
 ----------------------------------------------------------------------
-local function Layout() return dbagDB.armouryLayout == "parade" and "parade" or "armoury" end
+local function Paint(c, text)
+    return ("|cff%02x%02x%02x%s|r"):format(c[1] * 255, c[2] * 255, c[3] * 255, text)
+end
 
--- Dresses a stand's character in a set. Only when it changes: loading them isn't free
-local function Dress(stand, set)
-    local m = stand.model
+-- Dresses them in a set. Only when it changes: loading them isn't free
+local function Dress(set)
+    local m = frame.model
     if not m then return end
-    local want = set.id .. (set.worn and ":worn" or "") .. ":" .. stand.stamp
-    if stand.showing == want then return end
-    stand.showing = want
+    local want = set and (set.id .. (set.worn and ":worn" or "") .. ":" .. stamp) or "none:" .. stamp
+    if frame.showing == want then return end
+    frame.showing = want
     if m.SetUnit then m:SetUnit("player") end
-    if set.worn then return end -- as you are
+    if not set or set.worn then return end -- as you are
     if m.Undress then m:Undress() end
     if m.TryOn then for _, item in pairs(Pieces(set.id)) do m:TryOn("item:" .. item) end end
 end
 
-local function BuildStand(stage, i)
-    local s = CreateFrame("Button", nil, stage)
-    s.place = i
-    s.stamp = 0
-    local ok, m = pcall(CreateFrame, "DressUpModel", nil, s)
-    if ok and m then
-        m:SetPoint("TOPLEFT")
-        m:SetPoint("BOTTOMRIGHT", 0, PLATE_H + 4)
-        s.model = m
-        -- drag to turn them round; a click without a drag picks the set
-        local from, facing, moved
-        m:EnableMouse(true)
-        m:SetScript("OnMouseDown", function(self)
-            from, facing, moved = GetCursorPosition(), self.GetFacing and self:GetFacing() or 0, false
-            self:SetScript("OnUpdate", function(me)
-                local dx = GetCursorPosition() - from
-                if math.abs(dx) > 4 then moved = true end
-                if moved and me.SetFacing then me:SetFacing(facing + dx / 80) end
-            end)
-        end)
-        m:SetScript("OnMouseUp", function(self)
-            self:SetScript("OnUpdate", nil)
-            if not moved and s.set then ns.PickGearSet(s.set.id) end
-        end)
-        m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+----------------------------------------------------------------------
+-- The wardrobe's doors
+----------------------------------------------------------------------
+-- door.at runs from 0, shut, to 1, open. The shut doors narrow towards their
+-- hinges, then the open ones swing out from them.
+local door = { at = 0, to = 0 }
+
+local function DrawDoors()
+    local c, at = frame.cab, door.at
+    local shut = math.max(0, 1 - at / TURN)            -- how much of the shut doors is left
+    local out = math.max(0, (at - TURN) / (1 - TURN))  -- how far the open ones have swung
+    for _, side in ipairs({ "L", "R" }) do
+        local s, o = c["shut" .. side], c["open" .. side]
+        s:SetShown(at < TURN)
+        s.wide = math.max(1, s.full * (EDGE + (1 - EDGE) * shut))
+        s:SetWidth(s.wide)
+        o:SetShown(at >= TURN)
+        o.wide = math.max(1, o.full * (EDGE + (1 - EDGE) * out))
+        o:SetWidth(o.wide)
     end
-    s.plate = CreateFrame("Button", nil, s, "BackdropTemplate")
-    s.plate:SetHeight(PLATE_H)
-    s.plate:SetPoint("BOTTOMLEFT", 8, 0)
-    s.plate:SetPoint("BOTTOMRIGHT", -8, 0)
-    s.plate:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    s.name = ns.Text(s.plate, "GameFontHighlight")
-    s.name:SetPoint("CENTER")
-    s.name:SetWordWrap(false)
-    s.worn = ns.Text(s, "GameFontHighlightSmall")
-    s.worn:SetPoint("BOTTOM", s.plate, "TOP", 0, 2)
-    s.worn:SetText(L["Wearing"])
-    s.worn:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
-    local function Pick() if s.set then ns.PickGearSet(s.set.id) end end
-    s:SetScript("OnClick", Pick)
-    s.plate:SetScript("OnClick", Pick)
-    stands[i] = s
-    return s
+    c.inside:SetAlpha(out) -- the gear shows as the doors open
+    c.inside:SetShown(out > 0)
 end
 
--- Puts the three stands where the layout has them
-local function PlaceStands(stage, layout)
-    local w = stage:GetWidth()
-    local third = math.floor((w - 2 * 28) / 3) -- less the arrows
-    for i, s in ipairs(stands) do
-        local big = layout == "parade" and i == 2
-        local small = layout == "parade" and i ~= 2
-        local sw = small and third - 30 or third
-        local sh = small and STAGE_H - 70 or big and STAGE_H - 8 or STAGE_H - 36
-        s:ClearAllPoints()
-        s:SetSize(sw, sh)
-        s:SetPoint("BOTTOM", stage, "BOTTOM", (i - 2) * third, 6)
-        s:SetAlpha(small and 0.8 or 1)
+-- Moves the doors on by a moment. True while they still have somewhere to go
+local function StepDoors(elapsed)
+    local by = elapsed / SWING
+    if door.at < door.to then door.at = math.min(door.to, door.at + by)
+    elseif door.at > door.to then door.at = math.max(door.to, door.at - by) end
+    if door.at == 0 and door.after then -- shut: change what's inside, and open again
+        local after = door.after
+        door.after = nil
+        after()
+        door.to = 1
     end
-    stage.third = third
+    DrawDoors()
+    return door.at ~= door.to
 end
 
--- The light behind the one brought forward
-local function Light(stage, place)
-    stage.light:SetShown(place ~= nil)
-    if not place then return end
-    stage.light:ClearAllPoints()
-    stage.light:SetPoint("TOP", (place - 2) * stage.third, -2)
-    stage.light:SetPoint("BOTTOM", (place - 2) * stage.third, 2)
-    stage.light:SetWidth(stage.third + 8)
+local function Swing(to, after)
+    door.to, door.after = to, after
+    frame.cab:SetScript("OnUpdate", function(self, elapsed)
+        if not StepDoors(elapsed) then self:SetScript("OnUpdate", nil) end
+    end)
 end
 
 ----------------------------------------------------------------------
@@ -275,21 +258,24 @@ local function PieceTip(self)
     GameTooltip:Show()
 end
 
+-- A piece on a shelf
 local function Piece(i)
     local b = icons[i]
     if b then return b end
-    b = CreateFrame("Button", nil, frame.detail, "BackdropTemplate")
+    b = CreateFrame("Button", nil, frame.cab.inside, "BackdropTemplate")
     b:SetSize(ICON, ICON)
     b:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     b:SetBackdropColor(0, 0, 0, 0.55)
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetPoint("TOPLEFT", 2, -2)
-    b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
     b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     b.flag = b:CreateTexture(nil, "OVERLAY") -- a corner of colour: in the bank, or missing
-    b.flag:SetSize(9, 9)
+    b.flag:SetSize(8, 8)
     b.flag:SetPoint("TOPRIGHT", -1, -1)
-    b:SetPoint("TOPLEFT", 10 + ((i - 1) % PER_ROW) * (ICON + 4), -32 - math.floor((i - 1) / PER_ROW) * (ICON + 4))
+    local row, col = math.floor((i - 1) / PER_ROW), (i - 1) % PER_ROW
+    local gap = (SHELF_W - PER_ROW * ICON) / (PER_ROW + 1)
+    b:SetPoint("BOTTOMLEFT", frame.cab, "TOPLEFT", SHELF_X + gap + col * (ICON + gap), -SHELVES[row + 1] + 1)
     b:SetScript("OnEnter", PieceTip)
     b:SetScript("OnLeave", GameTooltip_Hide)
     icons[i] = b
@@ -300,52 +286,28 @@ local function Fill()
     local th = ns.Theme()
     local ink = dCore.Ink(th)
     local list = List()
-    local layout = Layout()
-    -- the one brought forward: still there, or the one you're wearing, or the first
+    -- the one showing: still there, or the one you're wearing, or the first
     local at = picked and Place(list, picked)
     if not at then
         for i, s in ipairs(list) do if s.worn then at = i break end end
         at = at or (#list > 0 and 1 or nil)
         picked = at and list[at].id or nil
     end
-    local who
-    who, first = Logic.GearStands(#list, at or 1, layout, first)
-    PlaceStands(frame.stage, layout)
-    local lit
-    for i, s in ipairs(stands) do
-        local set = who[i] and list[who[i]]
-        s.set = set
-        s:SetShown(set ~= nil)
-        if set then
-            local on = set.id == picked
-            if on then lit = i end
-            s.name:SetText(set.name)
-            s.name:SetTextColor(th.text[1], th.text[2], th.text[3])
-            s.worn:SetShown(set.worn)
-            s.plate:SetBackdropColor(ink[1], ink[2], ink[3], on and 0.22 or 0.06)
-            s.plate:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], on and 1 or 0.4)
-            Dress(s, set)
-        end
-    end
-    Light(frame.stage, lit)
-    frame.stage.lit = lit
-    local many = layout == "parade" and #list > 1 or #list > 3
-    frame.prev:SetShown(many)
-    frame.nxt:SetShown(many)
-    frame.stage:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.6)
-    frame.stage.light:SetColorTexture(ink[1], ink[2], ink[3], 0.10)
-    frame.none:SetShown(#list == 0)
-    frame.none:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
-
-    -- the picked set's pieces, and where they are
     local set = at and list[at]
+    frame.plate:SetBackdropColor(ink[1], ink[2], ink[3], 0.22)
+    frame.plate:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 1)
+    frame.name:SetText(set and set.name or L["No sets yet"])
+    frame.name:SetTextColor(th.text[1], th.text[2], th.text[3])
+    frame.prev:SetShown(#list > 1)
+    frame.nxt:SetShown(#list > 1)
+    frame.portrait:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.6)
+    frame.worn:SetShown(set ~= nil and set.worn)
+    Dress(set)
+
+    -- its pieces on the shelves, and where they are
     local rec = ns.MyRecord() or {}
     local pieces, n = {}, { here = 0, bank = 0, missing = 0 }
     if set then pieces, n = Logic.GearWhere(Pieces(set.id), SLOTS, rec.equipped or {}, rec.bags or {}, rec.bank or {}) end
-    frame.detail:SetShown(set ~= nil)
-    frame.detail:SetBackdropBorderColor(th.trim[1], th.trim[2], th.trim[3], 0.6)
-    frame.detail.name:SetText(set and set.name or "")
-    frame.detail.name:SetTextColor(th.text[1], th.text[2], th.text[3])
     for i, p in ipairs(pieces) do
         local b = Piece(i)
         b.item, b.where = p.item, p.where
@@ -359,39 +321,41 @@ local function Fill()
         b:Show()
     end
     for i = #pieces + 1, #icons do icons[i]:Hide() end
-    local lines = frame.detail.lines
-    lines[1]:SetText(L["%d on you or in your bags"]:format(n.here))
-    lines[2]:SetText(L["%d in the bank"]:format(n.bank))
-    lines[3]:SetText(L["%d missing"]:format(n.missing))
-    lines[2]:SetShown(n.bank > 0)
-    lines[3]:SetShown(n.missing > 0)
-    lines[3]:ClearAllPoints()
-    lines[3]:SetPoint("TOPLEFT", n.bank > 0 and lines[2] or lines[1], "BOTTOMLEFT", 0, -6)
+    local lines = { Paint(GREEN, L["%d on you"]:format(n.here)) }
+    if n.bank > 0 then lines[#lines + 1] = Paint(AMBER, L["%d in the bank"]:format(n.bank)) end
+    if n.missing > 0 then lines[#lines + 1] = Paint(RED, L["%d missing"]:format(n.missing)) end
+    frame.counts:SetText(set and table.concat(lines, "    ") or L["Put your gear on and click New set."])
+    frame.counts:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
 
-    frame.wear:SetText(L["Wear"])
     frame.wear:SetEnabled(set ~= nil and not set.worn)
     frame.save:SetEnabled(set ~= nil)
     frame.delete:SetEnabled(set ~= nil)
-    for _, b in ipairs({ frame.wear, frame.new, frame.save, frame.delete, frame.prev, frame.nxt, frame.swap }) do b.face:Paint(th) end
-    frame.swap:SetText(layout == "parade" and L["Show as Armoury"] or L["Show as Parade"])
+    for _, b in ipairs({ frame.wear, frame.new, frame.save, frame.delete, frame.prev, frame.nxt }) do b.face:Paint(th) end
 end
 
 function ns.RefreshWardrobe()
     if frame and frame:IsShown() then ns.SafeCall("wardrobe", Fill) end
 end
 
--- Brings a set forward
+-- Shows a set: the doors shut on the old one and open on the new
 function ns.PickGearSet(id)
-    picked = id
-    ns.RefreshWardrobe()
+    if not (frame and frame:IsShown()) or id == picked or door.at == 0 then
+        picked = id
+        ns.RefreshWardrobe()
+        if frame and frame:IsShown() then Swing(1) end
+        return
+    end
+    Swing(0, function()
+        picked = id
+        ns.RefreshWardrobe()
+    end)
 end
 
--- The arrows: the next set along, or the one before
+-- The arrows: the next set along, or the one before, going round
 local function Step(by)
     local list = List()
-    if #list == 0 then return end
-    local at = (picked and Place(list, picked) or 1) + by
-    if Layout() == "parade" then at = (at - 1) % #list + 1 else at = math.max(1, math.min(at, #list)) end
+    if #list < 2 then return end
+    local at = ((picked and Place(list, picked) or 1) + by - 1) % #list + 1
     ns.PickGearSet(list[at].id)
 end
 
@@ -413,6 +377,18 @@ local function TextButton(parent, text, tip, click)
     return b
 end
 
+-- A door: a strip of the doors picture, fixed at its hinge
+local function Door(cab, col, rect, hinge)
+    local t = cab:CreateTexture(nil, "ARTWORK", nil, 2)
+    t:SetTexture("Interface\\AddOns\\dbag\\Media\\WardrobeDoors")
+    t:SetTexCoord(col / 4, (col + 1) / 4, 0, 1)
+    t.full = rect[3] - rect[1]
+    t:SetSize(t.full, rect[4] - rect[2])
+    if hinge == "LEFT" then t:SetPoint("TOPLEFT", cab, "TOPLEFT", rect[1], -rect[2])
+    else t:SetPoint("TOPRIGHT", cab, "TOPLEFT", rect[3], -rect[2]) end
+    return t
+end
+
 local function Build()
     local f = CreateFrame("Frame", "dbagWardrobeFrame", UIParent)
     f:SetSize(W, H)
@@ -432,51 +408,75 @@ local function Build()
     if at then f:SetPoint(at[1], UIParent, at[2], at[3], at[4]) else f:SetPoint("CENTER") end
     f:Hide()
     table.insert(UISpecialFrames, "dbagWardrobeFrame") -- Escape closes it
+    dbagDB.armouryLayout = nil -- from a test build
     local inner = W - 2 * SIDE
 
-    local stage = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    stage:SetPoint("TOPLEFT", SIDE, -TOP)
-    stage:SetSize(inner, STAGE_H)
-    stage:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    stage:SetBackdropColor(0, 0, 0, 0.45)
-    stage.light = stage:CreateTexture(nil, "BACKGROUND", nil, 1) -- behind the one in the middle
-    f.stage = stage
-    for i = 1, 3 do BuildStand(stage, i) end
-    f.prev = TextButton(stage, "<", L["The set before."], function() Step(-1) end)
-    f.nxt = TextButton(stage, ">", L["The next set."], function() Step(1) end)
+    -- the arrows at the edges, and the set's name between them
+    f.prev = TextButton(f, "<", L["The set before."], function() Step(-1) end)
+    f.nxt = TextButton(f, ">", L["The next set."], function() Step(1) end)
     f.prev:SetSize(BTN_H, BTN_H)
     f.nxt:SetSize(BTN_H, BTN_H)
-    f.prev:SetPoint("LEFT", 4, 0)
-    f.nxt:SetPoint("RIGHT", -4, 0)
-    f.none = ns.Text(stage, "GameFontHighlight")
-    f.none:SetPoint("CENTER")
-    f.none:SetText(L["No sets yet. Put your gear on and click New set."])
+    f.prev:SetPoint("TOPLEFT", SIDE, -TOP)
+    f.nxt:SetPoint("TOPRIGHT", -SIDE, -TOP)
+    f.plate = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    f.plate:SetSize(180, BTN_H)
+    f.plate:SetPoint("TOP", 0, -TOP)
+    f.plate:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    f.name = ns.Text(f.plate, "GameFontHighlight")
+    f.name:SetPoint("CENTER")
+    f.name:SetWordWrap(false)
 
-    local detail = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    detail:SetPoint("TOPLEFT", stage, "BOTTOMLEFT", 0, -10)
-    detail:SetSize(inner, H - TOP - FOOT - STAGE_H - BTN_H - 20)
-    detail:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
-    detail:SetBackdropColor(0, 0, 0, 0.45)
-    detail.name = detail:CreateFontString(nil, "OVERLAY")
-    ns.Heading(detail.name, 15)
-    detail.name:SetPoint("TOPLEFT", 10, -9)
-    detail.lines = {}
-    for i, c in ipairs({ GREEN, AMBER, RED }) do
-        local t = ns.Text(detail, "GameFontHighlight")
-        t:SetTextColor(c[1], c[2], c[3])
-        if i == 1 then t:SetPoint("TOPLEFT", 10 + PER_ROW * (ICON + 4) + 14, -34)
-        else t:SetPoint("TOPLEFT", detail.lines[i - 1], "BOTTOMLEFT", 0, -6) end
-        detail.lines[i] = t
+    -- your character, full length, down the left
+    local top = TOP + BTN_H + 10
+    local tall = H - top - FOOT - BTN_H - 10
+    local portrait = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    portrait:SetPoint("TOPLEFT", SIDE, -top)
+    portrait:SetSize(PORTRAIT_W, tall)
+    portrait:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+    portrait:SetBackdropColor(0, 0, 0, 0.45)
+    f.portrait = portrait
+    local ok, m = pcall(CreateFrame, "DressUpModel", nil, portrait)
+    if ok and m then
+        m:SetPoint("TOPLEFT", 2, -2)
+        m:SetPoint("BOTTOMRIGHT", -2, 2)
+        f.model = m
+        -- drag to turn them round
+        local from, facing
+        m:EnableMouse(true)
+        m:SetScript("OnMouseDown", function(self)
+            from, facing = GetCursorPosition(), self.GetFacing and self:GetFacing() or 0
+            self:SetScript("OnUpdate", function(me)
+                if me.SetFacing then me:SetFacing(facing + (GetCursorPosition() - from) / 80) end
+            end)
+        end)
+        m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
+        m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
     end
-    f.detail = detail
-    -- which layout: only while Dave chooses between the two
-    f.swap = TextButton(detail, "", L["Changes how the sets are laid out."], function()
-        dbagDB.armouryLayout = Layout() == "parade" and "armoury" or "parade"
-        Restamp() -- they've moved
-        ns.RefreshWardrobe()
-    end)
-    f.swap:SetWidth(130)
-    f.swap:SetPoint("TOPRIGHT", -8, -6)
+    f.worn = ns.Text(portrait, "GameFontHighlightSmall")
+    f.worn:SetPoint("BOTTOM", 0, 8)
+    f.worn:SetText(L["Wearing"])
+    f.worn:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+
+    -- the wardrobe, with the set's gear on its shelves; click it to shut or open the doors
+    local cab = CreateFrame("Button", nil, f)
+    cab:SetSize(CAB_W, CAB_H)
+    cab:SetPoint("TOP", f, "TOPLEFT", SIDE + PORTRAIT_W + (inner - PORTRAIT_W) / 2, -top)
+    cab.body = cab:CreateTexture(nil, "ARTWORK", nil, 1)
+    cab.body:SetAllPoints()
+    cab.body:SetTexture("Interface\\AddOns\\dbag\\Media\\Wardrobe")
+    cab.shutL = Door(cab, 0, DOORS.shutL, "LEFT")
+    cab.shutR = Door(cab, 1, DOORS.shutR, "RIGHT")
+    cab.openL = Door(cab, 2, DOORS.openL, "RIGHT")
+    cab.openR = Door(cab, 3, DOORS.openR, "LEFT")
+    cab.inside = CreateFrame("Frame", nil, cab)
+    cab.inside:SetAllPoints()
+    cab:SetScript("OnClick", function() Swing(door.to == 1 and 0 or 1) end)
+    cab:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    cab.Step = function(_, elapsed) return StepDoors(elapsed) end -- for the tests
+    cab.door = door
+    f.cab = cab
+    f.counts = ns.Text(f, "GameFontHighlight")
+    f.counts:SetPoint("TOP", cab, "BOTTOM", 0, -4)
 
     -- four buttons, all the same size
     local bw = math.floor((inner - 3 * GAP) / 4)
@@ -492,7 +492,7 @@ local function Build()
     f.delete:SetPoint("LEFT", f.save, "RIGHT", GAP, 0)
     for _, b in ipairs({ f.wear, f.new, f.save, f.delete }) do b:SetWidth(bw) end
 
-    f.stands, f.pieces = stands, icons
+    f.pieces = icons
     ns.DressWindow(f, { title = L["%s's Armory"]:format(UnitName("player") or ""), back = "BackSettings", paint = function() Fill() end })
     return f
 end
@@ -507,6 +507,11 @@ function ns.ToggleWardrobe()
     Restamp() -- a model may forget its gear while hidden
     picked = nil
     ns.RefreshWardrobe()
+    if frame:IsShown() then -- the doors start shut and swing open
+        door.at, door.after = 0, nil
+        DrawDoors()
+        Swing(1)
+    end
 end
 function ns.WardrobeFrame() return frame end
 
