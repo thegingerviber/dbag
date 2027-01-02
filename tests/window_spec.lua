@@ -1098,6 +1098,138 @@ describe("Who's got it? and Post to me", function()
         assert.same({}, errors)
     end)
 
+    describe("asking for gold", function()
+        local ALT, NEW, G = "Alt-Forever#1", "New-Forever#2", 10000
+        local function Rich(extra)
+            extra = extra or {}
+            extra.IsShiftKeyDown = function() return false end
+            local game, ns, errors = Open(extra)
+            game.env.dbagInventory[ALT].gold = 212 * G + 4000
+            game.env.dbagInventory[NEW].gold = 8512
+            ns.ShowBags(); game.RunTimers()
+            return game, ns, errors, ns.CharacterRecord(ALT)
+        end
+        local function ClickGold(game, ns)
+            local hover = ns.bagWindow.moneyHover
+            hover:GetScript("OnMouseUp")(hover); game.RunTimers()
+        end
+
+        it("opens from your gold in the footer, richest first, and closes the same way", function()
+            local game, ns, errors = Rich()
+            ClickGold(game, ns)
+            local w = Found(game)
+            assert.is_true(w:IsShown())
+            assert.same({ "Gold", (212 * G + 4000 + 8512) .. "c" }, { w.items[1].name:GetText(), w.items[1].total:GetText() })
+            local alt, new = Row(game, ALT), Row(game, NEW)
+            assert.same({ "Alt One", (212 * G + 4000) .. "c", true }, { alt.name:GetText(), alt.count:GetText(), alt.post:IsShown() })
+            assert.same({ "8512c", false }, { new.count:GetText(), new.post:IsShown() }) -- under 1 gold: nothing to ask for
+            assert.equal("Gold on 2 characters", w.total:GetText())
+            assert.is_false(w.none:IsShown())
+            w.items[1]:GetScript("OnEnter")(w.items[1]) -- no item to show a tooltip for
+            game.Event("BAG_UPDATE_DELAYED"); game.RunTimers(); assert.is_true(w:IsShown()) -- looting doesn't close it
+            ClickGold(game, ns); assert.is_false(w:IsShown())
+            ClickGold(game, ns); assert.is_true(w:IsShown())
+            assert.same({}, errors)
+        end)
+
+        it("asks for an amount with the envelope, the amount and the tick, and the X takes it back", function()
+            local game, ns, errors, rec = Rich()
+            ClickGold(game, ns)
+            local w, row = Found(game), Row(game, ALT)
+            row.post:Click()
+            local note = w.note
+            assert.is_true(note:IsShown()); assert.is_true(note.gold:IsShown()); assert.is_false(note.how:IsShown())
+            assert.equal("How much?", note.label:GetText())
+            assert.equal("Click the tick to ask Alt for 212 gold, or the X to cancel.", note.text:GetText())
+            assert.is_nil(rec.goldRequests) -- nothing before the tick
+            note.gold.less:Click()
+            assert.equal("Click the tick to ask Alt for 211 gold, or the X to cancel.", note.text:GetText())
+            row.yes:Click()
+            assert.same({ who = ns.MyKey(), want = 211 * G, at = 1000 }, rec.goldRequests[ns.MyKey()])
+            assert.equal("Asked for " .. 211 * G .. "c", row.count:GetText())
+            assert.same({ false, false, true }, { row.post:IsShown(), row.yes:IsShown(), row.no:IsShown() })
+            assert.is_false(note:IsShown())
+            row.no:Click()
+            assert.is_nil(rec.goldRequests[ns.MyKey()]); assert.is_true(row.post:IsShown())
+            -- All: every whole gold they have
+            row.post:Click(); row.yes:Click()
+            assert.equal(212 * G, rec.goldRequests[ns.MyKey()].want)
+            -- and backing out with the X asks for nothing
+            row.no:Click(); row.post:Click(); row.no:Click()
+            assert.is_nil(rec.goldRequests[ns.MyKey()])
+            assert.same({}, errors)
+        end)
+
+        it("heads the list when you search for gold, and leaves an item's amount as it was", function()
+            local game, ns, errors = Rich()
+            Druid(game)
+            Search(game, ns, "Gold")
+            local w = Found(game)
+            assert.equal("Gold", w.items[1].name:GetText()); assert.is_true(Row(game, ALT).post:IsShown())
+            Search(game, ns, "potion")
+            assert.equal("Healing Potion", w.items[1].name:GetText())
+            Row(game, ALT).post:Click()
+            assert.is_true(w.note.how:IsShown()); assert.is_false(w.note.gold:IsShown())
+            assert.equal("How many?", w.note.label:GetText())
+            ClickGold(game, ns) -- with a search on, gold joins it
+            assert.same({ "Gold", "Healing Potion" }, { w.items[1].name:GetText(), w.items[2].name:GetText() })
+            assert.equal("6 elsewhere, on 1 character", w.total:GetText())
+            Search(game, ns, "potio"); assert.equal("Healing Potion", w.items[1].name:GetText()) -- a new search: back to following it
+            Search(game, ns, ""); assert.is_false(w:IsShown())
+            assert.same({}, errors)
+        end)
+
+        it("says so when nobody else has any, and offers no envelope to the other faction", function()
+            local game, ns, errors = Open()
+            ns.ShowBags(); game.RunTimers()
+            ClickGold(game, ns)
+            local w = Found(game)
+            assert.is_true(w.none:IsShown()); assert.equal("None of your other characters has any gold.", w.none:GetText())
+            ClickGold(game, ns)
+            game.env.dbagInventory[ALT].gold = 50 * G
+            game.env.dbagInventory[ALT].faction = "Horde"
+            ClickGold(game, ns)
+            assert.is_false(Row(game, ALT).post:IsShown()); assert.equal("faction", Row(game, ALT).why)
+            assert.same({}, errors)
+        end)
+
+        it("is ready on the alt at a mailbox, says so, and goes with one click", function()
+            local game, ns, errors = Open({ SetSendMailMoney = function() end })
+            game.env.SetSendMailMoney = function(c) game.letterMoney = c end
+            game.env.GetSendMailPrice = function() return 30 end
+            local rec = ns.MyRecord()
+            rec.goldRequests = { [ALT] = { who = ALT, want = 50 * G, at = 1 }, ["Gone-Forever#9"] = { who = "Gone-Forever#9", want = 5, at = 1 } }
+            game.Event("PLAYER_LOGIN"); rec = ns.MyRecord(); game.RunTimers()
+            local function Said() local s = ns.UpdateStrip(ns.bagWindow); return s and s.text:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+            assert.equal("Alt One wants " .. 50 * G .. "c. Ready to send at a mailbox.", Said())
+            local n = 0
+            for _, line in ipairs(game.printed) do if line:find("wants " .. 50 * G .. "c", 1, true) then n = n + 1 end end
+            assert.equal(1, n)
+            game.Event("MAIL_SHOW"); game.RunTimers()
+            local pouch = AltRow(game, ALT)
+            assert.is_true(pouch.send:IsShown())
+            assert.equal(50 * G .. "c · 1 letter", pouch.info:GetText())
+            pouch.send:Click(); game.RunTimers(); game.RunTimers()
+            assert.same({ "Alt One", 50 * G }, { game.posted[1].to, game.posted[1].money })
+            game.LetterGoes(); game.RunTimers(); game.Event("BAG_UPDATE_DELAYED"); game.RunTimers()
+            assert.is_nil(rec.goldRequests[ALT]); assert.is_nil(Said())
+            assert.equal(1, #game.posted)
+            assert.same({}, errors)
+        end)
+
+        it("is put off with Not now until you next log on, or for good with a right-click", function()
+            local game, ns, errors = Open()
+            local rec = ns.MyRecord()
+            rec.goldRequests = { [ALT] = { who = ALT, want = 50 * G, at = 1 } }
+            game.Event("PLAYER_LOGIN"); rec = ns.MyRecord(); game.RunTimers()
+            local strip = ns.RequestStrip()
+            strip.click("LeftButton")
+            assert.is_nil(ns.RequestStrip()); assert.same({}, ns.GoldQueue()); assert.is_table(rec.goldRequests[ALT])
+            assert.equal(0, #ns.MailQueue())
+            assert.same({}, errors)
+        end)
+    end)
+
     describe("on the character who has it", function()
         local ALT = "Alt-Forever#1"
         -- logs on to a character who's been asked for their linen

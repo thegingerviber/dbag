@@ -228,3 +228,178 @@ describe("Send now", function()
         assert.equal(3, #ns.MailQueue()[1].items)
     end)
 end)
+
+describe("gold an alt asked for", function()
+    local G = 10000
+    -- at a mailbox, with the hunter having asked for this much
+    local function Asked(copper, items, opts)
+        opts = opts or {}
+        if opts.sendMail == nil then opts.sendMail = true end
+        if opts.sendMoney == nil then opts.sendMoney = true end
+        local game, ns = Setup(items or {}, opts)
+        local asked = { [HUNTER] = copper }
+        ns.GoldQueue = function() return asked end
+        ns.GoldSent = function(who, n)
+            asked[who] = asked[who] - n
+            if asked[who] <= 0 then asked[who] = nil end
+        end
+        game.Event("MAIL_SHOW")
+        return game, ns, asked
+    end
+
+    it("is waiting for them with no items picked", function()
+        local _, ns = Asked(50 * G)
+        local q = ns.MailQueue()
+        assert.equal(1, #q)
+        assert.same({ HUNTER, 50 * G, 0 }, { q[1].id, q[1].gold, #q[1].items })
+        assert.same({ 0, 0, 0 }, { Logic.MailWaiting(q) }) -- it isn't a stack
+    end)
+
+    it("goes on a letter of its own, and the request is over", function()
+        local game, ns, asked = Asked(50 * G)
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.equal(1, #game.posted)
+        assert.same({ "Grizzwald Oakheart", 50 * G, "dBag: gold" }, { game.posted[1].to, game.posted[1].money, game.posted[1].subject })
+        game.LetterGoes(); game.RunTimers()
+        assert.equal("sent", (ns.MailResult(HUNTER)))
+        assert.is_nil(asked[HUNTER])
+        assert.equal(0, #ns.MailQueue())
+        assert.equal(1000000 - 50 * G - 30, game.money)
+        assert.equal(1, #game.posted) -- and no second letter
+        local said = table.concat(game.printed, "\n")
+        assert.truthy(said:find("sent " .. 50 * G .. "c to Grizzwald Oakheart", 1, true))
+        assert.is_nil(said:find("0 stacks", 1, true))
+    end)
+
+    it("goes on the first letter with their items, and only once", function()
+        local items = {}
+        for s = 1, 15 do items[s] = { CLOTH, 20 } end
+        local game, ns, asked = Asked(5 * G, items)
+        for s = 1, 15 do Pick(ns, s, CLOTH, HUNTER) end
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.same({ 12, 5 * G }, { #game.posted[1].items, game.posted[1].money })
+        game.LetterGoes(); game.RunTimers(); game.RunTimers()
+        assert.is_nil(asked[HUNTER])
+        assert.same({ 3, 0 }, { #game.posted[2].items, game.posted[2].money })
+        game.LetterGoes(); game.RunTimers()
+        assert.equal("sent", (ns.MailResult(HUNTER)))
+        assert.equal(2, #game.posted)
+    end)
+
+    it("never sends gold with a letter to someone who didn't ask", function()
+        local game, ns = Asked(5 * G, { { CLOTH, 20 } })
+        Pick(ns, 1, CLOTH, DRUID)
+        ns.PostTo(DRUID)
+        game.RunTimers(); game.RunTimers()
+        assert.same({ "Grizzwald Fenwick", 0 }, { game.posted[1].to, game.posted[1].money })
+    end)
+
+    it("sends what this character has, less the postage, when that's under what was asked", function()
+        local game, ns, asked = Asked(50 * G, nil, { money = 20 * G })
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.equal(20 * G - 30, game.posted[1].money)
+        game.LetterGoes(); game.RunTimers()
+        assert.equal(0, game.money)
+        assert.equal(30 * G + 30, asked[HUNTER]) -- the rest is still asked for
+        assert.equal("sent", (ns.MailResult(HUNTER)))
+        assert.equal(1, #game.posted) -- but not tried again now
+    end)
+
+    it("says so when there's no gold to send", function()
+        local game, ns, asked = Asked(50 * G, nil, { money = 30 })
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.is_nil(game.posted)
+        assert.same({ "failed", "not enough gold to send." }, { ns.MailResult(HUNTER) })
+        assert.equal(50 * G, asked[HUNTER])
+    end)
+
+    it("sends the items without it when there's no gold to send", function()
+        local game, ns, asked = Asked(50 * G, { { CLOTH, 20 } }, { money = 30 })
+        Pick(ns, 1, CLOTH, HUNTER)
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.same({ 1, 0 }, { #game.posted[1].items, game.posted[1].money })
+        game.LetterGoes(); game.RunTimers(); game.RunTimers()
+        assert.equal("sent", (ns.MailResult(HUNTER)))
+        assert.equal(1, #game.posted)
+        assert.equal(50 * G, asked[HUNTER])
+    end)
+
+    it("is left on the letter for your own press of Send when the game won't let dBag send", function()
+        local game, ns, asked = Asked(50 * G, nil, { sendMail = false, moneyBoxes = true })
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.equal("manual", (ns.MailResult(HUNTER)))
+        assert.same({ "Grizzwald Oakheart", 50 * G }, { game.to, game.boxMoney })
+        game.PressSend(); game.RunTimers(); game.RunTimers()
+        assert.equal("sent", (ns.MailResult(HUNTER)))
+        assert.is_nil(asked[HUNTER])
+    end)
+
+    it("doesn't count another letter you send yourself as the gold going", function()
+        local game, ns, asked = Asked(50 * G, nil, { sendMail = false, moneyBoxes = true })
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        game.boxMoney = 0 -- you cleared it and sent something else
+        game.PressSend(); game.RunTimers(); game.RunTimers()
+        assert.equal(50 * G, asked[HUNTER])
+        assert.equal("manual", (ns.MailResult(HUNTER)))
+    end)
+
+    it("keeps the request when the game refuses the letter", function()
+        local game, ns, asked = Asked(50 * G)
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        game.Event("UI_ERROR_MESSAGE", 464, "Cannot find mail recipient")
+        game.Event("MAIL_FAILED")
+        assert.equal("failed", (ns.MailResult(HUNTER)))
+        assert.equal(50 * G, asked[HUNTER])
+        assert.equal(1000000, game.money)
+    end)
+
+    it("leaves gold alone when the game has no way of putting it on a letter", function()
+        local game, ns, asked = Asked(50 * G, { { CLOTH, 20 } }, { sendMoney = false })
+        Pick(ns, 1, CLOTH, HUNTER)
+        ns.PostTo(HUNTER)
+        game.RunTimers(); game.RunTimers()
+        assert.equal(1, #game.posted[1].items)
+        assert.is_nil(game.posted[1].money)
+        game.LetterGoes(); game.RunTimers(); game.RunTimers()
+        assert.equal(50 * G, asked[HUNTER])
+        assert.equal(1, #game.posted)
+    end)
+end)
+
+describe("Logic for gold requests", function()
+    it("never sends more than was asked, or more than can be paid with the postage", function()
+        assert.equal(500, Logic.GoldToSend(500, 10000, 30))
+        assert.equal(9970, Logic.GoldToSend(20000, 10000, 30))
+        assert.is_nil(Logic.GoldToSend(500, 30, 30))
+        assert.is_nil(Logic.GoldToSend(0, 10000, 30))
+        assert.is_nil(Logic.GoldToSend(nil, 10000, 30))
+    end)
+    it("lists requests oldest first, without the ones put off", function()
+        local list = Logic.GoldList({ b = { want = 5, at = 2 }, a = { want = 5, at = 2 }, c = { want = 9, at = 1 }, d = { want = 0, at = 0 },
+            e = { want = 3, at = 0 } }, { e = true })
+        assert.same({ "c", "a", "b" }, { list[1].who, list[2].who, list[3].who })
+        assert.same({}, Logic.GoldList(nil, {}))
+    end)
+    it("lists your other characters' gold, richest first, in whole gold to ask for", function()
+        local g = Logic.GoldElsewhere({ { key = "me", rec = { gold = 999999 } }, { key = "a", rec = { gold = 8512 } },
+            { key = "b", rec = { gold = 2124000 } }, { key = "c", rec = {} } }, "me")
+        assert.same({ "b", "a" }, { g.holders[1].key, g.holders[2].key })
+        assert.same({ 212, 0, 2132512 }, { g.holders[1].free, g.holders[2].free, g.total })
+        assert.is_nil(Logic.GoldElsewhere({ { key = "me", rec = { gold = 5 } } }, "me"))
+    end)
+    it("gives an alt a group for gold alone, but never the group with no alt", function()
+        local alts = { { key = "a", name = "A B", known = true }, { key = "b", name = "C D", known = true } }
+        local out = Logic.GroupMail({ { who = "x" } }, alts, "", { b = 700, none = 5 })
+        assert.same({ "b", 700, 0 }, { out[1].id, out[1].gold, #out[1].items })
+        assert.same({ "none", nil }, { out[2].id, out[2].gold })
+        assert.equal(2, #out)
+    end)
+end)

@@ -148,3 +148,11 @@ Still to agree with Dave:
 5. Once it's live, refresh the CurseForge overview's wording and pictures if the look or a feature changed. Show Dave first.
 
 `.pkgmeta` lists the files left out of the download, including this one.
+
+## Asking an alt for gold (branch ask-for-gold, January 2027, not released)
+- Dave chose it inside "Who's got it?" (card, 2 Jan 2027). Click your gold in the bags' footer, or search "gold": a Gold entry heads the list with each other character's gold, and the same envelope, amount (whole gold), tick and X as items.
+- The request is saved on the holder's record, apart from item requests: `rec.goldRequests[asker's key] = { who, want (copper), at }`. Item requests are dropped when no items match, so gold can't share that table.
+- On the holder: the strip and the chat line say who wants how much; at a mailbox their pouch in Send to alts has Send now even with no items. The gold goes on the first letter (or one of its own) with `SetSendMailMoney`, never more than asked and never more than the character has after postage. What couldn't be paid stays asked for.
+- If dBag can't send, the gold is put in Blizzard's own boxes (`MoneyInputFrame_SetCopper(SendMailMoney, ...)`), because Blizzard's Send reads them.
+- Not yet seen in game: `SetSendMailMoney` working (it exists: Dave's /dump, 1 Jan 2027), and the money boxes. The stand-in only has them when a test asks (`opts.sendMoney`, `opts.moneyBoxes`).
+

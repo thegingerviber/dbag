@@ -7,6 +7,9 @@
 -- too soon after attaching, or straight from the "it went" event, is
 -- ignored by the game. If the game won't let dBag send at all, the letter is
 -- left filled in and you press Blizzard's Send yourself.
+--
+-- Gold an alt asked for (Requests.lua) goes on the first letter to them, or on
+-- a letter of its own when no items are waiting.
 
 local ADDON, ns = ...
 if ns.off then return end -- dCore is too old: see Init.lua
@@ -15,6 +18,7 @@ local C_Container, C_Timer = C_Container, C_Timer
 
 local SETTLE  = 0.3 -- for attached items to register
 local BETWEEN = 1   -- after a letter goes, before starting the next
+local POSTAGE = 30  -- copper for a letter with nothing on it but gold
 local ERROR_WAIT = 2 -- after an error message, in case the letter went anyway
 local TIMEOUT = 10  -- no answer from the game
 
@@ -84,7 +88,7 @@ function ns.MailQueue()
             end
         end
     end
-    return Logic.GroupMail(entries, ns.MailAltList(), dbagDB.mailTo)
+    return Logic.GroupMail(entries, ns.MailAltList(), dbagDB.mailTo, ns.GoldQueue and ns.GoldQueue() or nil)
 end
 
 local function FindGroup(id)
@@ -134,11 +138,22 @@ local function Attached()
     return n
 end
 
+-- Blizzard's own Send reads the gold from the boxes on the letter, so they say
+-- it too: that's what goes if you have to press Send yourself
+local function ShowGold(copper)
+    if not (MoneyInputFrame_SetCopper and SendMailMoney) then return end
+    if copper > 0 and SendMailSendMoneyButton and SendMailSendMoneyButton.Click then SendMailSendMoneyButton:Click() end
+    MoneyInputFrame_SetCopper(SendMailMoney, copper)
+end
+
 local function Finish()
-    local text = L["%d stacks posted"]:format(post.sent)
+    local gold = post.gold > 0 and GetMoneyString(post.gold, true) or nil
+    local text = post.sent == 0 and gold and L["%s posted"]:format(gold)
+        or gold and L["%d stacks and %s posted"]:format(post.sent, gold) or L["%d stacks posted"]:format(post.sent)
     if post.cost > 0 then text = text .. " " .. L["for %s"]:format(GetMoneyString(post.cost, true)) end
-    print(TAG .. L["sent %d stacks to %s."]:format(post.sent, post.name))
-    Log("INFO", "posted %d stacks", post.sent)
+    if post.sent > 0 then print(TAG .. L["sent %d stacks to %s."]:format(post.sent, post.name)) end
+    if gold then print(TAG .. L["sent %s to %s."]:format(gold, post.name)) end
+    Log("INFO", "posted %d stacks%s", post.sent, gold and " and gold" or "")
     dbagDB.mailRecent = dbagDB.mailRecent or {}
     dbagDB.mailRecent[post.name] = time()
     SetState("sent", text)
@@ -160,15 +175,23 @@ local function Send(tries)
     if have and have < #post.slots and tries < 4 then
         return After(SETTLE, function() Send(tries + 1) end)
     end
-    if have == 0 then return Fail(L["the items wouldn't go on the letter. Try again in a moment."]) end
+    if have == 0 and #post.slots > 0 then return Fail(L["the items wouldn't go on the letter. Try again in a moment."]) end
     local price = GetSendMailPrice and GetSendMailPrice() or 0
     if price > GetMoney() then
         ClearSendMail()
         return Fail(L["not enough gold for the postage."])
     end
-    post.price, post.err = price, nil
+    -- the gold they asked for, as far as this character can pay it
+    local gold = post.want and SetSendMailMoney and Logic.GoldToSend(post.want, GetMoney(), math.max(price, POSTAGE))
+    if post.want and not gold then
+        post.noGold = true -- not asked again this time
+        if #post.slots == 0 then return Fail(L["not enough gold to send."]) end
+        print(TAG .. L["not enough gold to send %s what they asked for. The items are going without it."]:format(post.name))
+    end
+    post.price, post.err, post.golden, post.had = price, nil, gold, GetMoney()
+    ShowGold(gold or 0)
     if manualOnly or not SendMail then return Manual(L["Press Send on the mail window"]) end
-    if SetSendMailMoney then SetSendMailMoney(0) end
+    if SetSendMailMoney then SetSendMailMoney(gold or 0) end
     if SetSendMailCOD then SetSendMailCOD(0) end
     post.state = "waiting"
     After(TIMEOUT, function() Manual(L["No answer from the game. If the letter's still there, press Send on the mail window"]) end)
@@ -244,12 +267,16 @@ function Letter(tries)
             if CursorHasItem() then ClearCursor() else post.slots[#post.slots + 1] = it end
         end
     end
-    if #post.slots == 0 then
+    post.want = not post.noGold and group.gold or nil
+    if #post.slots == 0 and #group.items == 0 then
+        -- nothing left but gold that can't be paid: the rest has gone
+        if not post.want then return Finish() end
+    elseif #post.slots == 0 then
         -- items stay locked for a moment after coming off a letter
         if tries < 3 then return After(BETWEEN, function() Letter(tries + 1) end) end
         return Fail(L["the game wouldn't take the items that are left."])
     end
-    post.subject = L["dBag: %d stacks"]:format(#post.slots)
+    post.subject = #post.slots == 0 and L["dBag: gold"] or L["dBag: %d stacks"]:format(#post.slots)
     -- filled in too, so the letter is ready if you need to press Send yourself
     if SendMailNameEditBox then SendMailNameEditBox:SetText(post.name) end
     if SendMailSubjectEditBox then SendMailSubjectEditBox:SetText(post.subject) end
@@ -268,7 +295,7 @@ function ns.PostTo(id)
         print(TAG .. L["log in on %s once so dBag learns their surname. The game needs the full name."]:format(group.name))
         return
     end
-    post = { id = id, name = group.name, sent = 0, cost = 0 }
+    post = { id = id, name = group.name, sent = 0, cost = 0, gold = 0 }
     SetState("busy", L["Sending..."])
     -- Blizzard's Send Mail tab. Anything already on the letter goes back to
     -- your bags first, and stays locked for a moment, so the filling waits.
@@ -290,7 +317,16 @@ local function LetterWent()
             went = went + 1
         end
     end
-    if went == 0 then return end
+    -- the gold went if your own gold dropped by it (after your own press of
+    -- Send, it may have been another letter)
+    local gold = post.golden
+    if gold and post.state == "manual" and GetMoney() > post.had - gold then gold = nil end
+    if went == 0 and not gold then return end
+    if gold then
+        post.gold, post.golden = post.gold + gold, nil
+        post.noGold = true -- once a visit: what couldn't be paid waits for next time
+        if ns.GoldSent then ns.GoldSent(post.id, gold) end
+    end
     post.sent, post.cost = post.sent + went, post.cost + (post.price or 0)
     post.state, post.slots = "busy", {}
     After(BETWEEN, Letter)

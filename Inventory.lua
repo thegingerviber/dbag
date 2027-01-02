@@ -274,6 +274,7 @@ function ns.GoldTooltip(owner)
         GameTooltip:AddDoubleLine(ClassColor(r.class, Logic.FullName(r)), GetMoneyString(r.gold, true), 1, 1, 1, 1, 1, 1)
     end
     if #rows > 1 then GameTooltip:AddDoubleLine(L["Total"], GetMoneyString(total, true), 1, 0.82, 0, 1, 1, 1) end
+    GameTooltip:AddLine(L["Click to ask an alt for gold."], 0.5, 0.85, 1)
     GameTooltip:Show()
 end
 

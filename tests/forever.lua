@@ -202,8 +202,17 @@ function forever.Game(opts)
             g.posted = g.posted or {}
             local count = 0
             for _, it in pairs(g.letter) do count = count + bags[it.bag].items[it.slot][2] end
-            g.posted[#g.posted + 1] = { to = to, subject = subject, items = g.letter, count = count }
+            g.posted[#g.posted + 1] = { to = to, subject = subject, items = g.letter, count = count, money = g.letterMoney }
         end or nil,
+        -- gold on a letter: it exists on Forever (Dave's /dump, 1 Jan 2027) but dBag
+        -- hasn't seen it work yet, so only there when a test says so. The gold and
+        -- the postage leave when the letter goes (game.LetterGoes).
+        SetSendMailMoney = opts.sendMoney and function(c) g.letterMoney = c end or nil,
+        GetSendMailPrice = opts.sendMoney and function() return opts.postage or 30 end or nil,
+        -- the gold boxes on Blizzard's letter, which its own Send button reads
+        -- (game.PressSend). Not confirmed on Forever: only when a test says so
+        MoneyInputFrame_SetCopper = opts.moneyBoxes and function(_, c) g.boxMoney = c end or nil,
+        SendMailMoney = opts.moneyBoxes and {} or nil,
         MailFrameTab2 = { Click = function() end },
         UnitName = function() return opts.me or "Honkychonk", opts.surname end, -- Forever: the second value is the surname
         UnitFactionGroup = function() return "Alliance" end,
@@ -270,7 +279,14 @@ function forever.Game(opts)
     function g.LetterGoes()
         for _, it in pairs(g.letter) do bags[it.bag].items[it.slot] = nil end
         g.letter = {}
+        if (g.letterMoney or 0) > 0 then g.money = g.money - g.letterMoney - (opts.postage or 30) end
+        g.letterMoney = nil
         for _, f in ipairs(g.frames) do f:Fire("MAIL_SEND_SUCCESS") end
+    end
+    -- you press Blizzard's Send: what's in the gold boxes goes with the letter
+    function g.PressSend()
+        g.letterMoney = g.boxMoney
+        g.LetterGoes()
     end
     g.env = env
     return g

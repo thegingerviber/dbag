@@ -859,7 +859,9 @@ end
 -- What's waiting, one group per alt in the alts' order, each { id, name,
 -- class, known, items }. Items with no alt picked go to the "always send to"
 -- name from settings, or into a last group with none = true.
-function Logic.GroupMail(entries, alts, always)
+-- gold: { [alt's key] = copper they asked for } (Requests.lua), which gives
+-- that alt's group a .gold even when no items are waiting for them.
+function Logic.GroupMail(entries, alts, always, gold)
     local byKey, out = {}, {}
     local list = {}
     for _, a in ipairs(alts) do
@@ -881,7 +883,33 @@ function Logic.GroupMail(entries, alts, always)
         local g = byKey[e.who] or rest
         g.items[#g.items + 1] = e
     end
-    for _, g in ipairs(list) do if #g.items > 0 then out[#out + 1] = g end end
+    for _, g in ipairs(list) do
+        local want = gold and not g.none and gold[g.id]
+        if want and want > 0 then g.gold = want end
+        if #g.items > 0 or g.gold then out[#out + 1] = g end
+    end
+    return out
+end
+
+-- Gold an alt asked for: how much of it can go on a letter now, in copper.
+-- Never more than they asked for, and the postage has to be paid too. nil
+-- when there's nothing to send.
+function Logic.GoldToSend(want, money, postage)
+    local n = math.min(want or 0, (money or 0) - (postage or 0))
+    return n > 0 and n or nil
+end
+
+-- Your gold requests that are waiting, oldest first: { who, r }. hidden: the
+-- ones put off until you next log on, by who asked
+function Logic.GoldList(requests, hidden)
+    local out = {}
+    for who, r in pairs(requests or {}) do
+        if not (hidden and hidden[who]) and (r.want or 0) > 0 then out[#out + 1] = { who = who, r = r } end
+    end
+    table.sort(out, function(a, b)
+        if a.r.at ~= b.r.at then return a.r.at < b.r.at end
+        return a.who < b.who
+    end)
     return out
 end
 
@@ -891,7 +919,7 @@ function Logic.MailWaiting(groups)
     local stacks, alts, nobody = 0, 0, 0
     for _, g in ipairs(groups) do
         if g.none then nobody = nobody + #g.items
-        else stacks, alts = stacks + #g.items, alts + 1 end
+        elseif #g.items > 0 then stacks, alts = stacks + #g.items, alts + 1 end
     end
     return stacks, alts, nobody
 end
@@ -969,6 +997,27 @@ function Logic.ElsewhereTotals(found)
         end
     end
     return n, chars, mine
+end
+
+-- Gold on your other characters, for "Who's got it?": one entry shaped like an
+-- item's, richest first, or nil when none of them has any. free: whole gold,
+-- which is what can be asked for. characters: ns.Characters()
+function Logic.GoldElsewhere(characters, myKey)
+    local g = { key = "gold", gold = true, total = 0, holders = {} }
+    for _, c in ipairs(characters) do
+        local copper = c.rec.gold or 0
+        if c.key ~= myKey and copper > 0 then
+            g.holders[#g.holders + 1] = { key = c.key, rec = c.rec, me = false, bags = 0, bank = 0,
+                gold = copper, free = math.floor(copper / 10000) }
+            g.total = g.total + copper
+        end
+    end
+    if #g.holders == 0 then return nil end
+    table.sort(g.holders, function(a, b)
+        if a.gold ~= b.gold then return a.gold > b.gold end
+        return a.key < b.key
+    end)
+    return g
 end
 
 -- Can this character be asked to post an item to you? Returns true, or false and

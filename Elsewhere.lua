@@ -4,6 +4,9 @@
 -- (saying so when nothing matches) until the search is cleared, so it never comes
 -- and goes while you type. Click a name to see their bags or bank, or the
 -- envelope to have them post it to you (Requests.lua).
+--
+-- Gold is asked for here too: click your gold at the bottom of the bags, or
+-- search for "gold", and it heads the list with what each character has.
 
 local _, ns = ...
 if ns.off then return end -- dCore is too old: see Init.lua
@@ -28,6 +31,9 @@ local waiting = false            -- the game hasn't sent all the names yet
 local dismissed                  -- the search you closed it on: it stays closed until you search for something else
 local hiding = false             -- it's dBag closing it, not you
 local asking                     -- the envelope you've clicked: its row has the tick, the X and the amount
+local gold                       -- the gold on your other characters, when that's shown (Logic.GoldElsewhere)
+local goldOnly                   -- you clicked your gold: the search it was clicked on, "" for none
+local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
 local token = 0
 
 local function Hide()
@@ -58,6 +64,7 @@ local function ItemRow(i)
     r.name:SetWordWrap(false)
     r:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if not self.link then return end -- gold
         GameTooltip:SetHyperlink(self.link)
         GameTooltip:Show()
     end)
@@ -114,14 +121,17 @@ local function AskClick(self)
     local r = self.row
     GameTooltip:Hide()
     if not asking then return end
-    ns.AskFor(r.rec, r.item, asking.want)
+    if r.item.gold then ns.AskGold(r.rec, (asking.want or r.most) * 10000)
+    else ns.AskFor(r.rec, r.item, asking.want) end
     asking = nil
     ns.RefreshElsewhere()
 end
 local function CancelClick(self)
     local r = self.row
     GameTooltip:Hide()
-    if r.mine then ns.CancelRequest(r.rec, r.item.key) else asking = nil end
+    if not r.mine then asking = nil
+    elseif r.item.gold then ns.CancelGold(r.rec)
+    else ns.CancelRequest(r.rec, r.item.key) end
     ns.RefreshElsewhere()
 end
 
@@ -169,6 +179,7 @@ local function HolderRow(i)
 end
 
 local function Counts(h)
+    if h.gold then return GetMoneyString(h.gold, true) end
     local parts = {}
     if h.bags > 0 then parts[1] = L["Bags %d"]:format(h.bags) end
     if h.bank > 0 then parts[#parts + 1] = L["Bank %d"]:format(h.bank) end
@@ -177,7 +188,7 @@ end
 
 local function FillHolder(r, g, h, th, canPost)
     r.item, r.key, r.rec = g, h.key, h.rec
-    r.src = h.bags > 0 and "bags" or "bank"
+    r.src = (h.bags > 0 or g.gold) and "bags" or "bank"
     r.who = h.me and (r.src == "bank" and L["Your bank"] or L["Your bags"]) or Logic.FullName(h.rec, h.key)
     r.first = h.rec.name or r.who
     r.most = h.free -- not counting soulbound ones
@@ -185,6 +196,10 @@ local function FillHolder(r, g, h, th, canPost)
     r.name:SetTextColor(ns.ClassRGB(h.rec.class))
     local can, why = Logic.CanAsk(h, g.id, canPost)
     local request = not h.me and ns.RequestFor(h.rec, g.key) or nil
+    if g.gold then
+        request = ns.GoldRequestFor(h.rec)
+        if why == "bound" then why = nil end -- under 1 gold: nothing to say
+    end
     local mine = request ~= nil and request.who == ns.MyKey()
     local choosing = can and not mine and asking ~= nil and asking.key == h.key and asking.item == g.key
     r.why = not mine and why or nil
@@ -195,7 +210,8 @@ local function FillHolder(r, g, h, th, canPost)
     r.count:SetPoint("RIGHT", mine and -(BTN + 8) or choosing and -(2 * BTN + 11) or -(ns.LETTER_W + 8), 0)
     local c = mine and dCore.Ink(th) or th.muted
     r.count:SetTextColor(c[1], c[2], c[3])
-    r.count:SetText(not mine and Counts(h) or request.want and L["Asked for %d"]:format(request.want) or L["Asked for all"])
+    r.count:SetText(not mine and Counts(h) or g.gold and L["Asked for %s"]:format(GetMoneyString(request.want, true))
+        or request.want and L["Asked for %d"]:format(request.want) or L["Asked for all"])
     local other = request and not mine and ns.CharacterRecord(request.who)
     r.other = other and Logic.FullName(other, request.who) or nil
 end
@@ -206,6 +222,7 @@ end
 -- What to say when there's nothing to list
 local function Nothing()
     local text, only = ns.SearchText(), ns.FilterTitle()
+    if goldOnly and text == "" then return L["None of your other characters has any gold."] end
     if #text:gsub("%s", "") < LEAST then return L["Type at least %d letters."]:format(LEAST) end
     if waiting then return L["Looking..."] end
     local own = ns.Source() == "bank" and L["your bags"] or L["your bank"]
@@ -214,6 +231,9 @@ local function Nothing()
 end
 
 local function Total()
+    if #found == 0 and gold then
+        return #gold.holders == 1 and L["Gold on 1 character"] or L["Gold on %d characters"]:format(#gold.holders)
+    end
     if #found == 0 then return "" end
     local n, chars, mine = Logic.ElsewhereTotals(found)
     local own = ns.Source() == "bank" and L["your bags"] or L["your bank"]
@@ -228,10 +248,15 @@ local function FillNote(r, y, th)
     note.most = r.most
     if asking.want and asking.want >= note.most then asking.want = nil end
     local n = asking.want or note.most
-    note.how:Set(n, note.most, not asking.want)
+    local how, isGold = r.item.gold and note.gold or note.how, r.item.gold and true or false
+    how:Set(n, note.most, not asking.want)
+    note.how:SetShown(not isGold)
+    note.gold:SetShown(isGold)
+    note.label:SetText(isGold and L["How much?"] or L["How many?"])
     note.pick:SetShown(note.most > 1)
     note.text:SetPoint("TOPLEFT", 10, note.most > 1 and -(BTN + 17) or -9)
-    note.text:SetText(note.most == 1 and L["Click the tick to ask %s for it, or the X to cancel."]:format(r.first)
+    note.text:SetText(isGold and L["Click the tick to ask %s for %d gold, or the X to cancel."]:format(r.first, n)
+        or note.most == 1 and L["Click the tick to ask %s for it, or the X to cancel."]:format(r.first)
         or L["Click the tick to ask %s for %d, or the X to cancel."]:format(r.first, n))
     note.text:SetTextColor(th.text[1], th.text[2], th.text[3])
     note.label:SetTextColor(th.text[1], th.text[2], th.text[3])
@@ -247,15 +272,18 @@ local function Fill()
     local th, y, n = ns.Theme(), 0, 0
     local canPost = {}
     for _, a in ipairs(ns.MailAltList()) do canPost[a.key] = true end
-    local shown, noted = math.min(#found, MOST), false
+    local list = {} -- gold first, when it's shown
+    if gold then list[1] = gold end
+    for i = 1, math.min(#found, MOST) do list[#list + 1] = found[i] end
+    local shown, noted = #list, false
     for i = 1, shown do
-        local g, r = found[i], ItemRow(i)
+        local g, r = list[i], ItemRow(i)
         r.link = g.link
-        r.icon:SetTexture(g.icon or 134400) -- a question mark
-        r.name:SetText(g.name)
+        r.icon:SetTexture(g.gold and COIN or g.icon or 134400) -- a question mark
+        r.name:SetText(g.gold and L["Gold"] or g.name)
         local cr, cg, cb = C_Item.GetItemQualityColor(g.quality or 1)
         r.name:SetTextColor(cr, cg, cb)
-        r.total:SetText(g.total)
+        r.total:SetText(g.gold and GetMoneyString(g.total, true) or g.total)
         r.total:SetTextColor(1, 0.82, 0)
         r:SetPoint("TOPLEFT", 0, -y)
         r:Show()
@@ -282,8 +310,8 @@ local function Fill()
         frame.many:SetPoint("TOPLEFT", 0, -y)
         y = y + 30
     end
-    frame.none:SetShown(#found == 0)
-    if #found == 0 then
+    frame.none:SetShown(shown == 0)
+    if shown == 0 then
         frame.none:SetText(Nothing())
         frame.none:SetTextColor(th.text[1], th.text[2], th.text[3])
         y = 60
@@ -361,7 +389,14 @@ local function BuildNote(f)
         words = { all = L["All"], less = L["One fewer"], more = L["One more"], every = L["Ask for all of them"],
             amount = L["How many to ask for"], shift = L["Shift+click for 5."] } })
     how:SetPoint("LEFT", 82, 0)
-    ns.Themed(function(th) how:Paint(th) end)
+    -- the same for gold, in whole gold
+    local coins = dCore.Amount(pick, { changed = SetAmount, left = function() ns.RefreshElsewhere() end, box = ns.UseBoxFont,
+        words = { all = L["All"], less = L["1 gold less"], more = L["1 gold more"], every = L["Ask for all their gold"],
+            amount = L["How much gold to ask for"], shift = L["Shift+click for 5."] } })
+    coins:SetPoint("LEFT", 82, 0)
+    coins:Hide()
+    note.gold = coins
+    ns.Themed(function(th) how:Paint(th); coins:Paint(th) end)
     note.how, note.less, note.more, note.all, note.amount = how, how.less, how.more, how.all, how.amount
     note:Hide()
     f.note = note
@@ -391,7 +426,7 @@ local function Build()
     f:Hide() -- before OnHide's set, or making the window would count as you closing it
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end -- Alt+Z hides everything for a moment
-        asking = nil
+        asking, goldOnly = nil, nil
         if not hiding then dismissed = ns.SearchText() end
     end)
     table.insert(UISpecialFrames, "dbagFoundFrame") -- Escape closes it
@@ -429,20 +464,26 @@ end
 -- Following the search box
 ----------------------------------------------------------------------
 local function Look(tries)
-    local typed = #ns.SearchText():gsub("%s", "")
+    local text = ns.SearchText()
+    local typed = #text:gsub("%s", "")
     local open = frame ~= nil and frame:IsShown()
-    if dismissed or not ns.BagsOpen() or typed == 0 or (typed < LEAST and not open)
-        or ns.Locking() then return Hide() end -- choosing items to lock is about your bags
+    if not ns.BagsOpen() or ns.Locking() then return Hide() end -- choosing items to lock is about your bags
+    if not goldOnly and (dismissed or typed == 0 or (typed < LEAST and not open)) then return Hide() end
     waiting = false
-    if typed < LEAST then found = {}; return ns.RefreshElsewhere() end
-    local anywhere = false -- whether there's a saved bag to look in at all
-    found = Logic.FindElsewhere(ns.Characters(), ns.MyKey(), ns.Source() == "bank" and "bags" or "bank",
-        function(container, slot, rec)
-            anywhere = true
-            local hit, later = ns.SearchSaved(container, slot, rec)
-            waiting = waiting or later or false
-            return hit
-        end)
+    local word = text:lower():match("^%s*(.-)%s*$")
+    gold = (goldOnly or word == L["Gold"]:lower()) and Logic.GoldElsewhere(ns.Characters(), ns.MyKey()) or nil
+    found = {}
+    if typed < LEAST and not goldOnly then return ns.RefreshElsewhere() end
+    local anywhere = goldOnly ~= nil or gold ~= nil -- whether there's anything to look in at all
+    if typed >= LEAST then
+        found = Logic.FindElsewhere(ns.Characters(), ns.MyKey(), ns.Source() == "bank" and "bags" or "bank",
+            function(container, slot, rec)
+                anywhere = true
+                local hit, later = ns.SearchSaved(container, slot, rec)
+                waiting = waiting or later or false
+                return hit
+            end)
+    end
     waiting = waiting and tries < TRIES
     if not anywhere then return Hide() -- one character who's never opened their bank
     elseif open then ns.RefreshElsewhere()
@@ -463,10 +504,21 @@ end
 function ns.SearchChanged()
     token = token + 1
     local text = ns.SearchText()
+    if goldOnly and text ~= goldOnly then goldOnly = nil end -- a new search: back to following it
     -- typing more of the same word, or deleting some of it, isn't a new search
     if dismissed and (text == "" or (text:sub(1, #dismissed) ~= dismissed and dismissed:sub(1, #text) ~= text)) then dismissed = nil end
     local mine = token
     C_Timer.After(WAIT, function() if token == mine then ns.SafeCall("found elsewhere", Look, 1) end end)
+end
+
+-- Your gold in the bags' footer was clicked: the gold on your other characters,
+-- or closed again if that's what is showing
+function ns.ShowGold()
+    if goldOnly and frame and frame:IsShown() then return Hide() end
+    token = token + 1
+    asking, dismissed = nil, nil
+    goldOnly = ns.SearchText()
+    ns.SafeCall("found elsewhere", Look, 1)
 end
 
 function ns.HideElsewhere()

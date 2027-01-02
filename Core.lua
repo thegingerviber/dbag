@@ -1895,6 +1895,11 @@ local function CreateMainFrame()
     moneyHover:SetPoint("BOTTOMRIGHT", main.money, "BOTTOMRIGHT", 4, -4)
     moneyHover:SetScript("OnEnter", function(self) if ns.GoldTooltip then ns.GoldTooltip(self) end end)
     moneyHover:SetScript("OnLeave", GameTooltip_Hide)
+    main.moneyHover = moneyHover
+    moneyHover:SetScript("OnMouseUp", function() -- ask an alt for some (Elsewhere.lua)
+        GameTooltip:Hide()
+        if ns.ShowGold then ns.ShowGold() end
+    end)
 
     -- The "Blizzard" theme: the game's own window frame (border, title bar,
     -- close button and round portrait) in place of dbag's metal band

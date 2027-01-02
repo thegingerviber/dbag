@@ -184,6 +184,8 @@ local function Row(i)
 end
 
 local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:16:16|t"
+local GOLD_POSTAGE = 30 -- copper, for a letter with nothing on it but gold
+local COIN = "|TInterface\\MoneyFrame\\UI-GoldIcon:14:14|t"
 local GOOD, BAD, WARN = "|cff7fe07f", "|cffff7060", "|cffffb347"
 
 -- What the line under a name says, and what its button can do
@@ -194,9 +196,13 @@ local function Status(g)
     if state == "failed" then return BAD .. text .. "|r", true end
     if g.none then return WARN .. L["No alt picked. Use the envelope button at the top of your bags."] .. "|r" end
     if not g.known then return WARN .. L["Log in on them once, so dBag learns their surname."] .. "|r" end
-    local n, letters = #g.items, Logic.Letters(#g.items, ATTACHMENTS_MAX_SEND)
-    local line = (n == 1 and L["1 stack"] or L["%d stacks"]:format(n)) .. " · "
-        .. (letters == 1 and L["1 letter"] or L["%d letters"]:format(letters))
+    local n, letters = #g.items, math.max(Logic.Letters(#g.items, ATTACHMENTS_MAX_SEND), 1)
+    local line = (letters == 1 and L["1 letter"] or L["%d letters"]:format(letters))
+    if n > 0 then line = (n == 1 and L["1 stack"] or L["%d stacks"]:format(n)) .. " · " .. line end
+    if g.gold then -- what they asked for, as far as this character has it
+        local gold = Logic.GoldToSend(g.gold, GetMoney(), GOLD_POSTAGE) or 0
+        line = GetMoneyString(gold, true) .. " · " .. line
+    end
     return line, true
 end
 
@@ -214,7 +220,7 @@ local function Pouches(all)
         for i, a in ipairs(alts) do
             local g = waiting[a.key]
             out[#out + 1] = { id = a.key, name = a.name, class = a.class, known = a.known, items = g and g.items or {},
-                sent = sent[a.key], alt = true, head = i == 1 and head or nil }
+                gold = g and g.gold, sent = sent[a.key], alt = true, head = i == 1 and head or nil }
         end
     end
     if searching then Add(Logic.FindAlts(all, filter)) return out, #out end
@@ -244,8 +250,9 @@ end
 local function FillPouch(r, g, th, mailbox, current)
     local cr, cg, cb = ns.ClassRGB(g.class)
     local busy, on = ns.MailBusy(), current ~= nil and g.id == current
-    local open = on or g.none or (not shut[g.id] and (g.sent ~= nil or (mailbox and #g.items > 0)))
-    local send = open and mailbox and #g.items > 0 and not g.none
+    local some = #g.items > 0 or g.gold ~= nil -- gold they asked for counts (Requests.lua)
+    local open = on or g.none or (not shut[g.id] and (g.sent ~= nil or (mailbox and some)))
+    local send = open and mailbox and some and not g.none
     r.alt, r.name, r.known, r.on = g.alt and g.id or nil, g.name, g.known, on
 
     local art = Art(th)
@@ -279,8 +286,8 @@ local function FillPouch(r, g, th, mailbox, current)
     r.last:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
     r.first:SetPoint("TOPLEFT", TAG_X, last and (open and -9 or -13) or (open and -15 or -20))
     r.last:SetPoint("TOPLEFT", TAG_X, open and -22 or -28)
-    local ink = #g.items > 0 and th.text or th.muted
-    r.count:SetText(g.sent and TICK or #g.items)
+    local ink = some and th.text or th.muted
+    r.count:SetText(g.sent and TICK or #g.items == 0 and g.gold and COIN or #g.items)
     r.count:SetTextColor(ink[1], ink[2], ink[3])
     r.count:SetShown(not (g.sent and open)) -- an open one says so inside
 
@@ -288,7 +295,7 @@ local function FillPouch(r, g, th, mailbox, current)
     local line, can
     if not open then line = nil
     elseif g.sent then line = TICK .. GOOD .. L["Sent:"] .. "|r " .. g.sent
-    elseif #g.items == 0 then line = L["Now click items in your bags"]
+    elseif not some then line = L["Now click items in your bags"]
     elseif mailbox or g.none then line, can = Status(g) end
     r.info:SetShown(line ~= nil)
     local h = open and INSIDE or SHUT_H
@@ -306,6 +313,7 @@ local function FillPouch(r, g, th, mailbox, current)
         r.send:SetEnabled(can and not busy and true or false)
         r.send.tip = busy and L["One moment: a letter is on its way."]
             or not g.known and L["Log in on them once, so dBag learns their surname."]
+            or #g.items == 0 and L["Posts the gold they asked for. Postage applies."]
             or L["Posts these items to them. Postage applies."]
     end
     local shown = open and #g.items or 0
@@ -321,8 +329,9 @@ local function FillPouch(r, g, th, mailbox, current)
         b:Show()
     end
     for k = shown + 1, #r.items do r.items[k]:Hide() end
-    if shown > 0 then h = h + math.ceil(shown / perRow) * (ICON + ICON_GAP) - ICON_GAP end
-    return open and h + (shown > 0 and 13 or 8) or h
+    if shown > 0 then h = h + math.ceil(shown / perRow) * (ICON + ICON_GAP) - ICON_GAP
+    elseif send then h = h + ICON end -- gold alone: room for Send now
+    return open and h + ((shown > 0 or send) and 13 or 8) or h
 end
 
 ----------------------------------------------------------------------

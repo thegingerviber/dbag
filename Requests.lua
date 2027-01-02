@@ -12,6 +12,7 @@ local L, TAG, Logic = ns.L, ns.TAG, ns.Logic
 local C_Container, C_Timer = C_Container, C_Timer
 
 local later = {}      -- "Not now": left alone until you next log on
+local laterGold = {}  -- the same for gold, by who asked
 local settled = false -- the bags have finished loading
 local told = false
 local waiting = false -- to look again, once the bank's been saved
@@ -45,6 +46,17 @@ function ns.CancelRequest(rec, itemKey)
     rec.requests[itemKey] = nil
 end
 
+-- Gold works the same way, but is kept apart from the items: one request
+-- from each of your characters, saved on the one who has the gold, in copper.
+function ns.GoldRequestFor(rec) return rec.goldRequests and rec.goldRequests[ns.MyKey()] end
+function ns.AskGold(rec, copper)
+    rec.goldRequests = rec.goldRequests or {}
+    rec.goldRequests[ns.MyKey()] = { who = ns.MyKey(), want = copper, at = time() }
+end
+function ns.CancelGold(rec)
+    if rec.goldRequests then rec.goldRequests[ns.MyKey()] = nil end
+end
+
 ----------------------------------------------------------------------
 -- The one being asked
 ----------------------------------------------------------------------
@@ -66,6 +78,29 @@ local function Mine() local rec = ns.MyRecord(); return rec and rec.requests end
 
 local function Asker(r)
     for _, a in ipairs(ns.MailAltList()) do if a.key == r.who then return a end end
+end
+
+-- Gold you've been asked for, by characters you can post to, oldest first
+local function GoldAsked()
+    local rec, out = ns.MyRecord(), {}
+    for _, e in ipairs(Logic.GoldList(rec and rec.goldRequests, laterGold)) do
+        if Asker(e.r) then out[#out + 1] = e end
+    end
+    return out
+end
+-- For the post (Mail.lua): { [alt's key] = copper }
+function ns.GoldQueue()
+    local out = {}
+    for _, e in ipairs(GoldAsked()) do out[e.who] = e.r.want end
+    return out
+end
+-- A letter took this much gold to them: the rest, if any, is still asked for
+function ns.GoldSent(who, copper)
+    local rec = ns.MyRecord()
+    local r = rec and rec.goldRequests and rec.goldRequests[who]
+    if not r then return end
+    r.want = r.want - copper
+    if r.want <= 0 then rec.goldRequests[who] = nil end
 end
 
 local function Apply()
@@ -119,6 +154,20 @@ local function Line(r)
     if r.ready == 0 then return text .. " " .. (n == 1 and L["It's in your bank."] or L["They're in your bank."]) end
     return text .. " " .. (r.banked == 1 and L["1 is in your bank."] or L["%d are in your bank."]:format(r.banked))
 end
+-- "Dave wants 50g."
+local function GoldLine(r)
+    local who = Asker(r)
+    if not who then return nil end
+    return L["%s wants %s."]:format(Colour(who), GetMoneyString(r.want, true)) .. " "
+        .. (ns.MailOpen() and L["Ready to send."] or L["Ready to send at a mailbox."])
+end
+-- Everything asked for, as lines: items first, then gold
+local function Lines()
+    local out = {}
+    for _, e in ipairs(Logic.RequestList(Mine(), later)) do out[#out + 1] = Line(e.r) end
+    for _, e in ipairs(GoldAsked()) do out[#out + 1] = GoldLine(e.r) end
+    return out
+end
 
 -- "Not now" takes them off the list until you next log on; for good, if you say so
 local function PutOff(forGood)
@@ -131,6 +180,9 @@ local function PutOff(forGood)
         e.r.seen = nil
         if forGood then requests[e.item] = nil else later[e.item] = true end
     end
+    for _, e in ipairs(GoldAsked()) do
+        if forGood then ns.MyRecord().goldRequests[e.who] = nil else laterGold[e.who] = true end
+    end
     ns.Refresh()
     if ns.RefreshPost then ns.RefreshPost() end
 end
@@ -142,32 +194,27 @@ local say = { link = L["Not now"], colour = BLUE,
 function say.tip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
     GameTooltip:SetText(L["Asked for"], 1, 1, 1)
-    for _, e in ipairs(Logic.RequestList(Mine(), later)) do
-        local line = Line(e.r)
-        if line then GameTooltip:AddLine(line, 1, 1, 1, true) end
+    for _, line in ipairs(Lines()) do GameTooltip:AddLine(line, 1, 1, 1, true) end
+    if #Logic.RequestList(Mine(), later) > 0 then
+        GameTooltip:AddLine(L["Take an item off the list to keep it."], 0.5, 0.85, 1, true)
     end
-    GameTooltip:AddLine(L["Take an item off the list to keep it."], 0.5, 0.85, 1, true)
     GameTooltip:Show()
 end
 
 -- What the strip at the top of the bags says (Lock.lua), or nil
 function ns.RequestStrip()
-    local list = Logic.RequestList(Mine(), later)
+    local list = Lines()
     if #list == 0 then return nil end
-    say.text = Line(list[1].r)
-    if not say.text then return nil end
+    say.text = list[1]
     if #list > 1 then say.text = say.text .. " " .. L["%d more asked for."]:format(#list - 1) end
     return say
 end
 
 local function Tell()
-    local list = Logic.RequestList(Mine(), later)
+    local list = Lines()
     if told or #list == 0 then return end
     told = true
-    for i = 1, math.min(#list, 3) do
-        local line = Line(list[i].r)
-        if line then print(TAG .. line) end
-    end
+    for i = 1, math.min(#list, 3) do print(TAG .. list[i]) end
     if #list > 3 then print(TAG .. L["%d more asked for."]:format(#list - 3)) end
 end
 
