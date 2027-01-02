@@ -13,6 +13,17 @@ local L = ns.L
 -- Newest first. Keep each version to a handful of short lines.
 ns.CHANGELOG = {
     {
+        version = "1.10.0", date = "January 2027",
+        notes = {
+            "Gold between alts: Ask an alt for gold, or send them some, with the new purse button.",
+            "Ask for an item: Click anything in an alt's bags or bank to ask for it.",
+            "Same alt again: Alt+right-click sends to the alt you last picked. Hold Shift as well to choose another.",
+            "Auto-repair: Repairs your gear at vendors. Turn it on in Settings > Vendors.",
+            "New name: \"Who's got it?\" is now \"Request from alts\".",
+            "Fix. Soulbound items no longer go in Mail to Alt.",
+        },
+    },
+    {
         version = "1.9.0", date = "January 2027",
         notes = {
             "Settings: Clearer pages, most with a Reset this page button.",
