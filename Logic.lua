@@ -1595,3 +1595,40 @@ function Logic.GearLine(pieces, away, L)
     if away > 0 then line = line .. " \194\183 " .. L["%d not in your bags"]:format(away) end
     return line
 end
+
+-- Where each piece of a set is. pieces: { [slot] = itemID }; order: the slots in
+-- the order to list them; equipped, bags, bank: { [itemID] = how many } (Inventory.lua).
+-- Returns { { slot, item, where = "here" | "bank" | "missing" }, ... } and how many of each.
+function Logic.GearWhere(pieces, order, equipped, bags, bank)
+    local out, n = {}, { here = 0, bank = 0, missing = 0 }
+    for _, slot in ipairs(order) do
+        local item = pieces[slot]
+        if item then
+            local where = ((equipped[item] or 0) > 0 or (bags[item] or 0) > 0) and "here"
+                or (bank[item] or 0) > 0 and "bank" or "missing"
+            out[#out + 1] = { slot = slot, item = item, where = where }
+            n[where] = n[where] + 1
+        end
+    end
+    return out, n
+end
+
+-- Which sets stand where: { left, middle, right } as places in the list, nil for nobody.
+-- parade: the picked one in the middle with its neighbours, going round at the ends.
+-- armoury: three in a row from `first`, which moves only as far as it must to show the picked one.
+-- Second value: the armoury's new `first`.
+function Logic.GearStands(count, picked, layout, first)
+    if count == 0 then return {}, 1 end
+    if layout == "parade" then
+        if count == 1 then return { nil, 1, nil }, 1 end
+        local left = (picked - 2) % count + 1
+        local right = picked % count + 1
+        if count == 2 then return { left, picked, nil }, 1 end
+        return { left, picked, right }, 1
+    end
+    first = math.max(1, math.min(first or 1, math.max(count - 2, 1)))
+    if picked < first then first = picked elseif picked > first + 2 then first = picked - 2 end
+    local out = {}
+    for i = 1, 3 do out[i] = first + i - 1 <= count and first + i - 1 or nil end
+    return out, first
+end

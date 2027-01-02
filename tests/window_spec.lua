@@ -562,23 +562,36 @@ describe("the wardrobe", function()
     -- the stand-in doesn't keep whether a button is enabled
     local function Track(ns)
         local w = ns.WardrobeFrame()
-        for _, b in ipairs({ w.save, w.delete }) do
+        for _, b in ipairs({ w.wear, w.save, w.delete }) do
             rawset(b, "SetEnabled", function(self, on) rawset(self, "on", on) end)
             rawset(b, "IsEnabled", function(self) return rawget(self, "on") end)
         end
         ns.RefreshWardrobe()
         return w
     end
+    local function Names(w)
+        local out = {}
+        for i, s in ipairs(w.stands) do out[i] = s:IsShown() and s.name:GetText() or false end
+        return out
+    end
+    local function Shown(list)
+        local n = 0
+        for _, f in ipairs(list) do if f:IsShown() then n = n + 1 end end
+        return n
+    end
 
-    it("opens from its button on the bags and lists the sets by name", function()
+    it("opens from its button on the bags with the set you're wearing brought forward", function()
         local game, ns, errors = Game()
         assert.is_true(ns.bagWindow.wardrobe:IsShown())
         ns.bagWindow.wardrobe:Click()
         local w = Track(ns)
         assert.is_true(w:IsShown())
-        assert.same({ "Holy", "1 piece", true, false }, { w.rows[1].name:GetText(), w.rows[1].sub:GetText(), w.rows[1].state:IsShown(), w.rows[1].wear:IsShown() })
-        assert.same({ "Shadow", "2 pieces \194\183 1 not in your bags", true }, { w.rows[2].name:GetText(), w.rows[2].sub:GetText(), w.rows[2].wear:IsShown() })
-        assert.is_false(w.save:IsEnabled()); assert.is_false(w.delete:IsEnabled()) -- nothing picked yet
+        assert.same({ "Holy", "Shadow", false }, Names(w)) -- by name, side by side
+        assert.same({ true, false }, { w.stands[1].worn:IsShown(), w.stands[2].worn:IsShown() })
+        assert.equal("Holy", w.detail.name:GetText())
+        assert.is_false(w.wear:IsEnabled()) -- it's on already
+        assert.is_true(w.save:IsEnabled()); assert.is_true(w.delete:IsEnabled())
+        assert.is_false(w.prev:IsShown()) -- nothing more to go along to
         ns.bagWindow.wardrobe:Click(); assert.is_false(w:IsShown())
         assert.same({}, errors)
         assert.is_truthy(game)
@@ -592,26 +605,71 @@ describe("the wardrobe", function()
         assert.same({}, errors)
     end)
 
-    it("wears a set, but not in a fight", function()
+    it("wears the set brought forward, but not in a fight", function()
         local _, ns, errors, _, used, Fight = Game()
         ns.ToggleWardrobe()
-        local w = ns.WardrobeFrame()
-        Fight(true); w.rows[2].wear:Click(); assert.same({}, used)
-        Fight(false); w.rows[2].wear:Click(); assert.same({ 0 }, used)
+        local w = Track(ns)
+        w.stands[2]:Click()
+        assert.equal("Shadow", w.detail.name:GetText()); assert.is_true(w.wear:IsEnabled())
+        Fight(true); w.wear:Click(); assert.same({}, used)
+        Fight(false); w.wear:Click(); assert.same({ 0 }, used)
         assert.same({}, errors)
     end)
 
-    it("shows a picked set's pieces in the slots, and your own gear otherwise", function()
-        local _, ns, errors = Game()
+    it("shows the picked set's pieces, and which are in the bank or missing", function()
+        local game, ns, errors = Game()
+        local rec = game.env.dbagInventory[ns.MyKey()]
+        rec.bank = { [111] = 1 } -- the chest piece is in the bank; the sword is in the bags
         ns.ToggleWardrobe()
         local w = Track(ns)
-        local chest, main
-        for _, b in ipairs(w.slots) do if b.slot == 5 then chest = b elseif b.slot == 16 then main = b end end
-        assert.is_nil(chest.item); assert.is_true(chest.icon:IsShown()); assert.is_false(main.icon:IsShown())
-        w.rows[2]:Click()
-        assert.same({ 111, SWORD }, { chest.item, main.item })
-        assert.is_true(w.save:IsEnabled())
-        w.rows[2]:Click(); assert.is_nil(chest.item) -- and back
+        w.stands[2].plate:Click() -- Shadow
+        assert.equal(2, Shown(w.pieces))
+        assert.same({ 111, "bank", SWORD, "here" }, { w.pieces[1].item, w.pieces[1].where, w.pieces[2].item, w.pieces[2].where })
+        assert.same({ "1 on you or in your bags", "1 in the bank", true, false },
+            { w.detail.lines[1]:GetText(), w.detail.lines[2]:GetText(), w.detail.lines[2]:IsShown(), w.detail.lines[3]:IsShown() })
+        w.stands[1]:Click() -- Holy: its one piece is nowhere
+        assert.equal(1, Shown(w.pieces)); assert.equal("missing", w.pieces[1].where)
+        assert.equal("1 missing", w.detail.lines[3]:GetText()); assert.is_true(w.detail.lines[3]:IsShown())
+        assert.same({}, errors)
+    end)
+
+    it("swaps between the Armoury and the Parade, and remembers which", function()
+        local game, ns, errors, sets = Game()
+        for i, name in ipairs({ "Fishing", "Tank" }) do sets[i + 1] = { name = name, icon = 3, worn = false, items = {}, on = 0, bags = 0 } end
+        ns.ToggleWardrobe()
+        local w = Track(ns)
+        -- the Armoury: three side by side, and the arrows walk along without going round
+        assert.equal("Show as Parade", w.swap:GetText())
+        assert.same({ "Fishing", "Holy", "Shadow" }, Names(w)); assert.equal("Holy", w.detail.name:GetText())
+        assert.is_true(w.prev:IsShown())
+        w.nxt:Click(); assert.equal("Shadow", w.detail.name:GetText()); assert.same({ "Fishing", "Holy", "Shadow" }, Names(w))
+        assert.equal(3, w.stage.lit) -- the light follows the one picked
+        w.nxt:Click(); assert.equal("Tank", w.detail.name:GetText()); assert.same({ "Holy", "Shadow", "Tank" }, Names(w))
+        w.nxt:Click(); assert.equal("Tank", w.detail.name:GetText()) -- the end
+        -- the Parade: the picked one in the middle, and it goes round
+        w.swap:Click()
+        assert.equal("parade", game.env.dbagDB.armouryLayout); assert.equal("Show as Armoury", w.swap:GetText())
+        assert.same({ "Shadow", "Tank", "Fishing" }, Names(w)); assert.equal("Tank", w.detail.name:GetText())
+        assert.equal(2, w.stage.lit) -- always the middle
+        w.nxt:Click(); assert.same({ "Tank", "Fishing", "Holy" }, Names(w))
+        w.stands[1]:Click(); assert.same({ "Shadow", "Tank", "Fishing" }, Names(w)) -- a click brings one forward
+        w.prev:Click(); assert.equal("Shadow", w.detail.name:GetText())
+        w.swap:Click(); assert.equal("armoury", game.env.dbagDB.armouryLayout)
+        assert.equal("Shadow", w.detail.name:GetText()) -- the same set either way
+        assert.same({}, errors)
+    end)
+
+    it("stands one or two sets in the Parade without an error, and none at all", function()
+        local game, ns, errors, sets = Game()
+        game.env.dbagDB.armouryLayout = "parade"
+        ns.ToggleWardrobe()
+        local w = Track(ns)
+        assert.same({ "Shadow", "Holy", false }, Names(w))
+        sets[0] = nil; game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.same({ false, "Holy", false }, Names(w)); assert.is_false(w.nxt:IsShown())
+        sets[1] = nil; game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.same({ false, false, false }, Names(w))
+        assert.is_true(w.none:IsShown()); assert.is_false(w.detail:IsShown()); assert.is_false(w.wear:IsEnabled())
         assert.same({}, errors)
     end)
 
@@ -624,14 +682,15 @@ describe("the wardrobe", function()
         assert.is_false(ns.NewGearSet("  ")); assert.is_false(ns.NewGearSet("Holy")) -- no name, or one that's taken
         assert.is_true(ns.NewGearSet(" Fishing ")); assert.same({ "Fishing", 55 }, { sets[2].name, sets[2].icon })
         game.Event("EQUIPMENT_SETS_CHANGED")
-        assert.equal("Fishing", w.rows[1].name:GetText())
-        w.rows[3]:Click() -- Shadow
+        assert.same({ "Fishing", "Holy", "Shadow" }, Names(w))
+        w.stands[3]:Click() -- Shadow
         w.save:Click(); assert.same({ "DBAG_SAVE_GEAR_SET", "Shadow" }, asked)
         game.env.StaticPopupDialogs.DBAG_SAVE_GEAR_SET.OnAccept(nil, 0); assert.is_true(sets[0].saved)
         w.delete:Click(); assert.same({ "DBAG_DELETE_GEAR_SET", "Shadow" }, asked)
         game.env.StaticPopupDialogs.DBAG_DELETE_GEAR_SET.OnAccept(nil, 0)
         game.Event("EQUIPMENT_SETS_CHANGED")
-        assert.is_nil(sets[0]); assert.is_false(w.save:IsEnabled()) -- nothing's picked any more
+        assert.is_nil(sets[0]); assert.same({ "Fishing", "Holy", false }, Names(w))
+        assert.equal("Fishing", w.detail.name:GetText()) -- back to the one you're wearing
         assert.same({}, errors)
     end)
 
