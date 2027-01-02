@@ -28,6 +28,8 @@ local rows, slots = {}, {}
 local picked          -- the set you're looking at: its id, or nil for what you have on
 local inSet = {}      -- { [itemID] = true } for every piece of every set
 local known = false   -- inSet has been filled since the sets last changed
+local filledAt = 0    -- when, by GetTime()
+local FRESH = 1       -- seconds inSet is trusted for: the game may not say when the sets change
 
 local function Sets() return C_EquipmentSet end
 
@@ -67,9 +69,12 @@ local function Pieces(id)
 end
 
 function ns.InGearSet(itemID)
-    if not known then
+    -- Never trusted for long, so a sale or a letter always goes by the sets as they are
+    -- now, even if the game sent no word of a change
+    local now = GetTime()
+    if not known or now - filledAt >= FRESH or now < filledAt then
         wipe(inSet)
-        known = true
+        known, filledAt = true, now
         if ns.GearSetsOn() then
             for _, id in ipairs(Sets().GetEquipmentSetIDs() or {}) do
                 for _, item in pairs(Pieces(id)) do inSet[item] = true end
@@ -142,9 +147,23 @@ local function Fighting()
     return true
 end
 
+-- The sets may have changed: look again, now and in a moment, since the game
+-- doesn't always say when it's done
+local function Changed()
+    known = false
+    if ns.BumpLook then ns.BumpLook() end
+    if ns.Refresh and ns.BagsOpen and ns.BagsOpen() then ns.Refresh() end -- the marks on set pieces
+    ns.RefreshWardrobe()
+end
+local function Did()
+    Changed()
+    C_Timer.After(0.3, Changed)
+end
+
 local function Wear(id)
     if Fighting() then return end
     Sets().UseEquipmentSet(id)
+    Did()
 end
 
 local function Row(i)
@@ -255,13 +274,13 @@ StaticPopupDialogs["DBAG_NEW_GEAR_SET"] = {
 StaticPopupDialogs["DBAG_SAVE_GEAR_SET"] = {
     text = L["Save what you're wearing as %s?"],
     button1 = YES, button2 = NO,
-    OnAccept = function(_, id) Sets().SaveEquipmentSet(id) end,
+    OnAccept = function(_, id) Sets().SaveEquipmentSet(id); Did() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 StaticPopupDialogs["DBAG_DELETE_GEAR_SET"] = {
     text = L["Delete the set %s? Your gear stays where it is."],
     button1 = YES, button2 = NO,
-    OnAccept = function(_, id) Sets().DeleteEquipmentSet(id) end,
+    OnAccept = function(_, id) Sets().DeleteEquipmentSet(id); Did() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
@@ -275,6 +294,7 @@ function ns.NewGearSet(name)
     end
     local icon = GetInventoryItemTexture("player", 5) or GetInventoryItemTexture("player", 16) or QUESTION
     Sets().CreateEquipmentSet(name, icon)
+    Did()
     return true
 end
 
@@ -402,14 +422,7 @@ function ns.WardrobeFrame() return frame end
 
 -- The sets or your gear have changed
 local watch = CreateFrame("Frame")
-for _, event in ipairs({ "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED" }) do
+for _, event in ipairs({ "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD" }) do
     pcall(watch.RegisterEvent, watch, event) -- not every one may exist on Forever
 end
-watch:SetScript("OnEvent", function(_, event)
-    if event == "EQUIPMENT_SETS_CHANGED" then
-        known = false
-        if ns.BumpLook then ns.BumpLook() end
-        if ns.Refresh and ns.BagsOpen and ns.BagsOpen() then ns.Refresh() end -- the marks on set pieces
-    end
-    ns.RefreshWardrobe()
-end)
+watch:SetScript("OnEvent", function() ns.SafeCall("wardrobe", Changed) end)

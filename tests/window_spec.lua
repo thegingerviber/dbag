@@ -635,6 +635,29 @@ describe("the wardrobe", function()
         assert.same({}, errors)
     end)
 
+    it("keeps a new set's pieces safe with no word from the game", function()
+        local game, ns, errors, sets = Game()
+        sets[0] = nil; game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.is_false(ns.IsLocked(SWORD))
+        assert.is_true(ns.NewGearSet("Swords")) -- dBag made it: no event follows
+        sets[2].items[16] = SWORD
+        assert.is_true(ns.IsLocked(SWORD))
+        assert.same({}, errors)
+    end)
+
+    it("keeps set pieces safe when the sets turn up after the first look", function()
+        local now = 100
+        local game, ns, errors, sets = Game({ GetTime = function() return now end })
+        local shadow = sets[0]
+        sets[0] = nil; game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.is_false(ns.IsLocked(SWORD)) -- the first look: not there yet
+        sets[0] = shadow -- made in the game's own window, and no event
+        now = now + 2
+        assert.is_true(ns.IsLocked(SWORD))
+        ns.ToggleAssign(0, 2, "vendor"); assert.is_nil(ns.Marks()["0:2"])
+        assert.same({}, errors)
+    end)
+
     it("keeps set pieces out of Vendor and Mail to Alt, until the set goes", function()
         local game, ns, errors, sets = Game()
         assert.is_true(ns.IsLocked(SWORD)); assert.is_false(ns.IsLocked(CLOTH))
