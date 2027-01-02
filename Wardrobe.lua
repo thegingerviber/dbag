@@ -493,7 +493,7 @@ local function Build()
     for _, b in ipairs({ f.wear, f.new, f.save, f.delete }) do b:SetWidth(bw) end
 
     f.stands, f.pieces = stands, icons
-    ns.DressWindow(f, { title = L["%s's Armoury"]:format(UnitName("player") or ""), back = "BackSettings", paint = function() Fill() end })
+    ns.DressWindow(f, { title = L["%s's Armory"]:format(UnitName("player") or ""), back = "BackSettings", paint = function() Fill() end })
     return f
 end
 

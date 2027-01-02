@@ -34,6 +34,7 @@ local lastTopNote
 local SECTION_H, SECTION_GAP, HEAD_GAP = 22, 5, 3 -- SECTION_H follows the heading size setting
 local FOOTER_H = 36
 local SIDEBAR_W, SIDE_GAP, SIDE_ROW = 136, 10, 24
+local ARMORY_H = 24 -- the Armory button at the foot of the sidebar
 
 local defaults = {
     schema = ns.SCHEMA,
@@ -1279,9 +1280,27 @@ local function WantedColumns()
     return Logic.WidestBag(bagSizes)
 end
 
+-- The Armory button: at the foot of the list, or beside the free space when the list is hidden
+local function PlaceArmory()
+    local b = main.wardrobe
+    if not b then return end
+    b:SetShown(ns.GearSetsOn ~= nil and ns.GearSetsOn())
+    if not b:IsShown() then return end
+    b:ClearAllPoints()
+    if dbagDB.sidebar and main.side then
+        b:SetWidth(SIDEBAR_W - 12)
+        b:SetPoint("BOTTOM", main.side, "BOTTOM", 0, 6)
+    else
+        b:SetWidth(90)
+        b:SetPoint("LEFT", main.specialText, "RIGHT", 12, 0)
+    end
+    b.face:Paint(ns.Theme())
+end
+
 local function FinishLayout(y)
     local sideH = dbagDB.sidebar and (headerH + (#SECTIONS + 1) * SIDE_ROW + 16 + FOOTER_H + BORDER
-        + (ns.SideExtraHeight and ns.SideExtraHeight() or 0)) or 0
+        + (ns.SideExtraHeight and ns.SideExtraHeight() or 0)
+        + (ns.GearSetsOn and ns.GearSetsOn() and ARMORY_H + 8 or 0)) or 0
     -- While a filter is on, keep the height the window had showing everything,
     -- so the sidebar and tabs don't jump about; only the sections shrink.
     local h = math.max(-y + FOOTER_H + BORDER, sideH)
@@ -1334,6 +1353,7 @@ local function FinishLayout(y)
     -- sidebar counts
     if main.side then
         main.side:SetShown(dbagDB.sidebar)
+        PlaceArmory()
         local all = 0
         for _, def in ipairs(SECTIONS) do
             local n = #groups[def.id]
@@ -1809,22 +1829,8 @@ local function CreateMainFrame()
         L["Tidies your bags into section order. Right-click for Blizzard's Clean Up."])
 
     -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
-    -- your gear sets (Wardrobe.lua), where the game has them
-    local wardrobe = CreateFrame("Button", nil, main.chrome)
-    wardrobe:SetPoint("RIGHT", sort, "LEFT", -3, 0)
-    GoldIcon(wardrobe, "Gear")
-    ns.Themed(function()
-        wardrobe.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\Hanger")
-        wardrobe.face.icon:SetTexCoord(0, 1, 0, 1)
-    end)
-    wardrobe:SetScript("OnClick", function() ns.ToggleWardrobe() end)
-    TooltipOn(wardrobe, L["Wardrobe"], L["Your gear sets."])
-    local sets = ns.GearSetsOn ~= nil and ns.GearSetsOn()
-    wardrobe:SetShown(sets)
-    main.wardrobe = wardrobe
-
     local send = CreateFrame("Button", nil, main.chrome)
-    send:SetPoint("RIGHT", sets and wardrobe or sort, "LEFT", -3, 0)
+    send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
     GoldIcon(send, "Letter", ns.LETTER_W)
     send:SetScript("OnClick", function() ns.SendToAlts() end)
     send.count = send:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall") -- stacks waiting
@@ -1845,6 +1851,18 @@ local function CreateMainFrame()
     side:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
     side:SetBackdropColor(0, 0, 0, 0.35)
     side.rows = {}
+    -- your gear sets (Wardrobe.lua), where the game has them: at the foot of the
+    -- list, or beside the free space when the list is hidden (PlaceArmory)
+    local wardrobe = CreateFrame("Button", nil, main.chrome, "UIPanelButtonTemplate")
+    wardrobe:SetSize(SIDEBAR_W - 12, ARMORY_H)
+    wardrobe:SetFrameLevel(side:GetFrameLevel() + 2)
+    wardrobe:SetText(L["Armory"])
+    wardrobe.face = dCore.ButtonFace(wardrobe)
+    ns.Themed(function() wardrobe.face:Paint(ns.Theme()) end)
+    wardrobe:SetScript("OnClick", function() ns.ToggleWardrobe() end)
+    TooltipOn(wardrobe, L["Armory"], L["Your gear sets."])
+    wardrobe:SetShown(ns.GearSetsOn ~= nil and ns.GearSetsOn())
+    main.wardrobe = wardrobe
     local defs = { { id = "all", title = L["All items"] } }
     for _, def in ipairs(SECTIONS) do defs[#defs + 1] = def end
     for i, def in ipairs(defs) do

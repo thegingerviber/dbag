@@ -597,6 +597,21 @@ describe("the wardrobe", function()
         assert.is_truthy(game)
     end)
 
+    it("has its button at the foot of the list, or by the free space when the list is hidden", function()
+        local game, ns, errors = Game()
+        local b, main = ns.bagWindow.wardrobe, ns.bagWindow
+        local at
+        rawset(b, "ClearAllPoints", function() at = {} end)
+        rawset(b, "SetPoint", function(_, point, to) at[#at + 1] = { point, to } end)
+        ns.Refresh(); game.RunTimers()
+        assert.equal("Armory", b:GetText())
+        assert.same({ { "BOTTOM", main.side } }, at)
+        game.env.dbagDB.sidebar = false
+        ns.Refresh(); game.RunTimers()
+        assert.same({ { "LEFT", main.specialText } }, at); assert.is_true(b:IsShown())
+        assert.same({}, errors)
+    end)
+
     it("has no button where the game has no sets", function()
         local _, ns, errors = Load()
         ns.ShowBags()
