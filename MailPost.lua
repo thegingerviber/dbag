@@ -47,6 +47,7 @@ local ready = {}       -- who had something waiting when it opened, or you reach
 local shut = {}        -- pouches you closed at this mailbox, where they'd be open
 local recent = {}      -- who was mailed when, as the window opened, so the order holds still
 local filter = ""      -- what's typed in the search box
+local coining          -- the alt whose gold amount is open: { id, want (copper) }
 
 ----------------------------------------------------------------------
 -- An alt's items
@@ -179,6 +180,56 @@ local function Row(i)
         GameTooltip:Show()
     end)
     r.send:SetScript("OnLeave", GameTooltip_Hide)
+    -- gold for them: the purse opens an amount, the tick puts it in the pouch
+    local function Tip(b, title, extra)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(type(title) == "function" and title() or title, 1, 1, 1)
+            if extra then GameTooltip:AddLine(extra, nil, nil, nil, true) end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+    end
+    r.purse = CreateFrame("Button", nil, r)
+    ns.PurseIcon(r.purse, ns.LETTER_W)
+    Tip(r.purse, L["Send gold"], L["Goes with their items when you press Send now."])
+    r.purse:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        coining = { id = r.alt, want = ns.GoldGift(r.alt) }
+        ns.RefreshPost()
+    end)
+    r.coins = CreateFrame("Frame", nil, r)
+    r.coins:SetSize(BODY_W - 2 * INSIDE_X, 22)
+    r.coins.pick = ns.MoneyPick(r.coins, function(n)
+        if coining then coining.want = n; ns.RefreshPost() end
+    end, function() ns.RefreshPost() end)
+    r.coins.pick:SetPoint("LEFT")
+    ns.Themed(function(th) r.coins.pick:Paint(th) end)
+    r.coins.no = CreateFrame("Button", nil, r.coins)
+    ns.GoldIcon(r.coins.no, "Close")
+    r.coins.no:SetPoint("RIGHT")
+    Tip(r.coins.no, function() return ns.GoldGift(r.alt) and L["Send no gold"] or L["Cancel"] end)
+    r.coins.no:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        ns.CancelSendGold(r.alt)
+        coining = nil
+        ns.RefreshPost()
+    end)
+    r.coins.yes = CreateFrame("Button", nil, r.coins)
+    ns.GoldIcon(r.coins.yes, "Done")
+    r.coins.yes:SetPoint("RIGHT", r.coins.no, "LEFT", -3, 0)
+    ns.Themed(function(th) -- dCore has a tick for every painted theme, but not for Blizzard's
+        if th.art then return end
+        r.coins.yes.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\Tick")
+        r.coins.yes.face.icon:SetTexCoord(0, 1, 0, 1)
+    end)
+    Tip(r.coins.yes, L["Send this much"])
+    r.coins.yes:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        if coining and coining.want then ns.SendGold(r.alt, coining.want) end
+        coining = nil
+        ns.RefreshPost()
+    end)
     rows[i] = r
     return r
 end
@@ -298,11 +349,18 @@ local function FillPouch(r, g, th, mailbox, current)
     elseif mailbox or g.none then line, can = Status(g) end
     r.info:SetShown(line ~= nil)
     local h = open and INSIDE or SHUT_H
+    -- gold for them: a purse at the end of that line, which opens the amount further down
+    local most = (GetMoney() or 0) - Logic.GOLD_POSTAGE
+    local choosing = open and coining ~= nil and coining.id == g.id and g.alt and most > 0
+    local purse = line ~= nil and g.alt and g.known and not choosing and not busy and not g.sent and most > 0 and true or false
+    r.purse:SetShown(purse)
+    r.purse:SetPoint("TOPRIGHT", -INSIDE_X, -INSIDE + 5)
+    r.info:SetWidth(BODY_W - 2 * INSIDE_X - (purse and ns.LETTER_W + 6 or 0))
     if line then
         local c = ns.MailResult(g.id) == "busy" and th.accent or th.muted
         r.info:SetText(line)
         r.info:SetTextColor(c[1], c[2], c[3])
-        h = h + math.max(12, math.ceil(r.info:GetStringHeight() or 0)) + 5 -- a long message takes two lines
+        h = h + math.max(purse and 18 or 12, math.ceil(r.info:GetStringHeight() or 0)) + 5 -- a long message takes two lines
     end
     r.send:SetShown(send)
     if send then
@@ -328,9 +386,19 @@ local function FillPouch(r, g, th, mailbox, current)
         b:Show()
     end
     for k = shown + 1, #r.items do r.items[k]:Hide() end
+    -- the amount of gold, on a line of its own
     if shown > 0 then h = h + math.ceil(shown / perRow) * (ICON + ICON_GAP) - ICON_GAP
     elseif send then h = h + ICON end -- gold alone: room for Send now
-    return open and h + ((shown > 0 or send) and 13 or 8) or h
+    r.coins:SetShown(choosing and true or false)
+    if choosing then
+        if coining.want and coining.want > most then coining.want = most end
+        coining.want = coining.want or math.min(10000, most) -- 1 gold to start from
+        r.coins.pick:Set(coining.want, most, coining.want >= most)
+        h = h + ((shown > 0 or send) and 6 or 0)
+        r.coins:SetPoint("TOPLEFT", INSIDE_X, -h)
+        h = h + 22
+    end
+    return open and h + ((shown > 0 or send or choosing) and 13 or 8) or h
 end
 
 ----------------------------------------------------------------------

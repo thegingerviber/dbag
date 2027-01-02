@@ -151,6 +151,28 @@ function ns.GoldQueue()
     for _, e in ipairs(GoldAsked()) do out[e.who] = e.r.want end
     return out
 end
+-- Gold you've chosen to send an alt, from their pouch in Send to alts (MailPost.lua).
+-- It's kept like a request from them, marked as your own (gift), so it waits,
+-- goes on a letter and is never sent twice in just the same way. It replaces
+-- anything they'd asked for.
+function ns.SendGold(who, copper)
+    local rec = ns.MyRecord()
+    if not rec then return end
+    rec.goldRequests = rec.goldRequests or {}
+    local old = rec.goldRequests[who]
+    rec.goldRequests[who] = { who = who, want = copper, at = time(), gift = true, out = old and old.out or nil }
+    laterGold[who] = nil
+end
+function ns.GoldGift(who)
+    local rec = ns.MyRecord()
+    local r = rec and rec.goldRequests and rec.goldRequests[who]
+    return r and r.gift and r.want or nil
+end
+function ns.CancelSendGold(who)
+    local rec = ns.MyRecord()
+    if ns.GoldGift(who) then rec.goldRequests[who] = nil end
+end
+
 -- A letter took this much gold to them: the rest, if any, is still asked for
 function ns.GoldSent(who, copper)
     local rec = ns.MyRecord()
@@ -221,7 +243,9 @@ end
 local function Lines()
     local out = {}
     for _, e in ipairs(Logic.RequestList(Mine(), later)) do out[#out + 1] = Line(e.r) end
-    for _, e in ipairs(GoldAsked()) do out[#out + 1] = GoldLine(e.r) end
+    for _, e in ipairs(GoldAsked()) do
+        if not e.r.gift then out[#out + 1] = GoldLine(e.r) end -- gold you chose to send needs no telling
+    end
     return out
 end
 
@@ -237,7 +261,8 @@ local function PutOff(forGood)
         if forGood then requests[e.item] = nil else later[e.item] = true end
     end
     for _, e in ipairs(GoldAsked()) do
-        if forGood then ns.MyRecord().goldRequests[e.who] = nil else laterGold[e.who] = true end
+        if e.r.gift then e = nil end -- your own idea, not a request: it stays
+        if e and forGood then ns.MyRecord().goldRequests[e.who] = nil elseif e then laterGold[e.who] = true end
     end
     ns.Refresh()
     if ns.RefreshPost then ns.RefreshPost() end

@@ -1252,6 +1252,67 @@ describe("Who's got it? and Post to me", function()
             assert.same({}, errors)
         end)
 
+        it("sends gold from an alt's pouch in Send to alts: purse, amount, tick, Send now", function()
+            local game, ns, errors = Rich({ SetSendMailMoney = function() end })
+            game.env.SetSendMailMoney = function(c) game.letterMoney = c end
+            game.env.GetSendMailPrice = function() return 30 end
+            local rec = ns.MyRecord()
+            ns.StartPicking(); game.RunTimers()
+            AltRow(game, ALT):Click(); game.RunTimers() -- their pouch opens
+            local pouch = AltRow(game, ALT)
+            assert.is_true(pouch.purse:IsShown()); assert.is_false(pouch.coins:IsShown())
+            pouch.purse:Click()
+            assert.is_true(pouch.coins:IsShown()); assert.is_false(pouch.purse:IsShown())
+            local pick = pouch.coins.pick
+            assert.same({ 1, 0, 0 }, { pick.gold:GetText(), pick.silver:GetText(), pick.copper:GetText() }) -- 1 gold to start from
+            assert.is_nil(rec.goldRequests) -- nothing before the tick
+            pick.gold:SetText("25"); pick.silver:SetText("50"); pick.copper:SetText("0")
+            pick.gold:GetScript("OnTextChanged")(pick.gold, true)
+            pouch.coins.yes:Click()
+            assert.same({ who = ALT, want = 255000, at = 1000, gift = true }, rec.goldRequests[ALT])
+            assert.equal(255000, ns.GoldGift(ALT)); assert.is_false(pouch.coins:IsShown())
+            assert.is_nil(ns.RequestStrip()) -- your own idea: nothing to be told
+            -- more than you have: all you can send
+            pouch.purse:Click()
+            pick.gold:SetText("9999"); pick.gold:GetScript("OnTextChanged")(pick.gold, true)
+            pouch.coins.yes:Click()
+            assert.equal(1000000 - 30, ns.GoldGift(ALT))
+            -- the purse again, then the X: no gold after all
+            pouch.purse:Click(); pouch.coins.no:Click()
+            assert.is_nil(ns.GoldGift(ALT)); assert.is_nil(rec.goldRequests[ALT])
+            -- and the X on a new amount just closes it
+            pouch.purse:Click(); pouch.coins.no:Click(); assert.is_false(pouch.coins:IsShown())
+            -- set it, go to a mailbox, one click
+            pouch.purse:Click()
+            pick.gold:SetText("5"); pick.silver:SetText("0"); pick.gold:GetScript("OnTextChanged")(pick.gold, true)
+            pouch.coins.yes:Click()
+            ns.DonePicking(); game.RunTimers()
+            game.Event("MAIL_SHOW"); game.RunTimers()
+            pouch = AltRow(game, ALT)
+            assert.is_true(pouch.send:IsShown()); assert.equal("50000c · 1 letter", pouch.info:GetText())
+            pouch.send:Click(); game.RunTimers(); game.RunTimers()
+            assert.same({ "Alt One", 50000 }, { game.posted[1].to, game.posted[1].money })
+            game.LetterGoes(); game.RunTimers()
+            assert.is_nil(rec.goldRequests[ALT]); assert.equal(1, #game.posted)
+            assert.equal(1000000 - 50000 - 30, game.money)
+            assert.same({}, errors)
+        end)
+
+        it("leaves gold you chose to send alone when you say Not now to what was asked for", function()
+            local game, ns, errors = Rich()
+            local rec = ns.MyRecord()
+            rec.goldRequests = { [NEW] = { who = NEW, want = 7, at = 1 } }
+            ns.SendGold(ALT, 50000)
+            ns.RequestStrip().click("RightButton") -- no, for good
+            assert.is_nil(rec.goldRequests[NEW]); assert.equal(50000, ns.GoldGift(ALT))
+            assert.equal(50000, ns.GoldQueue()[ALT])
+            -- what you choose replaces what they asked for
+            rec.goldRequests[NEW] = { who = NEW, want = 7, at = 1 }
+            ns.SendGold(NEW, 900); assert.equal(900, ns.GoldQueue()[NEW])
+            ns.CancelSendGold(NEW); assert.is_nil(rec.goldRequests[NEW])
+            assert.same({}, errors)
+        end)
+
         it("says so when nobody else has any, and offers no envelope to the other faction", function()
             local game, ns, errors = Open()
             ns.ShowBags(); game.RunTimers()

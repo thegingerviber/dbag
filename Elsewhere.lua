@@ -460,6 +460,8 @@ function MoneyPick(parent, changed, left)
     return row
 end
 
+ns.MoneyPick = MoneyPick
+
 local function BuildNote(f)
     local note = CreateFrame("Frame", nil, f.body, "BackdropTemplate")
     note:SetWidth(BODY_W)
