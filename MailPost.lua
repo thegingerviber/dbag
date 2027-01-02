@@ -184,7 +184,6 @@ local function Row(i)
 end
 
 local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:16:16|t"
-local GOLD_POSTAGE = 30 -- copper, for a letter with nothing on it but gold
 local COIN = "|TInterface\\MoneyFrame\\UI-GoldIcon:14:14|t"
 local GOOD, BAD, WARN = "|cff7fe07f", "|cffff7060", "|cffffb347"
 
@@ -200,7 +199,7 @@ local function Status(g)
     local line = (letters == 1 and L["1 letter"] or L["%d letters"]:format(letters))
     if n > 0 then line = (n == 1 and L["1 stack"] or L["%d stacks"]:format(n)) .. " · " .. line end
     if g.gold then -- what they asked for, as far as this character has it
-        local gold = Logic.GoldToSend(g.gold, GetMoney(), GOLD_POSTAGE) or 0
+        local gold = Logic.GoldToSend(g.gold, GetMoney(), Logic.GOLD_POSTAGE) or 0
         line = GetMoneyString(gold, true) .. " · " .. line
     end
     return line, true

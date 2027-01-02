@@ -1151,8 +1151,7 @@ describe("Who's got it? and Post to me", function()
             assert.same({ "Gold", (212 * G + 4000 + 8512) .. "c" }, { w.items[1].name:GetText(), w.items[1].total:GetText() })
             local alt, new = Row(game, ALT), Row(game, NEW)
             assert.same({ "Alt One", (212 * G + 4000) .. "c", true }, { alt.name:GetText(), alt.count:GetText(), alt.post:IsShown() })
-            assert.same({ "8512c", false }, { new.count:GetText(), new.post:IsShown() }) -- under 1 gold: nothing to ask for
-            assert.equal("poor", new.why) -- and its tooltip says so
+            assert.same({ "8512c", true }, { new.count:GetText(), new.post:IsShown() }) -- silver and copper can be asked for too
             assert.equal("Gold on 2 characters", w.total:GetText())
             assert.is_false(w.none:IsShown())
             w.items[1]:GetScript("OnEnter")(w.items[1]) -- no item to show a tooltip for
@@ -1170,20 +1169,34 @@ describe("Who's got it? and Post to me", function()
             local note = w.note
             assert.is_true(note:IsShown()); assert.is_true(note.gold:IsShown()); assert.is_false(note.how:IsShown())
             assert.equal("How much?", note.label:GetText())
-            assert.equal("Click the tick to ask Alt for 212 gold, or the X to cancel.", note.text:GetText())
+            local ALL = 212 * G + 4000 - 30 -- all they have, less the postage
+            assert.equal("Click the tick to ask Alt for " .. ALL .. "c, or the X to cancel.", note.text:GetText())
+            assert.same({ 212, 39, 70 }, { note.gold.gold:GetText(), note.gold.silver:GetText(), note.gold.copper:GetText() })
             assert.is_nil(rec.goldRequests) -- nothing before the tick
-            note.gold.less:Click()
-            assert.equal("Click the tick to ask Alt for 211 gold, or the X to cancel.", note.text:GetText())
+            local function Type(g, s, c)
+                local m = note.gold
+                m.gold:SetText(g); m.silver:SetText(s); m.copper:SetText(c)
+                m.copper:GetScript("OnTextChanged")(m.copper, true)
+            end
+            Type("150", "50", "3")
+            assert.equal("Click the tick to ask Alt for 1505003c, or the X to cancel.", note.text:GetText())
+            Type("999", "0", "0") -- more than they can send: all of it
+            assert.equal("Click the tick to ask Alt for " .. ALL .. "c, or the X to cancel.", note.text:GetText())
+            Type("", "", "") -- nothing typed yet: never nothing
+            assert.equal("Click the tick to ask Alt for 1c, or the X to cancel.", note.text:GetText())
+            Type("0", "45", "0"); note.gold.all:Click()
+            assert.equal("Click the tick to ask Alt for " .. ALL .. "c, or the X to cancel.", note.text:GetText())
+            Type("0", "45", "0")
             row.yes:Click()
-            assert.same({ who = ns.MyKey(), want = 211 * G, at = 1000 }, rec.goldRequests[ns.MyKey()])
-            assert.equal("Asked for " .. 211 * G .. "c", row.count:GetText())
+            assert.same({ who = ns.MyKey(), want = 4500, at = 1000 }, rec.goldRequests[ns.MyKey()])
+            assert.equal("Asked for 4500c", row.count:GetText())
             assert.same({ false, false, true }, { row.post:IsShown(), row.yes:IsShown(), row.no:IsShown() })
             assert.is_false(note:IsShown())
             row.no:Click()
             assert.is_nil(rec.goldRequests[ns.MyKey()]); assert.is_true(row.post:IsShown())
-            -- All: every whole gold they have
+            -- All: everything they can send
             row.post:Click(); row.yes:Click()
-            assert.equal(212 * G, rec.goldRequests[ns.MyKey()].want)
+            assert.equal(ALL, rec.goldRequests[ns.MyKey()].want)
             -- and backing out with the X asks for nothing
             row.no:Click(); row.post:Click(); row.no:Click()
             assert.is_nil(rec.goldRequests[ns.MyKey()])
@@ -1220,6 +1233,12 @@ describe("Who's got it? and Post to me", function()
             game.env.dbagInventory[ALT].faction = "Horde"
             ClickGold(game, ns)
             assert.is_false(Row(game, ALT).post:IsShown()); assert.equal("faction", Row(game, ALT).why)
+            -- and none to an alt the postage would clean out
+            game.env.dbagInventory[ALT].faction, game.env.dbagInventory[ALT].gold = "Alliance", 30
+            game.env.dbagInventory[NEW].gold = 31
+            ClickGold(game, ns); ClickGold(game, ns)
+            assert.is_false(Row(game, ALT).post:IsShown()); assert.equal("poor", Row(game, ALT).why)
+            assert.is_true(Row(game, NEW).post:IsShown())
             assert.same({}, errors)
         end)
 

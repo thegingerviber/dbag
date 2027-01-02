@@ -1005,15 +1005,16 @@ function Logic.ElsewhereTotals(found)
 end
 
 -- Gold on your other characters, for "Who's got it?": one entry shaped like an
--- item's, richest first, or nil when none of them has any. free: whole gold,
--- which is what can be asked for. characters: ns.Characters()
+-- item's, richest first, or nil when none of them has any. free: the copper
+-- that can be asked for, which leaves them the postage. characters: ns.Characters()
+Logic.GOLD_POSTAGE = 30 -- copper, for a letter with nothing on it but gold
 function Logic.GoldElsewhere(characters, myKey)
     local g = { key = "gold", gold = true, total = 0, holders = {} }
     for _, c in ipairs(characters) do
         local copper = c.rec.gold or 0
         if c.key ~= myKey and copper > 0 then
             g.holders[#g.holders + 1] = { key = c.key, rec = c.rec, me = false, bags = 0, bank = 0,
-                gold = copper, free = math.floor(copper / 10000) }
+                gold = copper, free = math.max(copper - Logic.GOLD_POSTAGE, 0) }
             g.total = g.total + copper
         end
     end
@@ -1107,6 +1108,15 @@ function Logic.StackFor(stacks, left)
         elseif b.count > left and s.count < b.count then best = i end
     end
     return best
+end
+
+-- Gold, silver and copper as typed, in copper
+function Logic.Copper(gold, silver, copper)
+    return (tonumber(gold) or 0) * 10000 + (tonumber(silver) or 0) * 100 + (tonumber(copper) or 0)
+end
+-- And back again: gold, silver, copper
+function Logic.Coins(copper)
+    return math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
 end
 
 -- An amount someone typed or stepped to, out of `most`: nil means all of them

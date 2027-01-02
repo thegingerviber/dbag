@@ -18,7 +18,6 @@ local C_Container, C_Timer = C_Container, C_Timer
 
 local SETTLE  = 0.3 -- for attached items to register
 local BETWEEN = 1   -- after a letter goes, before starting the next
-local POSTAGE = 30  -- copper for a letter with nothing on it but gold
 local ERROR_WAIT = 2 -- after an error message, in case the letter went anyway
 local TIMEOUT = 10  -- no answer from the game
 
@@ -183,7 +182,7 @@ local function Send(tries)
         return Fail(L["not enough gold for the postage."])
     end
     -- the gold they asked for, as far as this character can pay it
-    local gold = post.want and SetSendMailMoney and Logic.GoldToSend(post.want, GetMoney(), math.max(price, POSTAGE))
+    local gold = post.want and SetSendMailMoney and Logic.GoldToSend(post.want, GetMoney(), math.max(price, Logic.GOLD_POSTAGE))
     if post.want and not gold then
         post.noGold = true -- not asked again this time
         if #post.slots == 0 then return Fail(L["not enough gold to send."]) end

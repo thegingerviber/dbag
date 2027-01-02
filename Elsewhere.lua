@@ -77,7 +77,7 @@ local WHY = {
     faction = L["Mail can't go between Horde and Alliance."],
     bound = L["Soulbound, so it can't be posted."],
     locked = L["Locked on that character, so it can't be posted."],
-    poor = L["Under 1 gold, so there's none to ask for."],
+    poor = L["Not enough to cover the postage."],
 }
 
 local function WhoTip(self)
@@ -122,7 +122,7 @@ local function AskClick(self)
     local r = self.row
     GameTooltip:Hide()
     if not asking then return end
-    if r.item.gold then ns.AskGold(r.rec, (asking.want or r.most) * 10000)
+    if r.item.gold then ns.AskGold(r.rec, asking.want or r.most)
     else ns.AskFor(r.rec, r.item, asking.want) end
     asking = nil
     ns.RefreshElsewhere()
@@ -199,7 +199,7 @@ local function FillHolder(r, g, h, th, canPost)
     local request = not h.me and ns.RequestFor(h.rec, g.key) or nil
     if g.gold then
         request = ns.GoldRequestFor(h.rec)
-        if why == "bound" then why = "poor" end -- under 1 gold: it's asked for in whole gold
+        if why == "bound" then why = "poor" end -- the postage would take all they have
     end
     local mine = request ~= nil and request.who == ns.MyKey()
     local choosing = can and not mine and asking ~= nil and asking.key == h.key and asking.item == g.key
@@ -256,7 +256,7 @@ local function FillNote(r, y, th)
     note.label:SetText(isGold and L["How much?"] or L["How many?"])
     note.pick:SetShown(note.most > 1)
     note.text:SetPoint("TOPLEFT", 10, note.most > 1 and -(BTN + 17) or -9)
-    note.text:SetText(isGold and L["Click the tick to ask %s for %d gold, or the X to cancel."]:format(r.first, n)
+    note.text:SetText(isGold and L["Click the tick to ask %s for %s, or the X to cancel."]:format(r.first, GetMoneyString(n, true))
         or note.most == 1 and L["Click the tick to ask %s for it, or the X to cancel."]:format(r.first)
         or L["Click the tick to ask %s for %d, or the X to cancel."]:format(r.first, n))
     note.text:SetTextColor(th.text[1], th.text[2], th.text[3])
@@ -362,11 +362,93 @@ function ns.PlaceElsewhere()
     if frame and frame:IsShown() then ns.SafeCall("found elsewhere", Place) end
 end
 
+local MoneyPick
+
 -- How many to ask for: - [ 20 ] + All
 local function SetAmount(n)
     if not asking then return end
     asking.want = Logic.AskAmount(n, frame.note.most)
     ns.RefreshElsewhere()
+end
+
+-- How much gold: [ 210 ]g [ 40 ]s [ 0 ]c  All. The boxes are dCore's amount box,
+-- three times over. changed(copper) runs as you type; left() when you leave a box
+local COINS = { { "gold", 44, 6, "Gold" }, { "silver", 26, 2, "Silver" }, { "copper", 26, 2, "Copper" } }
+function MoneyPick(parent, changed, left)
+    local row = CreateFrame("Frame", nil, parent)
+    local n, most, boxes, x = 1, 1, {}, 0
+    local function Typed()
+        local v = Logic.Copper(row.gold:GetText(), row.silver:GetText(), row.copper:GetText())
+        changed(math.max(1, math.min(v, most)))
+    end
+    local function Leave(self) self:ClearFocus() end
+    for _, c in ipairs(COINS) do
+        local box = CreateFrame("Frame", nil, row, "BackdropTemplate")
+        box:SetSize(c[2], BTN)
+        box:SetPoint("LEFT", x, 0)
+        box:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
+        box:SetBackdropColor(0, 0, 0, 0.5)
+        local e = CreateFrame("EditBox", nil, box)
+        e:SetAutoFocus(false)
+        e:SetFontObject(GameFontHighlightSmall)
+        e:SetPoint("TOPLEFT", 3, -1)
+        e:SetPoint("BOTTOMRIGHT", -3, 1)
+        e:SetJustifyH("CENTER")
+        e:SetNumeric(true)
+        e:SetMaxLetters(c[3])
+        ns.UseBoxFont(e)
+        e:SetScript("OnEnterPressed", Leave)
+        e:SetScript("OnEscapePressed", Leave)
+        e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        e:SetScript("OnTextChanged", function(_, typed) if typed then Typed() end end)
+        e:SetScript("OnEditFocusLost", function(self)
+            self:HighlightText(0, 0)
+            row:Set(n, most, row.every) -- what was kept: never more than they can send
+            left()
+        end)
+        e:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(L[c[4]], 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        e:SetScript("OnLeave", GameTooltip_Hide)
+        local coin = row:CreateTexture(nil, "ARTWORK")
+        coin:SetSize(13, 13)
+        coin:SetPoint("LEFT", box, "RIGHT", 2, 0)
+        coin:SetTexture("Interface\\MoneyFrame\\UI-" .. c[4] .. "Icon")
+        row[c[1]], boxes[#boxes + 1] = e, box
+        x = x + c[2] + 19
+    end
+    local all = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    all:SetSize(48, BTN)
+    all:SetPoint("LEFT", x + 2, 0)
+    all:SetText(L["All"])
+    local face = dCore.ButtonFace(all)
+    all:SetScript("OnClick", function()
+        for _, c in ipairs(COINS) do row[c[1]]:ClearFocus() end
+        changed(most)
+    end)
+    all:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["All they can send"], 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    all:SetScript("OnLeave", GameTooltip_Hide)
+    row.all = all
+    row:SetSize(x + 50, BTN)
+    function row:Set(now, max, every)
+        n, most, self.every = now, max, every
+        local g, s, c = Logic.Coins(n)
+        if not (self.gold:HasFocus() or self.silver:HasFocus() or self.copper:HasFocus()) then
+            self.gold:SetText(g); self.silver:SetText(s); self.copper:SetText(c)
+        end
+        if every then all:LockHighlight() else all:UnlockHighlight() end
+    end
+    function row:Paint(theme)
+        face:Paint(theme)
+        for _, box in ipairs(boxes) do box:SetBackdropBorderColor(theme.trim[1], theme.trim[2], theme.trim[3], 0.8) end
+    end
+    return row
 end
 
 local function BuildNote(f)
@@ -390,11 +472,9 @@ local function BuildNote(f)
         words = { all = L["All"], less = L["One fewer"], more = L["One more"], every = L["Ask for all of them"],
             amount = L["How many to ask for"], shift = L["Shift+click for 5."] } })
     how:SetPoint("LEFT", 82, 0)
-    -- the same for gold, in whole gold
-    local coins = dCore.Amount(pick, { changed = SetAmount, left = function() ns.RefreshElsewhere() end, box = ns.UseBoxFont,
-        words = { all = L["All"], less = L["1 gold less"], more = L["1 gold more"], every = L["Ask for all their gold"],
-            amount = L["How much gold to ask for"], shift = L["Shift+click for 5."] } })
-    coins:SetPoint("LEFT", 82, 0)
+    -- for gold: gold, silver and copper, each in a box of its own
+    local coins = MoneyPick(pick, SetAmount, function() ns.RefreshElsewhere() end)
+    coins:SetPoint("LEFT", 76, 0)
     coins:Hide()
     note.gold = coins
     ns.Themed(function(th) how:Paint(th); coins:Paint(th) end)
