@@ -189,6 +189,8 @@ end
 ----------------------------------------------------------------------
 local menuRows = {}
 
+local forgetting = false -- "Forget this character?" is showing
+
 local function MenuRow(i)
     local r = menuRows[i]
     if r then return r end
@@ -226,7 +228,8 @@ local function MenuRow(i)
     r.forget:SetScript("OnLeave", function(self) ns.UseFont(self.x, "GameFontDisableSmall"); GameTooltip_Hide() end)
     r.forget:SetScript("OnClick", function()
         local rec = ns.CharacterRecord(r.key) or {}
-        StaticPopup_Show("DBAG_FORGET_CHARACTER", Logic.FullName(rec, r.key), nil, r.key)
+        -- the list stays open behind the question, ready for the next one
+        forgetting = StaticPopup_Show("DBAG_FORGET_CHARACTER", Logic.FullName(rec, r.key), nil, r.key) ~= nil
     end)
     -- gold sits on the name line, and the details line stops short of the
     -- buttons, so nothing overlaps
@@ -251,6 +254,7 @@ local function BuildMenu()
     menu:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
     menu:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
     menu:SetScript("OnEvent", function(self)
+        if forgetting then return end -- answering "Forget this character?" isn't a click away
         if not self:IsMouseOver() and not picker:IsMouseOver() then self:Hide() end
     end)
     menu:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
@@ -278,7 +282,9 @@ StaticPopupDialogs["DBAG_FORGET_CHARACTER"] = {
             ns.Refresh()
         end
     end,
-    timeout = 0, whileDead = true, hideOnEscape = true,
+    OnHide = function() forgetting = false end,
+    -- Enter says yes and Escape says no, only while the question is showing
+    timeout = 0, whileDead = true, hideOnEscape = true, enterClicksFirstButton = true,
 }
 
 function ns.OpenCharacterMenu()

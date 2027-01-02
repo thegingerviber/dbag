@@ -465,6 +465,35 @@ describe("the bag window with everything loaded", function()
     end)
 end)
 
+describe("forgetting characters from the list", function()
+    it("keeps the list open through the question, and Enter says yes", function()
+        local asked
+        local game, ns, errors = Load({ StaticPopup_Show = function(which, name, _, key) asked = { which, name, key }; return {} end })
+        ns.ShowBags(); game.RunTimers()
+        ns.OpenCharacterMenu()
+        local menu
+        for _, f in ipairs(game.frames) do if f.foot and f.title and f:GetScript("OnEvent") then menu = f end end
+        local function Row(key)
+            for _, f in ipairs(game.frames) do if f.forget and f.key == key and f:IsShown() then return f end end
+        end
+        local dialog = game.env.StaticPopupDialogs.DBAG_FORGET_CHARACTER
+        assert.is_true(dialog.enterClicksFirstButton); assert.is_true(dialog.hideOnEscape)
+        rawset(menu, "IsMouseOver", function() return false end)
+        Row("Alt-Forever#1").forget:Click()
+        assert.same({ "DBAG_FORGET_CHARACTER", "Alt One", "Alt-Forever#1" }, asked)
+        menu:Fire("GLOBAL_MOUSE_DOWN"); assert.is_true(menu:IsShown()) -- the click on Yes isn't a click away
+        dialog.OnAccept(nil, "Alt-Forever#1"); dialog.OnHide()
+        assert.is_nil(game.env.dbagInventory["Alt-Forever#1"])
+        assert.is_true(menu:IsShown()); assert.is_nil(Row("Alt-Forever#1"))
+        -- the next one straight away; No leaves them, and the list still open
+        Row("New-Forever#2").forget:Click()
+        menu:Fire("GLOBAL_MOUSE_DOWN"); dialog.OnHide()
+        assert.is_true(menu:IsShown()); assert.is_table(game.env.dbagInventory["New-Forever#2"])
+        menu:Fire("GLOBAL_MOUSE_DOWN"); assert.is_false(menu:IsShown()) -- and a click away closes it as before
+        assert.same({}, errors)
+    end)
+end)
+
 describe("a /reload in the middle of a fight", function()
     it("makes the item buttons once the fight ends, ready for the next one", function()
         local fighting = true
