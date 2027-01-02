@@ -1351,6 +1351,28 @@ describe("Who's got it? and Post to me", function()
                 assert.same({}, errors)
             end)
 
+            it("takes the gold off the request once, whichever of the game's two answers comes first", function()
+                local PART = 1000000 - 30 -- all this character can pay
+                for _, want in ipairs({ 50 * G, 150 * G, 250 * G }) do
+                    for _, moneyFirst in ipairs({ true, false }) do
+                        local game, ns, errors, rec = Sending(want)
+                        local sent = math.min(want, PART)
+                        assert.equal(sent, game.posted[1].money)
+                        game.money = game.money - sent - 30
+                        game.letterMoney, game.letter = nil, {}
+                        if moneyFirst then game.Event("PLAYER_MONEY"); game.Event("MAIL_SEND_SUCCESS")
+                        else game.Event("MAIL_SEND_SUCCESS"); game.Event("PLAYER_MONEY") end
+                        game.RunTimers(); game.RunTimers()
+                        local left = rec.goldRequests[ALT]
+                        if want > PART then assert.same({ want - PART, nil }, { left.want, left.out })
+                        else assert.is_nil(left) end
+                        assert.equal("sent", (ns.MailResult(ALT)))
+                        assert.equal(1, #game.posted)
+                        assert.same({}, errors)
+                    end
+                end
+            end)
+
             it("keeps asking for the rest when only part could be paid, and never repeats the part that went", function()
                 local game, ns, errors, rec = Sending(150 * G) -- this character has 100g
                 assert.equal(1000000 - 30, game.posted[1].money)

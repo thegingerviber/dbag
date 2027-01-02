@@ -154,7 +154,9 @@ end
 -- A letter took this much gold to them: the rest, if any, is still asked for
 function ns.GoldSent(who, copper)
     local rec = ns.MyRecord()
-    if rec and rec.goldRequests and rec.goldRequests[who] then Take(rec, who, copper) end
+    local r = rec and rec.goldRequests and rec.goldRequests[who]
+    -- only while it's still noted as leaving: your gold dropping may have settled it already (Watch)
+    if r and r.out then Take(rec, who, copper) end
 end
 
 local function Apply()
