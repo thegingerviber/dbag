@@ -71,6 +71,10 @@ function ns.SetLocked(itemID, on)
 end
 
 function ns.ToggleLock(itemID)
+    if ns.InGearSet and ns.InGearSet(itemID) and not ns.Locks()[itemID] then
+        print(TAG .. L["%s is in a gear set, so it's already safe."]:format(C_Item.GetItemNameByID(itemID) or L["Item"]))
+        return
+    end
     local on = not ns.IsLocked(itemID)
     ns.SetLocked(itemID, on)
     print(TAG .. (on and L["%s is locked. dBag won't sell or mail it."] or L["%s is unlocked."])
@@ -84,6 +88,10 @@ end
 
 -- Said when you try to put a locked item in Vendor, Auction House or Mail to Alt
 function ns.SayLocked(itemID)
+    if ns.InGearSet and ns.InGearSet(itemID) and not ns.Locks()[itemID] then
+        print(TAG .. L["%s is in a gear set. Take it out of the set first."]:format(C_Item.GetItemNameByID(itemID) or L["Item"]))
+        return
+    end
     print(TAG .. L["%s is locked. Unlock it first."]:format(C_Item.GetItemNameByID(itemID) or L["Item"]))
 end
 

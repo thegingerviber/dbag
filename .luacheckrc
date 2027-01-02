@@ -35,7 +35,7 @@ read_globals = {
     "C_AddOns", "C_UI", "CreateFont", "ReloadUI", "C_Bank", "C_Container", "C_Item", "C_NewItems", "C_PlayerInteractionManager", "C_Timer", "Enum",
     -- game state
     "GetMoney", "GetMoneyString", "GetRepairAllCost", "RepairAllItems", "BreakUpLargeNumbers", "GetCursorInfo", "GetCursorPosition", "IsMouseButtonDown", "CursorHasItem", "MainMenuBarBackpackButton", "UnitGUID", "C_MerchantFrame", "wipe", "GetMerchantNumItems", "GetMerchantItemID", "GetMerchantItemLink", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "BuyMerchantItem", "MerchantFrame", "GetInventoryItemID", "BreakUpLargeNumbers", "NUM_BAG_SLOTS", "bit", "ColorPickerFrame", "ShowUIPanel", "ITEM_QUALITY_COLORS",
-    "ClearCursor", "InCombatLockdown", "GetInventoryItemID", "GetInventoryItemLink", "GetInventoryItemTexture",
+    "ClearCursor", "InCombatLockdown", "GetInventoryItemID", "GetInventoryItemLink", "GetInventoryItemTexture", "C_EquipmentSet", "SAVE", "CANCEL",
     "GetKeyRingSize", "GetRealmName", "GetTime", "GetBuildInfo", "GetLocale", "UnitClass", "UnitLevel", "UnitName",
     "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "PlaySound", "GetAddOnMemoryUsage",
     "UpdateAddOnMemoryUsage", "debugprofilestop", "SpellIsTargeting", "HandleModifiedItemClick", "DressUpFrame", "IsModifierKeyDown", "geterrorhandler", "CloseBankFrame",

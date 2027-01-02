@@ -121,7 +121,10 @@ function ns.Marks() return rec and rec.marks or noMarks end
 -- { [itemID] = true }, for this character. Every copy of the item is locked.
 local noLocks = {} -- before login
 function ns.Locks() return rec and rec.locked or noLocks end
-function ns.IsLocked(itemID) return itemID ~= nil and ns.Locks()[itemID] == true end
+-- A piece of one of your gear sets counts as locked too (Wardrobe.lua)
+function ns.IsLocked(itemID)
+    return itemID ~= nil and (ns.Locks()[itemID] == true or (ns.InGearSet ~= nil and ns.InGearSet(itemID)))
+end
 
 -- Forever's UnitName gives the surname second (elsewhere that's the realm)
 local function SaveName()

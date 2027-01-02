@@ -1581,3 +1581,17 @@ function Logic.FreeSpot(w, h, screenW, screenH, gap, wanted, others)
     end
     return best[1], best[2], least
 end
+
+----------------------------------------------------------------------
+-- Gear sets (Wardrobe.lua)
+----------------------------------------------------------------------
+-- Pieces of a set that are neither on you nor in your bags
+function Logic.GearAway(pieces, on, inBags)
+    return math.max((pieces or 0) - (on or 0) - (inBags or 0), 0)
+end
+-- The line under a set's name
+function Logic.GearLine(pieces, away, L)
+    local line = (pieces == 1 and L["1 piece"] or L["%d pieces"]:format(pieces))
+    if away > 0 then line = line .. " \194\183 " .. L["%d not in your bags"]:format(away) end
+    return line
+end

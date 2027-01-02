@@ -798,7 +798,7 @@ local function Entry(bag, slot, info, f, cat)
     local e = pool[poolUsed]
     if not e then e = {}; pool[poolUsed] = e end
     e.bag, e.slot, e.info, e.f, e.cat = bag, slot, info, f, cat
-    e.locked = info ~= nil and (snap and (snap.rec.locked or {}) or ns.Locks())[info.itemID] == true
+    e.locked = info ~= nil and (snap and (snap.rec.locked or {})[info.itemID] == true or not snap and ns.IsLocked(info.itemID))
     return e
 end
 
@@ -1809,8 +1809,22 @@ local function CreateMainFrame()
         L["Tidies your bags into section order. Right-click for Blizzard's Clean Up."])
 
     -- pick items for your alts (MailPick.lua): the only button for it, so it's longer
+    -- your gear sets (Wardrobe.lua), where the game has them
+    local wardrobe = CreateFrame("Button", nil, main.chrome)
+    wardrobe:SetPoint("RIGHT", sort, "LEFT", -3, 0)
+    GoldIcon(wardrobe, "Gear")
+    ns.Themed(function()
+        wardrobe.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\Hanger")
+        wardrobe.face.icon:SetTexCoord(0, 1, 0, 1)
+    end)
+    wardrobe:SetScript("OnClick", function() ns.ToggleWardrobe() end)
+    TooltipOn(wardrobe, L["Wardrobe"], L["Your gear sets."])
+    local sets = ns.GearSetsOn ~= nil and ns.GearSetsOn()
+    wardrobe:SetShown(sets)
+    main.wardrobe = wardrobe
+
     local send = CreateFrame("Button", nil, main.chrome)
-    send:SetPoint("RIGHT", sort, "LEFT", -3, 0)
+    send:SetPoint("RIGHT", sets and wardrobe or sort, "LEFT", -3, 0)
     GoldIcon(send, "Letter", ns.LETTER_W)
     send:SetScript("OnClick", function() ns.SendToAlts() end)
     send.count = send:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall") -- stacks waiting

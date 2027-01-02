@@ -28,6 +28,7 @@ MailPost.lua
 Lock.lua
 Elsewhere.lua
 Requests.lua
+Wardrobe.lua
 Ammo.lua
 Settings.lua
 SettingsBoxes.lua

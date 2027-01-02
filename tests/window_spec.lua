@@ -529,6 +529,123 @@ describe("forgetting characters from the list", function()
     end)
 end)
 
+describe("the wardrobe", function()
+    -- the game's equipment sets, as retail and Classic have them (Dave's /dump: they're on in Forever)
+    local function Game(more)
+        local sets = { [0] = { name = "Shadow", icon = 1, worn = false, items = { [5] = 111, [16] = SWORD }, on = 0, bags = 1 },
+            [1] = { name = "Holy", icon = 2, worn = true, items = { [5] = 222, [1] = 0 }, on = 1, bags = 0 } }
+        local used, fight = {}, false
+        local extra = { InCombatLockdown = function() return fight end,
+            GetInventoryItemTexture = function(_, slot) return slot == 5 and 55 or nil end,
+            C_EquipmentSet = {
+                CanUseEquipmentSets = function() return true end,
+                GetEquipmentSetIDs = function() local ids = {}; for id in pairs(sets) do ids[#ids + 1] = id end; table.sort(ids); return ids end,
+                GetEquipmentSetInfo = function(id)
+                    local s = sets[id]
+                    if not s then return nil end
+                    local n = 0
+                    for _, item in pairs(s.items) do if item > 1 then n = n + 1 end end
+                    return s.name, s.icon, id, s.worn, n, s.on, s.bags
+                end,
+                GetItemIDs = function(id) return sets[id].items end,
+                UseEquipmentSet = function(id) used[#used + 1] = id end,
+                CreateEquipmentSet = function(name, icon) sets[#sets + 1] = { name = name, icon = icon, worn = true, items = {}, on = 0, bags = 0 } end,
+                SaveEquipmentSet = function(id) sets[id].saved = true end,
+                DeleteEquipmentSet = function(id) sets[id] = nil end,
+            } }
+        for k, v in pairs(more or {}) do extra[k] = v end
+        local game, ns, errors = Load(extra)
+        ns.ShowBags(); game.RunTimers()
+        return game, ns, errors, sets, used, function(on) fight = on end
+    end
+
+    -- the stand-in doesn't keep whether a button is enabled
+    local function Track(ns)
+        local w = ns.WardrobeFrame()
+        for _, b in ipairs({ w.save, w.delete }) do
+            rawset(b, "SetEnabled", function(self, on) rawset(self, "on", on) end)
+            rawset(b, "IsEnabled", function(self) return rawget(self, "on") end)
+        end
+        ns.RefreshWardrobe()
+        return w
+    end
+
+    it("opens from its button on the bags and lists the sets by name", function()
+        local game, ns, errors = Game()
+        assert.is_true(ns.bagWindow.wardrobe:IsShown())
+        ns.bagWindow.wardrobe:Click()
+        local w = Track(ns)
+        assert.is_true(w:IsShown())
+        assert.same({ "Holy", "1 piece", true, false }, { w.rows[1].name:GetText(), w.rows[1].sub:GetText(), w.rows[1].state:IsShown(), w.rows[1].wear:IsShown() })
+        assert.same({ "Shadow", "2 pieces \194\183 1 not in your bags", true }, { w.rows[2].name:GetText(), w.rows[2].sub:GetText(), w.rows[2].wear:IsShown() })
+        assert.is_false(w.save:IsEnabled()); assert.is_false(w.delete:IsEnabled()) -- nothing picked yet
+        ns.bagWindow.wardrobe:Click(); assert.is_false(w:IsShown())
+        assert.same({}, errors)
+        assert.is_truthy(game)
+    end)
+
+    it("has no button where the game has no sets", function()
+        local _, ns, errors = Load()
+        ns.ShowBags()
+        assert.is_false(ns.bagWindow.wardrobe:IsShown())
+        assert.is_false(ns.IsLocked(SWORD))
+        assert.same({}, errors)
+    end)
+
+    it("wears a set, but not in a fight", function()
+        local _, ns, errors, _, used, Fight = Game()
+        ns.ToggleWardrobe()
+        local w = ns.WardrobeFrame()
+        Fight(true); w.rows[2].wear:Click(); assert.same({}, used)
+        Fight(false); w.rows[2].wear:Click(); assert.same({ 0 }, used)
+        assert.same({}, errors)
+    end)
+
+    it("shows a picked set's pieces in the slots, and your own gear otherwise", function()
+        local _, ns, errors = Game()
+        ns.ToggleWardrobe()
+        local w = Track(ns)
+        local chest, main
+        for _, b in ipairs(w.slots) do if b.slot == 5 then chest = b elseif b.slot == 16 then main = b end end
+        assert.is_nil(chest.item); assert.is_true(chest.icon:IsShown()); assert.is_false(main.icon:IsShown())
+        w.rows[2]:Click()
+        assert.same({ 111, SWORD }, { chest.item, main.item })
+        assert.is_true(w.save:IsEnabled())
+        w.rows[2]:Click(); assert.is_nil(chest.item) -- and back
+        assert.same({}, errors)
+    end)
+
+    it("makes, saves and deletes sets", function()
+        local asked
+        local game, ns, errors, sets = Game({ StaticPopup_Show = function(which, name) asked = { which, name }; return {} end })
+        ns.ToggleWardrobe()
+        local w = Track(ns)
+        w.new:Click(); assert.same({ "DBAG_NEW_GEAR_SET" }, asked)
+        assert.is_false(ns.NewGearSet("  ")); assert.is_false(ns.NewGearSet("Holy")) -- no name, or one that's taken
+        assert.is_true(ns.NewGearSet(" Fishing ")); assert.same({ "Fishing", 55 }, { sets[2].name, sets[2].icon })
+        game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.equal("Fishing", w.rows[1].name:GetText())
+        w.rows[3]:Click() -- Shadow
+        w.save:Click(); assert.same({ "DBAG_SAVE_GEAR_SET", "Shadow" }, asked)
+        game.env.StaticPopupDialogs.DBAG_SAVE_GEAR_SET.OnAccept(nil, 0); assert.is_true(sets[0].saved)
+        w.delete:Click(); assert.same({ "DBAG_DELETE_GEAR_SET", "Shadow" }, asked)
+        game.env.StaticPopupDialogs.DBAG_DELETE_GEAR_SET.OnAccept(nil, 0)
+        game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.is_nil(sets[0]); assert.is_false(w.save:IsEnabled()) -- nothing's picked any more
+        assert.same({}, errors)
+    end)
+
+    it("keeps set pieces out of Vendor and Mail to Alt, until the set goes", function()
+        local game, ns, errors, sets = Game()
+        assert.is_true(ns.IsLocked(SWORD)); assert.is_false(ns.IsLocked(CLOTH))
+        ns.ToggleAssign(0, 2, "vendor"); assert.is_nil(ns.Marks()["0:2"])
+        ns.ToggleLock(SWORD); assert.is_nil(ns.Locks()[SWORD]) -- nothing to lock or unlock
+        sets[0] = nil; game.Event("EQUIPMENT_SETS_CHANGED")
+        assert.is_false(ns.IsLocked(SWORD))
+        assert.same({}, errors)
+    end)
+end)
+
 describe("a /reload in the middle of a fight", function()
     it("makes the item buttons once the fight ends, ready for the next one", function()
         local fighting = true
