@@ -38,6 +38,7 @@ local EDGE = 0.12   -- a door seen edge on, as a share of its width
 local frame
 local icons = {}      -- the showing set's pieces
 local picked          -- the set showing: its id
+local heading         -- the set the doors are shutting for, until they've shut
 local stamp = 0       -- goes up whenever what a set looks like may have changed
 local inSet = {}      -- { [itemID] = true } for every piece of every set
 local known = false   -- inSet has been filled since the sets last changed
@@ -321,7 +322,7 @@ local function Fill()
         b:Show()
     end
     for i = #pieces + 1, #icons do icons[i]:Hide() end
-    local lines = { Paint(GREEN, L["%d on you"]:format(n.here)) }
+    local lines = { Paint(GREEN, L["%d with you"]:format(n.here)) }
     if n.bank > 0 then lines[#lines + 1] = Paint(AMBER, L["%d in the bank"]:format(n.bank)) end
     if n.missing > 0 then lines[#lines + 1] = Paint(RED, L["%d missing"]:format(n.missing)) end
     frame.counts:SetText(set and table.concat(lines, "    ") or L["Put your gear on and click New set."])
@@ -339,14 +340,15 @@ end
 
 -- Shows a set: the doors shut on the old one and open on the new
 function ns.PickGearSet(id)
-    if not (frame and frame:IsShown()) or id == picked or door.at == 0 then
-        picked = id
+    if not (frame and frame:IsShown()) or door.at == 0 or (id == picked and not heading) then
+        picked, heading = id, nil
         ns.RefreshWardrobe()
         if frame and frame:IsShown() then Swing(1) end
         return
     end
+    heading = id
     Swing(0, function()
-        picked = id
+        picked, heading = heading or picked, nil
         ns.RefreshWardrobe()
     end)
 end
@@ -355,7 +357,8 @@ end
 local function Step(by)
     local list = List()
     if #list < 2 then return end
-    local at = ((picked and Place(list, picked) or 1) + by - 1) % #list + 1
+    local from = heading or picked -- a second click goes on from where the first was heading
+    local at = ((from and Place(list, from) or 1) + by - 1) % #list + 1
     ns.PickGearSet(list[at].id)
 end
 
@@ -452,7 +455,10 @@ local function Build()
         m:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
         m:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
     end
-    f.worn = ns.Text(portrait, "GameFontHighlightSmall")
+    local over = CreateFrame("Frame", nil, portrait) -- above the character, so their feet don't cover it
+    over:SetAllPoints()
+    over:SetFrameLevel(portrait:GetFrameLevel() + 5)
+    f.worn = ns.Text(over, "GameFontHighlightSmall")
     f.worn:SetPoint("BOTTOM", 0, 8)
     f.worn:SetText(L["Wearing"])
     f.worn:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
@@ -470,7 +476,10 @@ local function Build()
     cab.openR = Door(cab, 3, DOORS.openR, "LEFT")
     cab.inside = CreateFrame("Frame", nil, cab)
     cab.inside:SetAllPoints()
-    cab:SetScript("OnClick", function() Swing(door.to == 1 and 0 or 1) end)
+    cab:SetScript("OnClick", function()
+        if heading then return end -- they're shutting for the next set: let them
+        Swing(door.to == 1 and 0 or 1)
+    end)
     cab:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
     cab.Step = function(_, elapsed) return StepDoors(elapsed) end -- for the tests
     cab.door = door
@@ -505,7 +514,7 @@ function ns.ToggleWardrobe()
     frame = frame or Build()
     frame:SetShown(not frame:IsShown())
     Restamp() -- a model may forget its gear while hidden
-    picked = nil
+    picked, heading = nil, nil
     ns.RefreshWardrobe()
     if frame:IsShown() then -- the doors start shut and swing open
         door.at, door.after = 0, nil

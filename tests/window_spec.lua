@@ -615,6 +615,12 @@ describe("the wardrobe", function()
         Doors(w); assert.equal(1, w.cab.door.at)
         w.nxt:Click(); Doors(w); assert.equal("Holy", w.name:GetText()) -- and round again
         w.prev:Click(); Doors(w); assert.equal("Shadow", w.name:GetText())
+        -- two quick clicks go two sets on, and a click on the wardrobe meanwhile doesn't lose them
+        w.nxt:Click(); w.cab:Click(); w.nxt:Click()
+        assert.equal(0, w.cab.door.to)
+        Doors(w); assert.equal("Shadow", w.name:GetText()); assert.equal(1, w.cab.door.at) -- Holy, then round to Shadow
+        w.prev:Click(); w.cab:Click(); Doors(w); assert.equal("Holy", w.name:GetText())
+        w.nxt:Click(); Doors(w)
         -- a click on the wardrobe shuts it, and another opens it
         w.cab:Click(); Doors(w); assert.equal(0, w.cab.door.at); assert.is_false(w.cab.inside:IsShown())
         w.nxt:Click(); assert.equal("Holy", w.name:GetText()) -- shut already: no wait
@@ -667,7 +673,7 @@ describe("the wardrobe", function()
         assert.same({ 111, "bank", SWORD, "here" }, { w.pieces[1].item, w.pieces[1].where, w.pieces[2].item, w.pieces[2].where })
         assert.same({ true, false }, { w.pieces[1].flag:IsShown(), w.pieces[2].flag:IsShown() })
         local text = w.counts:GetText()
-        assert.is_truthy(text:find("1 on you", 1, true)); assert.is_truthy(text:find("1 in the bank", 1, true))
+        assert.is_truthy(text:find("1 with you", 1, true)); assert.is_truthy(text:find("1 in the bank", 1, true))
         assert.is_nil(text:find("missing", 1, true))
         ns.PickGearSet(1); Doors(w) -- Holy: its one piece is nowhere
         assert.equal(1, Shown(w.pieces)); assert.equal("missing", w.pieces[1].where)
