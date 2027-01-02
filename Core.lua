@@ -348,12 +348,12 @@ local function GetHolder(bag)
     return holders[bag]
 end
 
-function ns.ToggleAssign(bag, slot, target)
+function ns.ToggleAssign(bag, slot, target, choose)
     local info = GetContainerItemInfo(bag, slot)
     if not (info and info.itemID) then return end
     if target == "keep" then ns.ToggleLock(info.itemID) return end
     if ns.IsLocked(info.itemID) then ns.SayLocked(info.itemID) return end
-    if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info) then return end -- the list of alts takes it from here
+    if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info, choose) then return end -- the list of alts takes it from here
     local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     local key = bag .. ":" .. slot
     local sa = ns.Marks()[key]
@@ -452,11 +452,16 @@ local function GetButton(bag, slot)
         -- which click does what is chosen in settings (Logic.ShortcutFor)
         local ctrl = IsControlKeyDown()
         local action = Logic.ShortcutFor(dbagDB.keys, mouse, ctrl, IsAltKeyDown(), IsShiftKeyDown())
+        -- the Mail to Alt click with Shift held as well: choose who, not the alt you last picked
+        local choose = false
+        if not action and IsShiftKeyDown() and Logic.ShortcutFor(dbagDB.keys, mouse, ctrl, IsAltKeyDown(), false) == "mail" then
+            action, choose = "mail", true
+        end
         if not action then return end
         if ctrl and mouse == "LeftButton" then
             ctrlShortcut, dressUpWasOpen = true, DressUpFrame and DressUpFrame:IsShown() or false
         end
-        ns.ToggleAssign(self:GetParent():GetID(), self:GetID(), action)
+        ns.ToggleAssign(self:GetParent():GetID(), self:GetID(), action, choose)
     end)
     b:HookScript("PostClick", function(_, mouse)
         -- Using a camp item (sleeping bag, campfire, tent...) starts placing
@@ -894,7 +899,8 @@ end
 -- as Logic.FindElsewhere wants it. Second value: true when the game hasn't sent
 -- the item's details yet, so it's worth looking again.
 local savedEntry = {}
-function ns.SearchSaved(container, slot, rec)
+-- any: whatever the search says
+function ns.SearchSaved(container, slot, rec, any)
     local info, known = SnapItemInfo(container, slot)
     if not info then return nil end
     if known == false then return nil, true end
@@ -902,7 +908,7 @@ function ns.SearchSaved(container, slot, rec)
     e.info, e.f = info, Facts(info.hyperlink)
     e.cat = Shown(Logic.Categorize(info, e.f, { inReagentBag = container.reagent, vendorRule = VendorRule(),
         locked = rec.locked and rec.locked[info.itemID] }, dbagDB.assign, SectionExists))
-    if not Logic.Matches(e, searchWords, filter, WornLevel) then return nil end
+    if not any and not Logic.Matches(e, searchWords, filter, WornLevel) then return nil end
     return { itemID = info.itemID, item = Logic.ItemKey((Logic.SavedSlot(container, slot))), link = info.hyperlink, name = info.hyperlink:match("%[(.-)%]") or "?",
         icon = info.iconFileID, quality = info.quality, count = info.stackCount or 1, bound = info.isBound }
 end
@@ -1562,12 +1568,13 @@ end
 ns.GoldIcon = GoldIcon
 
 -- The same button with a coin purse on it, for asking for or sending gold.
--- dCore has no purse, so the shape is dBag's own (Media\\Purse), coloured like the rest.
+-- dCore has no purse, so the art is dBag's own (Media\\PurseLetter: a purse, a slash, an envelope), coloured like the rest.
 function ns.PurseIcon(button, width)
     GoldIcon(button, "Letter", width)
     ns.Themed(function()
-        button.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\Purse")
+        button.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\PurseLetter")
         button.face.icon:SetTexCoord(0, 1, 0, 1)
+        button.face.icon:SetSize(28, 14)
     end)
 end
 ns.LETTER_W = 36 -- the envelope, here and in Who's got it?: a whole number of stitches on the Hunter art

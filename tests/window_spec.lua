@@ -346,6 +346,30 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 
+    it("sends the next stack to the alt last picked, and asks again with Shift", function()
+        local game, ns, errors = Load({ GetCursorPosition = function() return 300, 300 end })
+        ns.ShowBags(); game.RunTimers()
+        local news = game.env.dCore.NewsWindow and game.env.dCore.NewsWindow()
+        local keep = news and news.keep
+        local function Row(want)
+            for _, f in ipairs(game.frames) do
+                if f.tick and f ~= keep and f:IsShown() and (f.alt and f.alt.key) == want then return f end
+            end
+        end
+        ns.ToggleAssign(0, 1, "mail")
+        Row("Alt-Forever#1"):Click() -- the first one is chosen from the list
+        ns.ToggleAssign(0, 3, "mail") -- the next needs no list
+        assert.equal("Alt-Forever#1", ns.MailWho(0, 3, CLOTH))
+        ns.ToggleAssign(0, 3, "mail") -- already theirs: the list, to change it or take it off
+        assert.is_truthy(Row(nil))
+        Row(nil):Click()
+        assert.is_nil(ns.MailWho(0, 3, CLOTH))
+        ns.ToggleAssign(0, 3, "mail", true) -- Shift held: choose
+        assert.is_nil(ns.MailWho(0, 3, CLOTH))
+        assert.is_truthy(Row("Alt-Forever#1"))
+        assert.same({}, errors)
+    end)
+
     it("sends an item dropped on an alt's name, but not a soulbound one", function()
         local held
         local game, ns, errors = Load({ GetCursorInfo = function() if held then return "item", held end end })
@@ -842,6 +866,29 @@ describe("Who's got it? and Post to me", function()
         return rec
     end
 
+    it("asks for an item clicked in an alt's bags, with no search", function()
+        local game, ns, errors = Open({ IsModifierKeyDown = function() return false end })
+        local rec = Druid(game)
+        ns.ShowBags(); game.RunTimers()
+        ns.ShowView("Alt-Forever#1", "bags"); game.RunTimers()
+        local ghost
+        for _, f in ipairs(game.frames) do if f.ask and f.item and f:IsShown() then ghost = f end end
+        assert.is_truthy(ghost)
+        ghost:Click(); game.RunTimers()
+        local w = Found(game)
+        assert.is_true(w:IsShown()); assert.equal("Healing Potion", w.items[1].name:GetText())
+        local row = Row(game, "Alt-Forever#1")
+        assert.is_true(row.yes:IsShown()); assert.is_true(w.note:IsShown()) -- their amount is open already
+        row.yes:Click()
+        local asked
+        for _, r in pairs(rec.requests or {}) do asked = r end
+        assert.equal(ns.MyKey(), asked and asked.who)
+        ghost:Click(); game.RunTimers() -- asked already: the X to take it back, no amount
+        row = Row(game, "Alt-Forever#1")
+        assert.is_true(row.no:IsShown()); assert.is_false(row.yes:IsShown())
+        assert.same({}, errors)
+    end)
+
     it("opens when an alt has what you search for, and closes with the search", function()
         local game, ns, errors = Open()
         Druid(game)
@@ -1299,7 +1346,7 @@ describe("Who's got it? and Post to me", function()
         end)
 
         it("leaves gold you chose to send alone when you say Not now to what was asked for", function()
-            local game, ns, errors = Rich()
+            local _, ns, errors = Rich()
             local rec = ns.MyRecord()
             rec.goldRequests = { [NEW] = { who = NEW, want = 7, at = 1 } }
             ns.SendGold(ALT, 50000)

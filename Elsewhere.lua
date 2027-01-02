@@ -33,6 +33,7 @@ local hiding = false             -- it's dBag closing it, not you
 local asking                     -- the envelope you've clicked: its row has the tick, the X and the amount
 local gold                       -- the gold on your other characters, when that's shown (Logic.GoldElsewhere)
 local goldOnly                   -- you clicked your gold: the search it was clicked on, "" for none
+local onlyItem                     -- you clicked an item in another character's bags: { item, search }, just that item
 local COIN = "Interface\\Icons\\INV_Misc_Coin_01"
 local token = 0
 
@@ -518,7 +519,7 @@ local function Build()
     f:Hide() -- before OnHide's set, or making the window would count as you closing it
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end -- Alt+Z hides everything for a moment
-        asking, goldOnly = nil, nil
+        asking, goldOnly, onlyItem = nil, nil, nil
         if not hiding then dismissed = ns.SearchText() end
     end)
     table.insert(UISpecialFrames, "dbagFoundFrame") -- Escape closes it
@@ -560,14 +561,22 @@ local function Look(tries)
     local typed = #text:gsub("%s", "")
     local open = frame ~= nil and frame:IsShown()
     if not ns.BagsOpen() or ns.Locking() then return Hide() end -- choosing items to lock is about your bags
-    if not goldOnly and (dismissed or typed == 0 or (typed < LEAST and not open)) then return Hide() end
+    local pinned = goldOnly or onlyItem -- opened by a click, whatever the search says
+    if not pinned and (dismissed or typed == 0 or (typed < LEAST and not open)) then return Hide() end
     waiting = false
     local word = text:lower():match("^%s*(.-)%s*$")
     gold = (goldOnly or word == L["Gold"]:lower()) and Logic.GoldElsewhere(ns.Characters(), ns.MyKey()) or nil
     found = {}
-    if typed < LEAST and not goldOnly then return ns.RefreshElsewhere() end
+    if typed < LEAST and not pinned then return ns.RefreshElsewhere() end
     local anywhere = goldOnly ~= nil or gold ~= nil -- whether there's anything to look in at all
-    if typed >= LEAST then
+    if onlyItem then
+        found = Logic.FindElsewhere(ns.Characters(), ns.MyKey(), "bank", function(container, slot, rec)
+            anywhere = true
+            local it, later = ns.SearchSaved(container, slot, rec, true)
+            waiting = waiting or later or false
+            return it and it.item == onlyItem.item and it or nil
+        end)
+    elseif typed >= LEAST then
         found = Logic.FindElsewhere(ns.Characters(), ns.MyKey(), ns.Source() == "bank" and "bags" or "bank",
             function(container, slot, rec)
                 anywhere = true
@@ -597,6 +606,7 @@ function ns.SearchChanged()
     token = token + 1
     local text = ns.SearchText()
     if goldOnly and text ~= goldOnly then goldOnly = nil end -- a new search: back to following it
+    if onlyItem and text ~= onlyItem.search then onlyItem = nil end
     -- typing more of the same word, or deleting some of it, isn't a new search
     if dismissed and (text == "" or (text:sub(1, #dismissed) ~= dismissed and dismissed:sub(1, #text) ~= text)) then dismissed = nil end
     local mine = token
@@ -610,12 +620,26 @@ end
 function ns.ShowGold(who)
     if not who and goldOnly and frame and frame:IsShown() then return Hide() end
     token = token + 1
-    asking, dismissed = nil, nil
+    asking, dismissed, onlyItem = nil, nil, nil
     goldOnly = ns.SearchText()
     ns.SafeCall("found elsewhere", Look, 1)
     local rec = who and ns.CharacterRecord(who)
     if not (rec and frame and frame:IsShown()) or ns.GoldRequestFor(rec) then return end
     asking = { key = who, item = "gold" }
+    ns.RefreshElsewhere()
+    frame.ShowNote()
+end
+
+-- An item in another character's bags or bank was clicked (View.lua): just that
+-- item, with their amount open and ready, unless they've been asked already
+function ns.ShowItem(who, item)
+    token = token + 1
+    asking, dismissed, goldOnly = nil, nil, nil
+    onlyItem = { item = item, search = ns.SearchText() }
+    ns.SafeCall("found elsewhere", Look, 1)
+    local rec = ns.CharacterRecord(who)
+    if not (rec and frame and frame:IsShown()) or ns.RequestFor(rec, item) then return end
+    asking = { key = who, item = item }
     ns.RefreshElsewhere()
     frame.ShowNote()
 end

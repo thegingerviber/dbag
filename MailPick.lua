@@ -398,6 +398,8 @@ end
 
 local function MarkFor(bag, slot, itemID, alt)
     ns.Marks()[bag .. ":" .. slot] = { id = itemID, to = "mail", who = alt.key }
+    local rec = ns.MyRecord()
+    if rec then rec.mailLast = alt.key end -- the next stack goes to them in one click (ns.AskWho)
     print(TAG .. L["this stack of %s is waiting for %s."]:format(C_Item.GetItemNameByID(itemID) or L["Item"], alt.name))
     ns.RefreshAfterAssign()
     if ns.RefreshPost then ns.RefreshPost() end
@@ -511,10 +513,27 @@ local function FillWho(ticked)
     who:ClearAllPoints()
 end
 
+-- The alt you last picked a stack for on this character, if they can still get mail
+local function LastAlt()
+    local rec = ns.MyRecord()
+    local key = rec and rec.mailLast
+    if not key then return nil end
+    for _, a in ipairs(ns.MailAltList()) do if a.key == key then return a end end
+end
+
 -- Opens the list for one stack, at the mouse. Returns false when there's
 -- nobody to choose between, so the caller can do without it.
-function ns.AskWho(bag, slot, info)
+-- A stack that's for nobody yet goes straight to the alt you last picked, with
+-- no list; choose (Shift held as well) asks anyway, and so does a stack that's
+-- already for someone, so they can be changed or it can come off.
+function ns.AskWho(bag, slot, info, choose)
     if not Pickable(info) or ns.IsBankBag(bag) or not ns.AsksWho() then return false end
+    local last = not choose and not ns.MailWho(bag, slot, info.itemID) and LastAlt()
+    if last then
+        if who then who:Hide() end
+        MarkFor(bag, slot, info.itemID, last)
+        return true
+    end
     if not who then BuildWho() end
     if who:IsShown() and who.bag == bag and who.slot == slot then who:Hide() return true end
     who.bag, who.slot, who.itemID = bag, slot, info.itemID

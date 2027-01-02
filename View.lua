@@ -86,11 +86,18 @@ local function NewGhost()
         if not self.link then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(self.link)
+        if self.ask then GameTooltip:AddLine(L["Click to ask for it."], 0.5, 0.85, 1) end
         GameTooltip:Show()
     end)
     g:SetScript("OnLeave", GameTooltip_Hide)
     g:SetScript("OnClick", function(self) -- Shift+click links the item in chat, as usual
-        if self.link and HandleModifiedItemClick then HandleModifiedItemClick(self.link) end
+        if not self.link then return end
+        if IsModifierKeyDown and IsModifierKeyDown() then
+            if HandleModifiedItemClick then HandleModifiedItemClick(self.link) end
+        elseif self.ask then -- asks them to post it (Elsewhere.lua)
+            GameTooltip:Hide()
+            ns.ShowItem(self.ask, self.item)
+        end
     end)
     return g
 end
@@ -108,9 +115,18 @@ function ns.HideGhosts()
 end
 
 -- e: the slot (e.info is nil for an empty one); col: section colour for the dot, or nil
+local function CanPost(key)
+    for _, a in ipairs(ns.MailAltList()) do if a.key == key then return true end end
+    return false
+end
+
 function ns.UpdateGhost(g, e, col)
     local info = e.info
     g.link = info and info.hyperlink
+    -- a click asks them to post it, if it's another character who can
+    local s = ns.GetSnapshot()
+    g.item = g.link and Logic.ItemKey(g.link)
+    g.ask = g.item and s and s.key ~= ns.MyKey() and not info.isBound and not e.locked and CanPost(s.key) and s.key or nil
     g.lock:SetShown(e.locked)
     g.icon:SetShown(info ~= nil)
     g.border:SetShown(info ~= nil)
