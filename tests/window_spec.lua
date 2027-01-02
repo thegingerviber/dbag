@@ -1150,8 +1150,8 @@ describe("Who's got it? and Post to me", function()
             assert.is_true(w:IsShown())
             assert.same({ "Gold", (212 * G + 4000 + 8512) .. "c" }, { w.items[1].name:GetText(), w.items[1].total:GetText() })
             local alt, new = Row(game, ALT), Row(game, NEW)
-            assert.same({ "Alt One", (212 * G + 4000) .. "c", true }, { alt.name:GetText(), alt.count:GetText(), alt.post:IsShown() })
-            assert.same({ "8512c", true }, { new.count:GetText(), new.post:IsShown() }) -- silver and copper can be asked for too
+            assert.same({ "Alt One", (212 * G + 4000) .. "c", true }, { alt.name:GetText(), alt.count:GetText(), alt.purse:IsShown() })
+            assert.same({ "8512c", true }, { new.count:GetText(), new.purse:IsShown() }) -- silver and copper can be asked for too
             assert.equal("Gold on 2 characters", w.total:GetText())
             assert.is_false(w.none:IsShown())
             w.items[1]:GetScript("OnEnter")(w.items[1]) -- no item to show a tooltip for
@@ -1165,7 +1165,7 @@ describe("Who's got it? and Post to me", function()
             local game, ns, errors, rec = Rich()
             ClickGold(game, ns)
             local w, row = Found(game), Row(game, ALT)
-            row.post:Click()
+            row.purse:Click()
             local note = w.note
             assert.is_true(note:IsShown()); assert.is_true(note.gold:IsShown()); assert.is_false(note.how:IsShown())
             assert.equal("How much?", note.label:GetText())
@@ -1190,15 +1190,15 @@ describe("Who's got it? and Post to me", function()
             row.yes:Click()
             assert.same({ who = ns.MyKey(), want = 4500, at = 1000 }, rec.goldRequests[ns.MyKey()])
             assert.equal("Asked for 4500c", row.count:GetText())
-            assert.same({ false, false, true }, { row.post:IsShown(), row.yes:IsShown(), row.no:IsShown() })
+            assert.same({ false, false, true }, { row.purse:IsShown(), row.yes:IsShown(), row.no:IsShown() })
             assert.is_false(note:IsShown())
             row.no:Click()
-            assert.is_nil(rec.goldRequests[ns.MyKey()]); assert.is_true(row.post:IsShown())
+            assert.is_nil(rec.goldRequests[ns.MyKey()]); assert.is_true(row.purse:IsShown())
             -- All: everything they can send
-            row.post:Click(); row.yes:Click()
+            row.purse:Click(); row.yes:Click()
             assert.equal(ALL, rec.goldRequests[ns.MyKey()].want)
             -- and backing out with the X asks for nothing
-            row.no:Click(); row.post:Click(); row.no:Click()
+            row.no:Click(); row.purse:Click(); row.no:Click()
             assert.is_nil(rec.goldRequests[ns.MyKey()])
             assert.same({}, errors)
         end)
@@ -1208,7 +1208,7 @@ describe("Who's got it? and Post to me", function()
             Druid(game)
             Search(game, ns, "Gold")
             local w = Found(game)
-            assert.equal("Gold", w.items[1].name:GetText()); assert.is_true(Row(game, ALT).post:IsShown())
+            assert.equal("Gold", w.items[1].name:GetText()); assert.is_true(Row(game, ALT).purse:IsShown())
             Search(game, ns, "potion")
             assert.equal("Healing Potion", w.items[1].name:GetText())
             Row(game, ALT).post:Click()
@@ -1222,6 +1222,36 @@ describe("Who's got it? and Post to me", function()
             assert.same({}, errors)
         end)
 
+        it("has a coin purse beside each alt in the character list, which opens their amount", function()
+            local game, ns, errors, rec = Rich()
+            ns.OpenCharacterMenu()
+            local function Listed(key)
+                for _, f in ipairs(game.frames) do if f.ask and f.forget and f.key == key and f:IsShown() then return f end end
+            end
+            assert.is_true(Listed(ALT).ask:IsShown()); assert.is_true(Listed(NEW).ask:IsShown())
+            assert.is_false(Listed(ns.MyKey()).ask:IsShown()) -- not yourself
+            Listed(ALT).ask:Click(); game.RunTimers()
+            local w, row = Found(game), Row(game, ALT)
+            assert.is_true(w:IsShown()); assert.equal("Gold", w.items[1].name:GetText())
+            assert.is_true(w.note:IsShown()); assert.is_true(row.yes:IsShown()) -- their amount, ready to tick
+            assert.is_nil(rec.goldRequests)
+            row.yes:Click()
+            local asked = rec.goldRequests[ns.MyKey()].want
+            assert.equal(212 * G + 4000 - 30, asked)
+            -- the list says so, and the purse now opens the window without a new amount
+            ns.OpenCharacterMenu()
+            assert.truthy(Listed(ALT).info:GetText():find("Asked for " .. asked .. "c", 1, true))
+            Listed(ALT).ask:Click(); game.RunTimers()
+            assert.is_false(w.note:IsShown()); assert.is_true(Row(game, ALT).no:IsShown())
+            assert.equal(asked, rec.goldRequests[ns.MyKey()].want)
+            -- none for an alt the postage would clean out, or on the other faction
+            game.env.dbagInventory[NEW].gold = 30
+            game.env.dbagInventory[ALT].faction = "Horde"
+            ns.OpenCharacterMenu()
+            assert.is_false(Listed(NEW).ask:IsShown()); assert.is_false(Listed(ALT).ask:IsShown())
+            assert.same({}, errors)
+        end)
+
         it("says so when nobody else has any, and offers no envelope to the other faction", function()
             local game, ns, errors = Open()
             ns.ShowBags(); game.RunTimers()
@@ -1232,13 +1262,13 @@ describe("Who's got it? and Post to me", function()
             game.env.dbagInventory[ALT].gold = 50 * G
             game.env.dbagInventory[ALT].faction = "Horde"
             ClickGold(game, ns)
-            assert.is_false(Row(game, ALT).post:IsShown()); assert.equal("faction", Row(game, ALT).why)
+            assert.is_false(Row(game, ALT).purse:IsShown()); assert.equal("faction", Row(game, ALT).why)
             -- and none to an alt the postage would clean out
             game.env.dbagInventory[ALT].faction, game.env.dbagInventory[ALT].gold = "Alliance", 30
             game.env.dbagInventory[NEW].gold = 31
             ClickGold(game, ns); ClickGold(game, ns)
-            assert.is_false(Row(game, ALT).post:IsShown()); assert.equal("poor", Row(game, ALT).why)
-            assert.is_true(Row(game, NEW).post:IsShown())
+            assert.is_false(Row(game, ALT).purse:IsShown()); assert.equal("poor", Row(game, ALT).why)
+            assert.is_true(Row(game, NEW).purse:IsShown())
             assert.same({}, errors)
         end)
 

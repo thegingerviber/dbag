@@ -1560,6 +1560,16 @@ local function GoldIcon(button, symbol, width)
 end
 
 ns.GoldIcon = GoldIcon
+
+-- The same button with a coin purse on it, for asking for or sending gold.
+-- dCore has no purse, so the shape is dBag's own (Media\\Purse), coloured like the rest.
+function ns.PurseIcon(button, width)
+    GoldIcon(button, "Letter", width)
+    ns.Themed(function()
+        button.face.icon:SetTexture("Interface\\AddOns\\dbag\\Media\\Purse")
+        button.face.icon:SetTexCoord(0, 1, 0, 1)
+    end)
+end
 ns.LETTER_W = 36 -- the envelope, here and in Who's got it?: a whole number of stitches on the Hunter art
 
 local function UpdateLockIcon()

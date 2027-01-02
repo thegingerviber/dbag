@@ -94,7 +94,7 @@ end
 local function AskTip(self)
     local r = self.row
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(self == r.yes and L["Ask for this"] or L["Post to me"], 1, 1, 1)
+    GameTooltip:SetText(self == r.yes and L["Ask for this"] or r.item.gold and L["Ask for gold"] or L["Post to me"], 1, 1, 1)
     GameTooltip:AddLine(L["Has it ready to send when you next log on to %s."]:format(r.first), nil, nil, nil, true)
     if r.other then
         GameTooltip:AddLine(L["%s has asked for this. You'd get it instead."]:format(r.other), 1, 0.7, 0.28, true)
@@ -156,6 +156,13 @@ local function HolderRow(i)
     r.post:SetPoint("RIGHT", -2, 0)
     r.no = RowButton(r, "Close", nil, CancelTip, CancelClick)
     r.no:SetPoint("RIGHT", -2, 0)
+    r.purse = CreateFrame("Button", nil, r) -- for gold, in the envelope's place
+    r.purse.row = r
+    ns.PurseIcon(r.purse, ns.LETTER_W)
+    r.purse:SetScript("OnClick", OpenClick)
+    r.purse:SetScript("OnEnter", AskTip)
+    r.purse:SetScript("OnLeave", GameTooltip_Hide)
+    r.purse:SetPoint("RIGHT", -2, 0)
     r.yes = RowButton(r, "Done", nil, AskTip, AskClick)
     r.yes:SetPoint("RIGHT", r.no, "LEFT", -3, 0)
     ns.Themed(function(th) -- dCore has a tick for every painted theme, but not for Blizzard's
@@ -205,7 +212,9 @@ local function FillHolder(r, g, h, th, canPost)
     local choosing = can and not mine and asking ~= nil and asking.key == h.key and asking.item == g.key
     r.why = not mine and why or nil
     r.mine, r.choosing = mine, choosing
-    r.post:SetShown(can and not mine and not choosing)
+    local offer = can and not mine and not choosing
+    r.post:SetShown(offer and not g.gold)
+    r.purse:SetShown(offer and g.gold and true or false)
     r.yes:SetShown(choosing)
     r.no:SetShown(mine or choosing)
     r.count:SetPoint("RIGHT", mine and -(BTN + 8) or choosing and -(2 * BTN + 11) or -(ns.LETTER_W + 8), 0)
@@ -534,7 +543,7 @@ local function Build()
     f.total:SetWordWrap(false)
     BuildNote(f)
     f.items, f.holders = items, holders
-    ns.DressWindow(f, { title = L["Who's got it?"], back = "BackMail", paint = function(th)
+    ns.DressWindow(f, { title = L["Request from alts"], back = "BackMail", paint = function(th)
         f.scroll.bar:Paint(th)
         Fill()
     end })
