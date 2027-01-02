@@ -1226,6 +1226,12 @@ describe("Who's got it? and Post to me", function()
             row.purse:Click()
             local note = w.note
             assert.is_true(note:IsShown()); assert.is_true(note.gold:IsShown()); assert.is_false(note.how:IsShown())
+            local p = note.gold -- Tab goes round the three coins
+            local focus
+            for _, k in ipairs({ "gold", "silver", "copper" }) do rawset(p[k], "SetFocus", function() focus = k end) end
+            p.gold:GetScript("OnTabPressed")(p.gold); assert.equal("silver", focus)
+            p.silver:GetScript("OnTabPressed")(p.silver); assert.equal("copper", focus)
+            p.copper:GetScript("OnTabPressed")(p.copper); assert.equal("gold", focus)
             assert.equal("How much?", note.label:GetText())
             local ALL = 212 * G + 4000 - 30 -- all they have, less the postage
             assert.equal("Click the tick to ask Alt for " .. ALL .. "c, or the X to cancel.", note.text:GetText())

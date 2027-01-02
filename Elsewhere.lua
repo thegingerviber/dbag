@@ -409,6 +409,11 @@ function MoneyPick(parent, changed, left)
         ns.UseBoxFont(e)
         e:SetScript("OnEnterPressed", Leave)
         e:SetScript("OnEscapePressed", Leave)
+        local at = #boxes + 1
+        e:SetScript("OnTabPressed", function() -- on to the next coin, or back with Shift
+            local to = at + (IsShiftKeyDown() and -1 or 1)
+            row[COINS[(to - 1) % #COINS + 1][1]]:SetFocus()
+        end)
         e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
         e:SetScript("OnTextChanged", function(_, typed) if typed then Typed() end end)
         e:SetScript("OnEditFocusLost", function(self)
