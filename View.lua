@@ -231,11 +231,26 @@ local function MenuRow(i)
         -- the list stays open behind the question, ready for the next one
         forgetting = StaticPopup_Show("DBAG_FORGET_CHARACTER", Logic.FullName(rec, r.key), nil, r.key) ~= nil
     end)
+    -- the same envelope as the bags: asks them for gold, in "Who's got it?" (Elsewhere.lua)
+    r.ask = CreateFrame("Button", nil, r)
+    ns.GoldIcon(r.ask, "Letter", ns.LETTER_W)
+    r.ask:SetPoint("RIGHT", r.forget, "LEFT", -8, 0)
+    r.ask:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(r.asked and L["Change or cancel what you asked for."] or L["Ask them for gold."], 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    r.ask:SetScript("OnLeave", GameTooltip_Hide)
+    r.ask:SetScript("OnClick", function()
+        GameTooltip:Hide()
+        menu:Hide()
+        ns.ShowGold(r.key)
+    end)
     -- gold sits on the name line, and the details line stops short of the
     -- buttons, so nothing overlaps
     r.gold = ns.Text(r, "GameFontHighlightSmall")
     r.gold:SetPoint("LEFT", r.name, "RIGHT", 10, 0)
-    r.info:SetPoint("RIGHT", r.forget, "LEFT", -6, 0)
+    r.info:SetPoint("RIGHT", r.ask, "LEFT", -6, 0)
     r.info:SetJustifyH("LEFT")
     r.info:SetWordWrap(false)
     ns.FlatHighlight(r)
@@ -291,6 +306,8 @@ function ns.OpenCharacterMenu()
     local th = ns.Theme()
     local list, now, total = ns.Characters(), time(), 0
     local current = Current()
+    local canPost, ink = {}, dCore.Ink and dCore.Ink(th) or th.accent
+    for _, a in ipairs(ns.MailAltList()) do canPost[a.key] = true end
     for i, c in ipairs(list) do
         local r, rec = MenuRow(i), c.rec
         r.key = c.key
@@ -304,6 +321,15 @@ function ns.OpenCharacterMenu()
         r.info:SetText(L["Level %s"]:format(rec.level or "?") .. " · " .. seen)
         r.info:SetTextColor(th.muted[1], th.muted[2], th.muted[3])
         r.gold:SetText(GetMoneyString(rec.gold or 0, true))
+        -- gold they can be asked for, and what you've asked for already
+        local request = c.key ~= ns.MyKey() and ns.GoldRequestFor(rec) or nil
+        r.asked = request ~= nil
+        r.ask:SetShown(c.key ~= ns.MyKey() and canPost[c.key] and (rec.gold or 0) > Logic.GOLD_POSTAGE or false)
+        if request then
+            seen = ("|cff%02x%02x%02x%s|r"):format(ink[1] * 255, ink[2] * 255, ink[3] * 255,
+                L["Asked for %s"]:format(GetMoneyString(request.want, true)))
+            r.info:SetText(L["Level %s"]:format(rec.level or "?") .. " · " .. seen)
+        end
         r.forget:SetShown(c.key ~= ns.MyKey())
         r.bg:SetColorTexture(th.trim[1], th.trim[2], th.trim[3], c.key == current and 0.22 or 0)
         for _, p in ipairs({ r.bags, r.bank }) do

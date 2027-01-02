@@ -594,12 +594,19 @@ end
 
 -- Your gold in the bags' footer was clicked: the gold on your other characters,
 -- or closed again if that's what is showing
-function ns.ShowGold()
-    if goldOnly and frame and frame:IsShown() then return Hide() end
+-- who: one of them, from the envelope in the character list. Their amount is
+-- open and ready, unless they've been asked already
+function ns.ShowGold(who)
+    if not who and goldOnly and frame and frame:IsShown() then return Hide() end
     token = token + 1
     asking, dismissed = nil, nil
     goldOnly = ns.SearchText()
     ns.SafeCall("found elsewhere", Look, 1)
+    local rec = who and ns.CharacterRecord(who)
+    if not (rec and frame and frame:IsShown()) or ns.GoldRequestFor(rec) then return end
+    asking = { key = who, item = "gold" }
+    ns.RefreshElsewhere()
+    frame.ShowNote()
 end
 
 function ns.HideElsewhere()
