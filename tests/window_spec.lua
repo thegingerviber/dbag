@@ -387,6 +387,17 @@ describe("the bag window with everything loaded", function()
         assert.same({}, errors)
     end)
 
+    it("never puts a soulbound item in Mail to Alt, but lets one that's there come out", function()
+        local game, ns, errors = Load()
+        ns.ShowBags(); game.RunTimers()
+        ns.ToggleAssign(0, 2, "mail"); ns.ToggleAssign(0, 2, "mail", true)
+        assert.is_nil(ns.Marks()["0:2"]); assert.is_nil(game.env.dbagDB.assign[SWORD])
+        ns.Marks()["0:2"] = { id = SWORD, to = "mail" } -- from before this was stopped
+        ns.ToggleAssign(0, 2, "mail")
+        assert.is_nil(ns.Marks()["0:2"])
+        assert.same({}, errors)
+    end)
+
     it("lights a picked item up in the alt's class colour, and puts it out again", function()
         local game, ns, errors = Load({ RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.49, b = 0.04 } } })
         local h = ns.ItemHighlight(game.env.CreateFrame("Button"))

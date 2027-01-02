@@ -353,10 +353,16 @@ function ns.ToggleAssign(bag, slot, target, choose)
     if not (info and info.itemID) then return end
     if target == "keep" then ns.ToggleLock(info.itemID) return end
     if ns.IsLocked(info.itemID) then ns.SayLocked(info.itemID) return end
-    if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info, choose) then return end -- the list of alts takes it from here
-    local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     local key = bag .. ":" .. slot
     local sa = ns.Marks()[key]
+    -- a soulbound item can't be posted, so it never goes in; one that's in already can come out
+    if target == "mail" and info.isBound and not (sa and sa.id == info.itemID and sa.to == "mail")
+        and dbagDB.assign[info.itemID] ~= "mail" then
+        print(TAG .. L["Soulbound, so it can't be posted."])
+        return
+    end
+    if target == "mail" and ns.AskWho and ns.AskWho(bag, slot, info, choose) then return end -- the list of alts takes it from here
+    local name = C_Item.GetItemNameByID(info.itemID) or L["Item"]
     if Logic.PER_STACK[target] and dbagDB.assign[info.itemID] ~= target then
         -- Mail to Alt and Vendor take this one stack, not every stack of the item
         if sa and sa.id == info.itemID and sa.to == target then
@@ -628,6 +634,14 @@ local function AssignCursorItem(sectionId)
         ClearCursor()
         ns.SayLocked(itemID)
         return true
+    end
+    if sectionId == "mail" and ns.lastPickup and C_Container.GetContainerItemID(ns.lastPickup[1], ns.lastPickup[2]) == itemID then
+        local held = GetContainerItemInfo(ns.lastPickup[1], ns.lastPickup[2])
+        if held and held.isBound then
+            ClearCursor()
+            print(TAG .. L["Soulbound, so it can't be posted."])
+            return true
+        end
     end
     -- Mail to Alt and Vendor: just the stack you picked up, which goes back in its slot
     if Logic.PER_STACK[sectionId] and ns.lastPickup and C_Container.GetContainerItemID(ns.lastPickup[1], ns.lastPickup[2]) == itemID then
@@ -2653,7 +2667,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
             tooltip:AddLine((assigned == "vendor" and L["dBag: %s to put back to automatic sorting"]
                 or L["dBag: %s to move to Vendor"]):format(vendorKey), a[1], a[2], a[3])
         end
-        if mailKey then
+        if mailKey and not (info and info.isBound and assigned ~= "mail") then -- soulbound: nothing to offer
             local asks = info and not info.isBound and ns.AsksWho and ns.AsksWho()
             tooltip:AddLine((asks and (assigned == "mail" and L["%s to change who it's for"] or L["%s to send to an alt"])
                 or assigned == "mail" and L["%s to take out of Mail to Alt"]

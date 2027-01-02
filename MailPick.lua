@@ -464,7 +464,7 @@ local function BuildWho()
     who.rows = {}
     who.title = ns.Text(who, "GameFontHighlightSmall")
     who.title:SetPoint("TOPLEFT", 9, -8)
-    who.title:SetText(L["Who's this for?"])
+    who.title:SetText(L["Send to alts"])
     -- a click anywhere else closes it
     who:SetScript("OnShow", function(self) pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end)
     who:SetScript("OnHide", function(self)
