@@ -1217,6 +1217,152 @@ describe("Who's got it? and Post to me", function()
             assert.same({}, errors)
         end)
 
+        -- The game's answer can be missed. The same gold must never be posted twice.
+        describe("when dBag can't tell whether the letter went", function()
+            -- on the alt at a mailbox, Send now pressed, the letter handed to the game
+            local function Sending(want, extra)
+                extra = extra or {}
+                extra.SetSendMailMoney = function() end
+                local game, ns, errors = Open(extra)
+                game.env.SetSendMailMoney = function(c) game.letterMoney = c end
+                game.env.GetSendMailPrice = function() return 30 end
+                local rec = ns.MyRecord()
+                rec.goldRequests = { [ALT] = { who = ALT, want = want or 50 * G, at = 1 } }
+                game.Event("PLAYER_LOGIN"); rec = ns.MyRecord(); game.RunTimers()
+                game.Event("MAIL_SHOW"); game.RunTimers()
+                AltRow(game, ALT).send:Click(); game.RunTimers(); game.RunTimers()
+                return game, ns, errors, rec
+            end
+            -- the letter really leaves, with or without the game saying so
+            local function Leaves(game, quietly)
+                local money = game.letterMoney
+                game.money = game.money - money - 30
+                game.letterMoney, game.letter = nil, {}
+                game.Event("PLAYER_MONEY")
+                if not quietly then game.Event("MAIL_SEND_SUCCESS") end
+            end
+            local function Later(game, sec) game.now = game.now + sec end
+            local function Offered(ns) return ns.GoldQueue()[ALT] end
+
+            it("notes the gold as leaving before the letter goes", function()
+                local game, _, errors, rec = Sending()
+                assert.equal(1, #game.posted)
+                assert.same({ 50 * G, 1000000 }, { rec.goldRequests[ALT].out.n, rec.goldRequests[ALT].out.had })
+                assert.same({}, errors)
+            end)
+
+            it("doesn't post it again when the mailbox closes before the answer", function()
+                local game, ns, errors, rec = Sending()
+                game.Event("MAIL_CLOSED")
+                Leaves(game) -- the answer comes too late to be heard
+                assert.is_nil(rec.goldRequests[ALT])
+                Later(game, 60); game.Event("MAIL_SHOW"); game.RunTimers()
+                assert.is_nil(Offered(ns))
+                assert.is_false(ns.PostShown()); assert.equal(0, #ns.MailQueue()) -- nothing waiting, so no list
+                assert.equal(1, #game.posted)
+                assert.same({}, errors)
+            end)
+
+            it("doesn't offer it straight away at a mailbox reopened before your gold has changed", function()
+                local game, ns, errors, rec = Sending()
+                game.Event("MAIL_CLOSED"); game.Event("MAIL_SHOW"); game.RunTimers()
+                assert.is_nil(Offered(ns)) -- too soon to know
+                Leaves(game, true)
+                Later(game, 60); assert.is_nil(Offered(ns)); assert.is_nil(rec.goldRequests[ALT])
+                assert.same({}, errors)
+            end)
+
+            it("doesn't post it again when an unrelated error stops dBag waiting and the letter goes anyway", function()
+                local game, ns, errors, rec = Sending()
+                game.Event("UI_ERROR_MESSAGE", 50, "Inventory is full.")
+                game.RunTimers() -- dBag gives up on the letter
+                assert.equal("failed", (ns.MailResult(ALT)))
+                assert.is_nil(Offered(ns))
+                Leaves(game)
+                assert.is_nil(rec.goldRequests[ALT])
+                Later(game, 60); assert.is_nil(Offered(ns))
+                assert.same({}, errors)
+            end)
+
+            it("doesn't post it again when the game never answers and you press Send now once more", function()
+                local game, ns, errors, rec = Sending()
+                Leaves(game, true) -- it went, but nothing said so
+                game.RunTimers()   -- no answer: "press Send on the mail window"
+                local pouch = AltRow(game, ALT)
+                if pouch and pouch.send:IsShown() then pouch.send:Click(); game.RunTimers(); game.RunTimers() end
+                ns.PostTo(ALT); game.RunTimers(); game.RunTimers()
+                assert.equal(1, #game.posted)
+                assert.is_nil(rec.goldRequests[ALT])
+                assert.same({}, errors)
+            end)
+
+            it("posts it after all when the game never answers and your gold never left", function()
+                local game, ns, errors, rec = Sending()
+                game.RunTimers() -- no answer
+                assert.equal("manual", (ns.MailResult(ALT)))
+                game.env.ClearSendMail(); game.letterMoney = nil
+                ns.PostTo(ALT); game.RunTimers(); game.RunTimers()
+                assert.equal(2, #game.posted); assert.equal(50 * G, game.posted[2].money)
+                Leaves(game); game.RunTimers()
+                assert.is_nil(rec.goldRequests[ALT]); assert.equal(1000000 - 50 * G - 30, game.money)
+                assert.same({}, errors)
+            end)
+
+            it("ends the request after a /reload in the middle of a letter, whichever way it went", function()
+                for _, went in ipairs({ true, false }) do
+                    local game, ns, errors = Sending(); local rec
+                    if went then game.money = game.money - 50 * G - 30 end
+                    game.Event("MAIL_CLOSED")
+                    game.Event("PLAYER_LOGIN"); rec = ns.MyRecord(); game.RunTimers()
+                    assert.is_nil(rec.goldRequests[ALT])
+                    Later(game, 60); assert.is_nil(Offered(ns))
+                    assert.same({}, errors)
+                end
+            end)
+
+            it("isn't fooled by gold you pick up after the letter has gone", function()
+                local game, ns, errors, rec = Sending()
+                game.Event("MAIL_CLOSED")
+                Leaves(game, true)
+                game.money = game.money + 80 * G; game.Event("PLAYER_MONEY") -- more than went out
+                Later(game, 60); assert.is_nil(Offered(ns)); assert.is_nil(rec.goldRequests[ALT])
+                assert.same({}, errors)
+            end)
+
+            it("keeps the request when the game really refuses the letter, and offers it again at once", function()
+                local game, ns, errors, rec = Sending()
+                game.Event("UI_ERROR_MESSAGE", 464, "Cannot find mail recipient")
+                game.Event("MAIL_FAILED")
+                assert.equal("failed", (ns.MailResult(ALT)))
+                assert.same({ 50 * G, nil }, { rec.goldRequests[ALT].want, rec.goldRequests[ALT].out })
+                assert.equal(50 * G, Offered(ns))
+                assert.equal(1000000, game.money)
+                assert.same({}, errors)
+            end)
+
+            it("offers it again a moment after the mailbox closed on a letter that never went", function()
+                local game, ns, errors, rec = Sending()
+                game.Event("MAIL_CLOSED")
+                assert.is_nil(Offered(ns))
+                Later(game, 4); assert.equal(50 * G, Offered(ns))
+                -- and if it turns out to have gone after all, that's still noticed
+                game.money = game.money - 50 * G - 30; game.Event("PLAYER_MONEY")
+                assert.is_nil(rec.goldRequests[ALT])
+                assert.same({}, errors)
+            end)
+
+            it("keeps asking for the rest when only part could be paid, and never repeats the part that went", function()
+                local game, ns, errors, rec = Sending(150 * G) -- this character has 100g
+                assert.equal(1000000 - 30, game.posted[1].money)
+                game.Event("MAIL_CLOSED")
+                Leaves(game) -- too late to be heard
+                assert.same({ 150 * G - (1000000 - 30), nil }, { rec.goldRequests[ALT].want, rec.goldRequests[ALT].out })
+                assert.equal(0, game.money)
+                Later(game, 60); assert.equal(150 * G - (1000000 - 30), Offered(ns))
+                assert.same({}, errors)
+            end)
+        end)
+
         it("is put off with Not now until you next log on, or for good with a right-click", function()
             local game, ns, errors = Open()
             local rec = ns.MyRecord()

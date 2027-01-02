@@ -899,6 +899,11 @@ function Logic.GoldToSend(want, money, postage)
     return n > 0 and n or nil
 end
 
+-- Gold that was put on a letter: did it leave? out: { n = copper, had = your
+-- gold before, low = the least you've had since }. Anything gained afterwards
+-- doesn't hide it, because low is kept as your gold changes.
+function Logic.GoldWent(out) return out.low <= out.had - out.n end
+
 -- Your gold requests that are waiting, oldest first: { who, r }. hidden: the
 -- ones put off until you next log on, by who asked
 function Logic.GoldList(requests, hidden)

@@ -80,11 +80,68 @@ local function Asker(r)
     for _, a in ipairs(ns.MailAltList()) do if a.key == r.who then return a end end
 end
 
+-- Gold on a letter is noted on its request (r.out) before the letter goes, and
+-- only counted as sent once your own gold has dropped by it. So if the game's
+-- answer is missed (the mailbox closed, an error, no answer), the same gold is
+-- never posted twice: it isn't offered again until dBag knows it's still here.
+local SURE = 3 -- seconds with no drop in your gold before it's offered again
+local function Take(rec, who, copper)
+    local r = rec.goldRequests[who]
+    r.out, r.want = nil, r.want - copper
+    if r.want <= 0 then rec.goldRequests[who] = nil end
+end
+-- Your gold has changed, or is being looked at: settles what has left
+local function Watch()
+    local rec, money, went = ns.MyRecord(), GetMoney(), false
+    for who, r in pairs(rec and rec.goldRequests or {}) do
+        local o = r.out
+        if o then
+            o.low = math.min(o.low, money)
+            if Logic.GoldWent(o) then Take(rec, who, o.n); went = true end
+        end
+    end
+    return went
+end
+function ns.GoldLeaving(who, copper, had)
+    local rec = ns.MyRecord()
+    local r = rec and rec.goldRequests and rec.goldRequests[who]
+    if r then r.out = { n = copper, had = had, low = had, at = GetTime() } end
+end
+-- The game refused the letter: the gold never left
+function ns.GoldBack(who)
+    local rec = ns.MyRecord()
+    local r = rec and rec.goldRequests and rec.goldRequests[who]
+    if r then r.out = nil end
+end
+-- Send now was pressed again for them: if the last letter's gold hasn't left by now, it's still here
+function ns.GoldSettle(who)
+    Watch()
+    local rec = ns.MyRecord()
+    local r = rec and rec.goldRequests and rec.goldRequests[who]
+    if r and r.out then r.out.back = true end
+end
+-- Logging on with gold still noted as leaving (a /reload or a log out mid-letter):
+-- if your gold doesn't show it went, there's no telling, so the request ends
+-- rather than risk sending it twice. Asking again is easy.
+local function GoldAtLogin()
+    Watch()
+    local rec = ns.MyRecord()
+    for who, r in pairs(rec and rec.goldRequests or {}) do
+        if r.out then rec.goldRequests[who] = nil end
+    end
+end
+
 -- Gold you've been asked for, by characters you can post to, oldest first
 local function GoldAsked()
     local rec, out = ns.MyRecord(), {}
+    Watch()
     for _, e in ipairs(Logic.GoldList(rec and rec.goldRequests, laterGold)) do
-        if Asker(e.r) then out[#out + 1] = e end
+        local o = e.r.out
+        if o and not o.back and ns.MailPostingTo() ~= e.who then
+            -- on a letter that hasn't been answered: wait and see
+            if not ns.MailPosting() and GetTime() - o.at >= SURE then o.back = true end
+        end
+        if Asker(e.r) and (not o or o.back or ns.MailPostingTo() == e.who) then out[#out + 1] = e end
     end
     return out
 end
@@ -97,10 +154,7 @@ end
 -- A letter took this much gold to them: the rest, if any, is still asked for
 function ns.GoldSent(who, copper)
     local rec = ns.MyRecord()
-    local r = rec and rec.goldRequests and rec.goldRequests[who]
-    if not r then return end
-    r.want = r.want - copper
-    if r.want <= 0 then rec.goldRequests[who] = nil end
+    if rec and rec.goldRequests and rec.goldRequests[who] then Take(rec, who, copper) end
 end
 
 local function Apply()
@@ -222,8 +276,12 @@ local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
 f:RegisterEvent("BANKFRAME_CLOSED")
+f:RegisterEvent("PLAYER_MONEY")
 f:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LOGIN" then
+    if event == "PLAYER_MONEY" then
+        if ns.SafeCall("requests", Watch) and ns.RefreshPost then ns.RefreshPost() end
+    elseif event == "PLAYER_LOGIN" then
+        ns.SafeCall("requests", GoldAtLogin)
         ns.SafeCall("requests", Apply)
         C_Timer.After(3, function() -- the bags are in by now
             settled = true

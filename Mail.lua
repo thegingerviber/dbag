@@ -31,6 +31,7 @@ function ns.MailOpen() return mailOpen end
 -- True from pressing Send now until it's all gone, even while you have to press Blizzard's Send
 function ns.MailPosting() return post ~= nil end
 function ns.MailBusy() return post ~= nil and post.state ~= "manual" end
+function ns.MailPostingTo() return post and post.id end
 -- state: "busy", "manual" (press Blizzard's Send), "sent" or "failed"
 function ns.MailResult(id) local r = results[id]; if r then return r.state, r.text end end
 function ns.MailResults() return results end
@@ -189,6 +190,9 @@ local function Send(tries)
         print(TAG .. L["not enough gold to send %s what they asked for. The items are going without it."]:format(post.name))
     end
     post.price, post.err, post.golden, post.had = price, nil, gold, GetMoney()
+    -- noted on the request before it goes, so it's never sent twice if the
+    -- game's answer is missed (Requests.lua)
+    if gold and ns.GoldLeaving then ns.GoldLeaving(post.id, gold, post.had) end
     ShowGold(gold or 0)
     if manualOnly or not SendMail then return Manual(L["Press Send on the mail window"]) end
     if SetSendMailMoney then SetSendMailMoney(gold or 0) end
@@ -295,6 +299,9 @@ function ns.PostTo(id)
         print(TAG .. L["log in on %s once so dBag learns their surname. The game needs the full name."]:format(group.name))
         return
     end
+    if ns.GoldSettle then ns.GoldSettle(id) end -- gold from a letter that was never answered: did it go?
+    group = FindGroup(id)
+    if not group then return Changed() end
     post = { id = id, name = group.name, sent = 0, cost = 0, gold = 0 }
     SetState("busy", L["Sending..."])
     -- Blizzard's Send Mail tab. Anything already on the letter goes back to
@@ -360,6 +367,7 @@ f:SetScript("OnEvent", function(_, event, a, b)
         return
     elseif event == "MAIL_FAILED" then
         ClearSendMail() -- the items go back to your bags, still on the list
+        if post.golden and ns.GoldBack then ns.GoldBack(post.id) end -- and the gold is still yours
         Fail(post.err or L["the game refused the letter."])
     elseif event == "UI_ERROR_MESSAGE" and type(b) == "string" then
         -- usually the reason a letter failed ("Cannot find mail recipient"),
