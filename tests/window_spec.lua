@@ -1472,7 +1472,7 @@ describe("Who's got it? and Post to me", function()
             Type("0", "45", "0"); note.gold.all:Click()
             assert.equal("Click the tick to ask Alt for " .. ALL .. "c, or the X to cancel.", note.text:GetText())
             Type("0", "45", "0")
-            row.yes:Click()
+            note.gold.silver:GetScript("OnEnterPressed")(note.gold.silver) -- Enter in a coin box is the tick
             assert.same({ who = ns.MyKey(), want = 4500, at = 1000 }, rec.goldRequests[ns.MyKey()])
             assert.equal("Asked for 4500c", row.count:GetText())
             assert.same({ false, false, true }, { row.purse:IsShown(), row.yes:IsShown(), row.no:IsShown() })
@@ -1553,7 +1553,7 @@ describe("Who's got it? and Post to me", function()
             assert.is_nil(rec.goldRequests) -- nothing before the tick
             pick.gold:SetText("25"); pick.silver:SetText("50"); pick.copper:SetText("0")
             pick.gold:GetScript("OnTextChanged")(pick.gold, true)
-            pouch.coins.yes:Click()
+            pick.gold:GetScript("OnEnterPressed")(pick.gold) -- Enter sends it, like the tick
             assert.same({ who = ALT, want = 255000, at = 1000, gift = true }, rec.goldRequests[ALT])
             assert.equal(255000, ns.GoldGift(ALT)); assert.is_false(pouch.coins:IsShown())
             assert.is_nil(ns.RequestStrip()) -- your own idea: nothing to be told

@@ -382,9 +382,10 @@ local function SetAmount(n)
 end
 
 -- How much gold: [ 210 ]g [ 40 ]s [ 0 ]c  All. The boxes are dCore's amount box,
--- three times over. changed(copper) runs as you type; left() when you leave a box
+-- three times over. changed(copper) runs as you type; left() when you leave a box;
+-- enter(), if given, when you press Enter in one: the same as the tick beside them
 local COINS = { { "gold", 44, 6, "Gold" }, { "silver", 26, 2, "Silver" }, { "copper", 26, 2, "Copper" } }
-function MoneyPick(parent, changed, left)
+function MoneyPick(parent, changed, left, enter)
     local row = CreateFrame("Frame", nil, parent)
     local n, most, boxes, x = 1, 1, {}, 0
     local function Typed()
@@ -407,7 +408,10 @@ function MoneyPick(parent, changed, left)
         e:SetNumeric(true)
         e:SetMaxLetters(c[3])
         ns.UseBoxFont(e)
-        e:SetScript("OnEnterPressed", Leave)
+        e:SetScript("OnEnterPressed", function(self)
+            self:ClearFocus()
+            if enter then enter() end
+        end)
         e:SetScript("OnEscapePressed", Leave)
         local at = #boxes + 1
         e:SetScript("OnTabPressed", function() -- on to the next coin, or back with Shift
@@ -490,7 +494,11 @@ local function BuildNote(f)
             amount = L["How many to ask for"], shift = L["Shift+click for 5."] } })
     how:SetPoint("LEFT", 82, 0)
     -- for gold: gold, silver and copper, each in a box of its own
-    local coins = MoneyPick(pick, SetAmount, function() ns.RefreshElsewhere() end)
+    local coins = MoneyPick(pick, SetAmount, function() ns.RefreshElsewhere() end, function()
+        for _, r in ipairs(holders) do -- Enter is the tick on the row you're asking
+            if r:IsShown() and r.choosing then return r.yes:Click() end
+        end
+    end)
     coins:SetPoint("LEFT", 76, 0)
     coins:Hide()
     note.gold = coins

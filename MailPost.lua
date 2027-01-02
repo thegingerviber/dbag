@@ -202,7 +202,7 @@ local function Row(i)
     r.coins:SetSize(BODY_W - 2 * INSIDE_X, 22)
     r.coins.pick = ns.MoneyPick(r.coins, function(n)
         if coining then coining.want = n; ns.RefreshPost() end
-    end, function() ns.RefreshPost() end)
+    end, function() ns.RefreshPost() end, function() r.coins.yes:Click() end) -- Enter is the tick
     r.coins.pick:SetPoint("LEFT")
     ns.Themed(function(th) r.coins.pick:Paint(th) end)
     r.coins.no = CreateFrame("Button", nil, r.coins)
